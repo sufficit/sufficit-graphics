@@ -29,7 +29,9 @@ Published as a separate MIT repository so it can be shared publicly.
 - [x] C10. Research of similar projects and improvement opportunities (`docs/RESEARCH-SIMILAR-PROJECTS.md`).
 - [x] C11. NuGet publication through Trusted Publishing (policy `sufficit-graphics`, owner `sufficit`, workflow `ci.yml`, pattern `Sufficit.Graphics*`; repository variables `NUGET_USER`, `NUGET_PUBLISH=true`).
 - [ ] C12. Ultima consumes `Sufficit.Graphics.Physics` instead of its internal copies.
-- [ ] C13. Native backends (WebGPU in browser, Vulkan/Metal on desktop) behind the same scene model.
+- [x] C13a. Own WebGPU renderer in the browser (`Sufficit.Graphics.WebGpu`): WGSL PBR, GPU skinning, alpha mask/blend with sorting, mipmaps, MSAA 4x, orbit camera in C#.
+- [ ] C13b. WebGPU renderer completion: shadows, image-based lighting, morph targets, punctual lights beyond one directional, KTX2.
+- [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet.
 - [ ] C14. FBX and USD import through offline conversion to glTF.
 
 ## Evidence (2026-11-28)
@@ -52,6 +54,15 @@ Published as a separate MIT repository so it can be shared publicly.
   drunk profile fell after a 110 N·s push at 60 fps with no page errors.
 - NuGet: CI run 46173006343 pushed version 1.0.5 of the six packages (`Sufficit.Graphics`,
   `.Formats.Gltf`, `.Formats.Obj`, `.Physics`, `.Babylon`, `.Cli`) on 2026-11-28. A fresh console project restored `Sufficit.Graphics.Formats.Gltf` 1.0.5 from nuget.org and loaded CesiumMan (4672 triangles, 1 clip).
+- WebGPU renderer (C13a): headless Chrome with SwiftShader WebGPU, 60 fps. The mean absolute
+  difference from the Babylon backend over the viewport is 0.8 to 1.1 (DamagedHelmet), 2.0 to 3.1
+  (OrientationTest), 1.6 to 2.3 (TextureSettingsTest) and 2.0 to 2.7 (Fox) on a 0 to 255 scale.
+  CesiumMan and UAL2 animate with skinning, and the camera frames them on the rest pose. The balance demo
+  falls with the drunk profile, and orbiting with the mouse reaches the C# camera. Light units were
+  calibrated against Babylon: punctual radiance without a π factor. The WebGPU renderer exposed a
+  bug in the Babylon backend, which applied wrapS to both axes; it is fixed. `Scene.ComputeBounds`
+  now deforms skinned meshes, which corrects the CesiumMan framing. One device loss happened only with
+  `--use-webgpu-adapter=swiftshader` without ANGLE SwiftShader; the adapter is kept referenced anyway.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

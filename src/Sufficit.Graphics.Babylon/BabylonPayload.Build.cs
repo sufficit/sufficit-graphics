@@ -30,7 +30,7 @@ internal static partial class BabylonPayload
             var t = reference.Transform;
             return new TextureData(Id(images, imageIds, reference.Texture.Image), reference.TexCoord, reference.Scale,
                 t is { } x ? [x.Offset.X, x.Offset.Y, x.Rotation, x.Scale.X, x.Scale.Y] : null,
-                (int)reference.Texture.Sampler.WrapS, (int)reference.Texture.Sampler.MagFilter);
+                (int)reference.Texture.Sampler.WrapS, (int)reference.Texture.Sampler.WrapT, (int)reference.Texture.Sampler.MagFilter);
         }
 
         var nodeData = nodes.Select(n => new NodeData(n.Name, n.Parent is null ? -1 : ids[n.Parent],

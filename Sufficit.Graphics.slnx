@@ -7,6 +7,7 @@
     <Project Path="src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
     <Project Path="src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
     <Project Path="src/Sufficit.Graphics.Physics/Sufficit.Graphics.Physics.csproj" />
+    <Project Path="src/Sufficit.Graphics.WebGpu/Sufficit.Graphics.WebGpu.csproj" />
     <Project Path="src/Sufficit.Graphics/Sufficit.Graphics.csproj" />
   </Folder>
   <Folder Name="/tests/">

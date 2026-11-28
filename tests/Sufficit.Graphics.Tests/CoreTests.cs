@@ -147,4 +147,23 @@ public class CoreTests
         Assert.True(BoundingBox.Empty.IsEmpty);
         Assert.Equal(box, BoundingBox.Empty.Include(box));
     }
+
+    [Fact]
+    public void BoundsFollowTheSkinnedPose()
+    {
+        var scene = new Scene();
+        var root = scene.Add(new Node("root"));
+        var joint = root.AddChild(new Node("joint"));
+        var skin = new Skin();
+        skin.Joints.Add(joint);
+        skin.InverseBindMatrices = [Matrix4x4.Identity];
+        var primitive = new MeshPrimitive { Positions = [new(0, 0, 0), new(0, 0, 2)], Joints = [default, default], Weights = [new(1, 0, 0, 0), new(1, 0, 0, 0)] };
+        root.AddChild(new Node("body") { Mesh = MeshBuilder.ToMesh("body", primitive), Skin = skin, Translation = new(50, 0, 0) });
+        // Z-up content turned Y-up by the joint, as in CesiumMan; the skinned mesh node transform is ignored.
+        joint.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2);
+        var bounds = scene.ComputeBounds();
+        Assert.Equal(2, bounds.Size.Y, 3);
+        Assert.Equal(0, bounds.Size.Z, 3);
+    }
 }
+

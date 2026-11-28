@@ -72,7 +72,8 @@ class Renderer {
     const t = new B.Texture(image.url, this.scene, { noMipmap: false, invertY: false, samplingMode: sampling, forcedExtension: ext, gammaSpace });
     t.name = image.name ?? "texture";
     t.coordinatesIndex = data.texCoord;
-    t.wrapU = t.wrapV = wrapMode(data.wrap);
+    t.wrapU = wrapMode(data.wrapS);
+    t.wrapV = wrapMode(data.wrapT);
     if (data.transform) {
       const [ox, oy, rot, sx, sy] = data.transform;
       t.uOffset = ox; t.vOffset = oy; t.uRotationCenter = 0; t.vRotationCenter = 0; t.wAng = -rot; t.uScale = sx; t.vScale = sy;

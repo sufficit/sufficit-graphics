@@ -1,0 +1,51 @@
+@namespace Sufficit.Graphics.WebGpu
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<canvas @ref="_canvas" class="@Class" style="@Style" tabindex="0"></canvas>
+
+@code {
+    private ElementReference _canvas;
+    private WebGpuRenderer? _renderer;
+    private Scene? _loaded;
+
+    /// <summary>Scene to display; a new instance reloads the GPU resources.</summary>
+    [Parameter] public Scene? Scene { get; set; }
+    /// <summary>Options, read on first render.</summary>
+    [Parameter] public WebGpuViewOptions? Options { get; set; }
+    /// <summary>Per-frame callback with elapsed seconds.</summary>
+    [Parameter] public Func<double, ValueTask>? OnFrame { get; set; }
+    /// <summary>Raised once the renderer exists.</summary>
+    [Parameter] public EventCallback<WebGpuRenderer> OnReady { get; set; }
+    /// <summary>Raised when WebGPU cannot start (unsupported browser or adapter).</summary>
+    [Parameter] public EventCallback<string> OnError { get; set; }
+    /// <summary>CSS class of the canvas.</summary>
+    [Parameter] public string? Class { get; set; }
+    /// <summary>Inline style of the canvas.</summary>
+    [Parameter] public string Style { get; set; } = "width:100%;height:100%;display:block;outline:none;touch-action:none";
+
+    /// <summary>Renderer, available after first render.</summary>
+    public WebGpuRenderer? Renderer => _renderer;
+
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try { _renderer = await WebGpuRenderer.CreateAsync(JS, _canvas, Options, seconds => OnFrame?.Invoke(seconds) ?? ValueTask.CompletedTask); }
+            catch (JSException e) { await OnError.InvokeAsync(e.Message); return; }
+            await OnReady.InvokeAsync(_renderer);
+        }
+        if (_renderer is not null && Scene is not null && !ReferenceEquals(Scene, _loaded))
+        {
+            _loaded = Scene;
+            await _renderer.LoadAsync(Scene);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (_renderer is not null) await _renderer.DisposeAsync();
+    }
+}

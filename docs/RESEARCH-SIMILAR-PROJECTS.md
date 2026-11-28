@@ -61,8 +61,9 @@ physics.
 
 ### P3. Platform
 
-12. **Native WebGPU backend** (C13) over `navigator.gpu`. The C# WebGPU bindings are all alpha,
-    so a thin binding of our own keeps control.
+12. **Native WebGPU backend** (C13) over `navigator.gpu`. Started on 2026-11-28 as
+    `Sufficit.Graphics.WebGpu`: C# owns WGSL and the frame packet, and JavaScript only executes them.
+    Next: shadows, image-based lighting, morph targets, clustered punctual lights.
 13. **USD / FBX ingestion** (C14): offline conversion with Blender or the upstream Babylon
     FBX loader once it lands, emitting GLB through `GltfWriter`.
 14. **KTX2 transcoding** through Babylon's KTX2 decoder: pass `forcedExtension` and register

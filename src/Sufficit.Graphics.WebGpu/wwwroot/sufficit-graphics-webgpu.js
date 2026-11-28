@@ -1,0 +1,223 @@
+// Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
+//          packet per frame; this module only creates GPU objects and replays the packet.
+// Usage: imported by WebGpuRenderer (C#).
+// Last modified: 2026-11-28
+
+const HEADER = 4, GLOBALS = 40, OBJECT = 36, DRAW = 4;
+const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
+const bytes = (u8) => (u8.byteOffset % 4 === 0 ? u8 : u8.slice());
+
+export function isSupported() { return !!navigator.gpu; }
+
+class Executor {
+  constructor(device, adapterInfo, canvas, context, format, options, callbacks) {
+    Object.assign(this, { device, canvas, context, format, options, callbacks });
+    this.adapter = [adapterInfo?.vendor, adapterInfo?.architecture, adapterInfo?.description].filter(Boolean).join(" ") || "webgpu";
+    this.samples = options.sampleCount === 1 ? 1 : 4;
+    this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
+    this.module = device.createShaderModule({ code: options.shaders.scene });
+    this.mipModule = device.createShaderModule({ code: options.shaders.mipmap });
+    this.module.getCompilationInfo().then((info) => info.messages.forEach((m) => console[m.type === "error" ? "error" : "warn"](`WGSL ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`)));
+    this.globalsBuffer = device.createBuffer({ size: GLOBALS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.layout0 = device.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
+      { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } },
+      { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } }] });
+    const tex = (binding) => ({ binding, visibility: GPUShaderStage.FRAGMENT, texture: {} });
+    this.layout1 = device.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} }, tex(2), tex(3), tex(4), tex(5), tex(6)] });
+    this.pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.layout0, this.layout1] });
+    const solid = (rgba) => { const t = device.createTexture({ size: [1, 1], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+      device.queue.writeTexture({ texture: t }, new Uint8Array(rgba), { bytesPerRow: 4 }, [1, 1]); return t.createView(); };
+    this.white = solid([255, 255, 255, 255]);
+    this.flatNormal = solid([128, 128, 255, 255]);
+    this.defaultSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" });
+    this.objectBuffer = null; this.jointBuffer = null; this.bindGroup0 = null;
+    this.stats = { draws: 0, fps: 0, frameBytes: 0 };
+    this.input();
+    this.loop();
+  }
+
+  input() {
+    if (!this.options.interactive) return;
+    let last = null;
+    this.canvas.addEventListener("pointerdown", (e) => { last = [e.clientX, e.clientY]; this.canvas.setPointerCapture(e.pointerId); });
+    this.canvas.addEventListener("pointerup", () => { last = null; });
+    this.canvas.addEventListener("pointermove", (e) => {
+      if (!last) return;
+      this.callbacks.invokeMethodAsync("OnDrag", e.clientX - last[0], e.clientY - last[1]);
+      last = [e.clientX, e.clientY];
+    });
+    this.canvas.addEventListener("wheel", (e) => { e.preventDefault(); this.callbacks.invokeMethodAsync("OnWheel", e.deltaY); }, { passive: false });
+  }
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    if (this.canvas.width === w && this.canvas.height === h && this.depth) return;
+    this.canvas.width = w; this.canvas.height = h;
+    this.depth?.destroy(); this.msaa?.destroy();
+    this.depth = this.device.createTexture({ size: [w, h], format: "depth24plus", sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+    this.msaa = this.samples > 1 ? this.device.createTexture({ size: [w, h], format: this.format, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
+  }
+
+  loop() {
+    let last = performance.now(), frames = 0, clock = last, busy = false, pending = 0;
+    const tick = async (now) => {
+      if (this.disposed) return;
+      this.frameRequest = requestAnimationFrame(tick);
+      pending += Math.min(0.25, (now - last) / 1000); last = now;
+      frames++;
+      if (now - clock > 1000) { this.stats.fps = frames * 1000 / (now - clock); frames = 0; clock = now; }
+      if (busy) return;
+      busy = true;
+      try {
+        this.resize();
+        const dt = pending; pending = 0;
+        const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height);
+        if (packet && packet.byteLength) this.execute(bytes(packet));
+      } catch (e) { console.error(e); } finally { busy = false; }
+    };
+    this.frameRequest = requestAnimationFrame(tick);
+  }
+
+  async createTexture(id, data, mime, srgb, wrapS, wrapT, nearest) {
+    const bitmap = await createImageBitmap(new Blob([data], { type: mime }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+    const levels = Math.floor(Math.log2(Math.max(bitmap.width, bitmap.height))) + 1;
+    const format = srgb ? "rgba8unorm-srgb" : "rgba8unorm";
+    const texture = this.device.createTexture({ size: [bitmap.width, bitmap.height], format, mipLevelCount: levels,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    this.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture }, [bitmap.width, bitmap.height]);
+    this.mipmaps(texture, format, levels);
+    const sampler = this.device.createSampler({ addressModeU: wrap(wrapS), addressModeV: wrap(wrapT),
+      magFilter: nearest ? "nearest" : "linear", minFilter: nearest ? "nearest" : "linear", mipmapFilter: "linear", maxAnisotropy: nearest ? 1 : 8 });
+    this.textures[id] = { view: texture.createView(), sampler, texture };
+  }
+
+  mipmaps(texture, format, levels) {
+    this.mipPipelines ??= {};
+    const pipeline = this.mipPipelines[format] ??= this.device.createRenderPipeline({ layout: "auto",
+      vertex: { module: this.mipModule, entryPoint: "vs" }, fragment: { module: this.mipModule, entryPoint: "fs", targets: [{ format }] } });
+    const sampler = this.mipSampler ??= this.device.createSampler({ minFilter: "linear", magFilter: "linear" });
+    const encoder = this.device.createCommandEncoder();
+    for (let level = 1; level < levels; level++) {
+      const group = this.device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [
+        { binding: 0, resource: texture.createView({ baseMipLevel: level - 1, mipLevelCount: 1 }) }, { binding: 1, resource: sampler }] });
+      const pass = encoder.beginRenderPass({ colorAttachments: [{ view: texture.createView({ baseMipLevel: level, mipLevelCount: 1 }), loadOp: "clear", storeOp: "store" }] });
+      pass.setPipeline(pipeline); pass.setBindGroup(0, group); pass.draw(3); pass.end();
+    }
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  createMaterial(id, uniform, textureIds) {
+    const buffer = this.device.createBuffer({ size: uniform.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.device.queue.writeBuffer(buffer, 0, bytes(uniform));
+    const view = (slot) => (textureIds[slot] >= 0 ? this.textures[textureIds[slot]].view : slot === 2 ? this.flatNormal : this.white);
+    const sampler = textureIds[0] >= 0 ? this.textures[textureIds[0]].sampler : this.defaultSampler;
+    this.materials[id] = this.device.createBindGroup({ layout: this.layout1, entries: [
+      { binding: 0, resource: { buffer } }, { binding: 1, resource: sampler },
+      ...[0, 1, 2, 3, 4].map((slot) => ({ binding: slot + 2, resource: view(slot) }))] });
+  }
+
+  createMesh(id, positions, normals, uvs, colors, joints, weights, indices, indexCount) {
+    const buffer = (data, usage) => { const u8 = bytes(data); const b = this.device.createBuffer({ size: Math.max(4, (u8.byteLength + 3) & ~3), usage: usage | GPUBufferUsage.COPY_DST });
+      this.device.queue.writeBuffer(b, 0, u8, 0, u8.byteLength & ~3); return b; };
+    const V = GPUBufferUsage.VERTEX;
+    this.meshes[id] = { vertex: [positions, normals, uvs, colors, joints, weights].map((d) => buffer(d, V)), index: buffer(indices, GPUBufferUsage.INDEX), indexCount };
+  }
+
+  createPipeline(id, blend, cull, topology) {
+    const attr = (location, format, stride) => ({ arrayStride: stride, attributes: [{ shaderLocation: location, offset: 0, format }] });
+    this.pipelines[id] = this.device.createRenderPipeline({
+      layout: this.pipelineLayout,
+      vertex: { module: this.module, entryPoint: "vs", buffers: [attr(0, "float32x3", 12), attr(1, "float32x3", 12), attr(2, "float32x2", 8),
+        attr(3, "float32x4", 16), attr(4, "float32x4", 16), attr(5, "float32x4", 16)] },
+      fragment: { module: this.module, entryPoint: "fs", targets: [{ format: this.format, blend: blend ? {
+        color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } : undefined }] },
+      primitive: { topology, cullMode: cull && topology === "triangle-list" ? "back" : "none", frontFace: "ccw",
+        stripIndexFormat: topology === "line-strip" ? "uint32" : undefined },
+      depthStencil: { format: "depth24plus", depthWriteEnabled: !blend, depthCompare: "less" },
+      multisample: { count: this.samples },
+    });
+  }
+
+  ensureStorage(name, size) {
+    const current = this[name];
+    if (current && current.size >= size) return false;
+    current?.destroy();
+    this[name] = this.device.createBuffer({ size: Math.max(256, 1 << Math.ceil(Math.log2(size))), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    return true;
+  }
+
+  execute(packet) {
+    const words = new Uint32Array(packet.buffer, packet.byteOffset, packet.byteLength / 4);
+    const draws = words[1], objects = words[2], joints = words[3];
+    const objectOffset = (HEADER + GLOBALS) * 4, jointOffset = objectOffset + objects * OBJECT * 4, drawOffset = jointOffset + joints * 64;
+    const device = this.device;
+    device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
+    const grew = this.ensureStorage("objectBuffer", Math.max(1, objects) * OBJECT * 4) | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64);
+    if (grew || !this.bindGroup0) this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: [
+      { binding: 0, resource: { buffer: this.globalsBuffer } }, { binding: 1, resource: { buffer: this.objectBuffer } }, { binding: 2, resource: { buffer: this.jointBuffer } }] });
+    if (objects) device.queue.writeBuffer(this.objectBuffer, 0, packet, objectOffset, objects * OBJECT * 4);
+    if (joints) device.queue.writeBuffer(this.jointBuffer, 0, packet, jointOffset, joints * 64);
+
+    const c = this.options.clearColor;
+    const target = this.context.getCurrentTexture().createView();
+    const encoder = device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: this.msaa ? this.msaa.createView() : target, resolveTarget: this.msaa ? target : undefined,
+        clearValue: { r: c[0], g: c[1], b: c[2], a: c[3] }, loadOp: "clear", storeOp: this.msaa ? "discard" : "store" }],
+      depthStencilAttachment: { view: this.depth.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
+    pass.setBindGroup(0, this.bindGroup0);
+    let pipeline = -1, material = -1, mesh = -1;
+    for (let i = 0, o = drawOffset / 4; i < draws; i++, o += DRAW) {
+      const [p, m, mat, obj] = [words[o], words[o + 1], words[o + 2], words[o + 3]];
+      if (p !== pipeline) { pass.setPipeline(this.pipelines[p]); pipeline = p; }
+      if (mat !== material) { pass.setBindGroup(1, this.materials[mat]); material = mat; }
+      const g = this.meshes[m];
+      if (m !== mesh) { g.vertex.forEach((b, slot) => pass.setVertexBuffer(slot, b)); pass.setIndexBuffer(g.index, "uint32"); mesh = m; }
+      pass.drawIndexed(g.indexCount, 1, 0, 0, obj);
+    }
+    pass.end();
+    device.queue.submit([encoder.finish()]);
+    this.stats.draws = draws;
+    this.stats.frameBytes = packet.byteLength;
+  }
+
+  clear() {
+    for (const m of this.meshes) { m?.vertex.forEach((b) => b.destroy()); m?.index.destroy(); }
+    for (const t of this.textures) t?.texture.destroy();
+    this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
+  }
+
+  getStats() { return { adapter: this.adapter, draws: this.stats.draws, fps: this.stats.fps, frameBytes: this.stats.frameBytes }; }
+
+  dispose() { this.disposed = true; cancelAnimationFrame(this.frameRequest); this.clear(); this.device.destroy(); }
+}
+
+export async function create(canvas, options, callbacks) {
+  if (!navigator.gpu) throw new Error("WebGPU is not available in this browser.");
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+  if (!adapter) throw new Error("No WebGPU adapter.");
+  const device = await adapter.requestDevice();
+  device.lost.then((info) => console.error("WebGPU device lost:", info.message));
+  const context = canvas.getContext("webgpu");
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format, alphaMode: "opaque" });
+  const executor = new Executor(device, adapter.info, canvas, context, format, options, callbacks);
+  // Keep the adapter reachable: when it is garbage collected the WebGPU instance can go away and the device is lost.
+  executor.gpuAdapter = adapter;
+  // Thin wrapper so C# can call methods by name through IJSObjectReference.
+  const api = {
+    createTexture: (...a) => executor.createTexture(...a),
+    createMaterial: (...a) => executor.createMaterial(...a),
+    createMesh: (...a) => executor.createMesh(...a),
+    createPipeline: (...a) => executor.createPipeline(...a),
+    clear: () => executor.clear(),
+    stats: () => executor.getStats(),
+    dispose: () => executor.dispose(),
+  };
+  window.__sufficitGraphicsWebGpu = executor; // diagnostics hook
+  return api;
+}

@@ -13,6 +13,7 @@
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.Physics/Sufficit.Graphics.Physics.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu/Sufficit.Graphics.WebGpu.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

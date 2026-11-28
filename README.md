@@ -11,8 +11,12 @@ can be swapped.
 - **Character physics.** de Leva segment masses, centre of mass, damped pendulums for limbs,
   and an inverted-pendulum balance controller. Balance profiles (`normal`, `drunk`,
   `focused`, `fatigued`, or blends) can be switched by game events.
-- **Babylon.js backend for Blazor.** The C# scene stays authoritative. Babylon.js draws it
-  and skins on the GPU, with bones linked to the nodes you animate in C#.
+- **Native WebGPU renderer for Blazor.** C# owns the WGSL shaders (metallic-roughness PBR),
+  the camera, skinning matrices, transparency sorting and the per-frame draw list. A thin
+  JavaScript layer only forwards resources and one binary packet per frame to `navigator.gpu`.
+- **Babylon.js backend for Blazor.** A compatibility backend: the C# scene stays
+  authoritative, Babylon.js draws it and skins on the GPU, with bones linked to the nodes you
+  animate in C#.
 
 [Live viewer](https://sufficit.github.io/sufficit-graphics/) ·
 [Plan](docs/PLAN-GRAPHICS.md) ·
@@ -26,7 +30,8 @@ can be swapped.
 | `Sufficit.Graphics.Formats.Gltf` | `GltfReader` (glTF and GLB) and `GltfWriter` (GLB) |
 | `Sufficit.Graphics.Formats.Obj` | `ObjReader` (OBJ and MTL) |
 | `Sufficit.Graphics.Physics` | `BalanceController`, `DampedPendulum`, `SegmentMassTable`, `SupportPolygon` |
-| `Sufficit.Graphics.Babylon` | `<BabylonView>` component and `BabylonRenderer` |
+| `Sufficit.Graphics.WebGpu` | `<WebGpuView>` component and `WebGpuRenderer` (own renderer, WebGPU) |
+| `Sufficit.Graphics.Babylon` | `<BabylonView>` component and `BabylonRenderer` (Babylon.js backend) |
 | `Sufficit.Graphics.Cli` | `sufficit-graphics inspect` and `convert` (.NET tool) |
 
 ## glTF coverage
@@ -64,7 +69,13 @@ player.Update(1 / 60f);          // writes the pose into the nodes
 GltfWriter.Save(scene, "copy.glb");
 ```
 
-Blazor (Babylon.js must be on the page, for example
+Blazor with the native WebGPU renderer (no third-party engine):
+
+```razor
+<WebGpuView Scene="scene" OnFrame="dt => { player.Update((float)dt); return ValueTask.CompletedTask; }" />
+```
+
+Blazor with the Babylon.js backend (Babylon.js must be on the page, for example
 `<script src="https://cdn.babylonjs.com/v9.38.0/babylon.js"></script>`):
 
 ```razor
@@ -88,6 +99,19 @@ Command line:
 dotnet run --project tools/Sufficit.Graphics.Cli -- inspect path/to/assets
 dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
 ```
+
+## Renderers
+
+The [viewer](https://sufficit.github.io/sufficit-graphics/) uses Babylon.js by default; add
+`?renderer=webgpu` to use the native renderer. On the Khronos samples the two renderers differ
+by 1 to 3 levels out of 255 on average per channel.
+
+| | `WebGpu` (own) | `Babylon` |
+|---|---|---|
+| Shaders and lighting | WGSL in C#, glTF reference BRDF | Babylon.js `PBRMaterial` |
+| Skinning | Joint matrices computed in C#, applied on the GPU | Babylon bones linked to C# nodes |
+| Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) | WebGL2 and WebGPU |
+| Missing | Shadows, image-based lighting, morph targets, KTX2, more than one directional light | Morph targets |
 
 ## Conventions
 

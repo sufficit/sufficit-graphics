@@ -47,13 +47,29 @@ public sealed class Scene
     public AnimationClip? FindAnimation(string name) =>
         Animations.FirstOrDefault(a => string.Equals(a.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>World-space bounds of visible meshes in the bind/rest pose.</summary>
+    /// <summary>World-space bounds of visible meshes in the current pose (skinned meshes are deformed on the CPU).</summary>
     public BoundingBox ComputeBounds()
     {
         var box = BoundingBox.Empty;
         foreach (var node in Traverse())
-            if (node.Mesh is { } mesh && node.Visible)
-                box = box.Include(mesh.Bounds.Transform(node.Skin is null ? node.WorldMatrix : System.Numerics.Matrix4x4.Identity));
+        {
+            if (node.Mesh is not { } mesh || !node.Visible) continue;
+            var world = node.WorldMatrix;
+            if (node.Skin is not { Joints.Count: > 0 } skin)
+            {
+                box = box.Include(mesh.Bounds.Transform(world));
+                continue;
+            }
+            var joints = new System.Numerics.Matrix4x4[skin.Joints.Count];
+            skin.ComputeJointMatrices(node, joints);
+            foreach (var primitive in mesh.Primitives)
+            {
+                if (primitive.Joints is null || primitive.Weights is null) { box = box.Include(primitive.Bounds.Transform(world)); continue; }
+                var posed = new System.Numerics.Vector3[primitive.VertexCount];
+                Skin.Deform(primitive, joints, posed);
+                box = box.Include(BoundingBox.FromPoints(posed).Transform(world));
+            }
+        }
         return box;
     }
 

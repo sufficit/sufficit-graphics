@@ -39,7 +39,14 @@
         }
     </header>
     <main class="view">
-        <BabylonView Scene="_scene" OnFrame="Frame" Options="_options" OnReady="Ready" />
+        @if (_webGpu)
+        {
+            <WebGpuView Scene="_scene" OnFrame="Frame" OnReady="ReadyGpu" OnError="e => _error = e" />
+        }
+        else
+        {
+            <BabylonView Scene="_scene" OnFrame="Frame" Options="_options" OnReady="Ready" />
+        }
     </main>
     <footer class="status">
         @if (_error is not null) { <span class="error">@_error</span> }
@@ -55,6 +62,8 @@
     private Scene? _scene;
     private BalanceDemo? _demo;
     private BabylonRenderer? _renderer;
+    private WebGpuRenderer? _gpu;
+    private bool _webGpu;
     private string? _status, _error;
     private double _statusClock;
     private int _clipIndex;
@@ -75,6 +84,7 @@
     {
         var query = new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
+        _webGpu = query.GetValueOrDefault("renderer") == "webgpu";
         if (query.TryGetValue("model", out var model) && model.Length > 0)
         {
             try
@@ -101,6 +111,8 @@
     }
 
     private void Ready(BabylonRenderer renderer) => _renderer = renderer;
+
+    private void ReadyGpu(WebGpuRenderer renderer) => _gpu = renderer;
 
     private void ShowDemo()
     {
@@ -152,20 +164,34 @@
         _status = $"{name}: parsed in C# in {clock.ElapsedMilliseconds} ms · {scene.CountTriangles():N0} triangles · {scene.Animations.Count} clips";
     }
 
+    private static async Task<(double, string)> GpuStats(WebGpuRenderer gpu)
+    {
+        var s = await gpu.StatsAsync();
+        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.FrameBytes / 1024.0:0.0} KiB/frame");
+    }
+
+    private static async Task<(double, string)> BabylonStats(BabylonRenderer babylon)
+    {
+        var s = await babylon.StatsAsync();
+        return (s.Fps, babylon.EngineName ?? "Babylon.js");
+    }
+
     private async ValueTask Frame(double seconds)
     {
         if (_demo is not null) _demo.Update(seconds);
         else if (_scene is { Animations.Count: > 0 }) _player.Update((float)seconds);
 
         _statusClock += seconds;
-        if (_statusClock > .5 && _renderer is not null)
+        if (_statusClock > .5 && (_renderer is not null || _gpu is not null))
         {
             _statusClock = 0;
-            var stats = await _renderer.StatsAsync();
+            var (fps, engine) = _gpu is not null
+                ? await GpuStats(_gpu)
+                : await BabylonStats(_renderer!);
             var prefix = _demo is not null
                 ? $"Balance: {_demo.State} · profile {_demo.Profile.Name} · margin {_demo.Margin * 100:0.0} cm · lean {_demo.Lean.Length() * 57.3:0.0}°"
                 : _status?.Split(" · fps")[0];
-            _status = $"{prefix} · fps {stats.Fps:0} · {_renderer.EngineName}";
+            _status = $"{prefix} · fps {fps:0} · {engine}";
             StateHasChanged();
         }
     }
