@@ -34,6 +34,7 @@ Published as a separate MIT repository so it can be shared publicly.
 - [ ] C13d. WebGPU renderer completion: image-based lighting, KTX2, point/spot shadows, second UV set, alpha-masked shadow casters.
 - [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet.
 - [ ] C14. FBX and USD import through offline conversion to glTF.
+- [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
 

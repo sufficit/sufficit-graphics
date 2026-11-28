@@ -20,7 +20,8 @@ can be swapped.
 
 [Live viewer](https://sufficit.github.io/sufficit-graphics/) ·
 [Plan](docs/PLAN-GRAPHICS.md) ·
-[Similar projects and opportunities](docs/RESEARCH-SIMILAR-PROJECTS.md)
+[Similar projects and opportunities](docs/RESEARCH-SIMILAR-PROJECTS.md) ·
+[Renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md)
 
 ## Packages
 
