@@ -63,6 +63,10 @@ Published as a separate MIT repository so it can be shared publicly.
   bug in the Babylon backend, which applied wrapS to both axes; it is fixed. `Scene.ComputeBounds`
   now deforms skinned meshes, which corrects the CesiumMan framing. One device loss happened only with
   `--use-webgpu-adapter=swiftshader` without ANGLE SwiftShader; the adapter is kept referenced anyway.
+- Real GPU: on hugodeco-desktop (Linux, Chrome 158), `navigator.gpu` exists but returns no adapter
+  without the WebGPU flag, so the WebGPU renderer has not run on real hardware yet. The live viewer
+  falls back to Babylon.js and says so in the status line, which was checked through the Genius
+  Chrome extension. Version 1.0.6 published all seven packages, including `Sufficit.Graphics.WebGpu`.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer
