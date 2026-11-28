@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>sufficit-graphics</ToolCommandName>
+    <PackageId>Sufficit.Graphics.Cli</PackageId>
+    <Description>Command-line tool for Sufficit.Graphics: inspect glTF/GLB/OBJ assets and convert them to GLB.</Description>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
+  </ItemGroup>
+</Project>

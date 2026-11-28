@@ -1,0 +1,111 @@
+# Sufficit.Graphics
+
+A C# 3D graphics library inspired by [Babylon.js](https://www.babylonjs.com/). You build, load
+and animate scenes in .NET. The scene model does not depend on the GPU backend, so the backend
+can be swapped.
+
+- **Scene model in pure C#.** Nodes, meshes, PBR materials (metallic-roughness), textures,
+  cameras, punctual lights, skins, morph targets, keyframe animation with cross-fade, and
+  procedural meshes. No GPU dependency; trimmable and AOT-compatible.
+- **Formats.** glTF 2.0 and GLB, both read and write. OBJ and MTL, read only.
+- **Character physics.** de Leva segment masses, centre of mass, damped pendulums for limbs,
+  and an inverted-pendulum balance controller. Balance profiles (`normal`, `drunk`,
+  `focused`, `fatigued`, or blends) can be switched by game events.
+- **Babylon.js backend for Blazor.** The C# scene stays authoritative. Babylon.js draws it
+  and skins on the GPU, with bones linked to the nodes you animate in C#.
+
+[Live viewer](https://sufficit.github.io/sufficit-graphics/) ·
+[Plan](docs/PLAN-GRAPHICS.md) ·
+[Similar projects and opportunities](docs/RESEARCH-SIMILAR-PROJECTS.md)
+
+## Packages
+
+| Package | Contents |
+|---|---|
+| `Sufficit.Graphics` | Scene graph, assets, animation, `MeshBuilder` |
+| `Sufficit.Graphics.Formats.Gltf` | `GltfReader` (glTF and GLB) and `GltfWriter` (GLB) |
+| `Sufficit.Graphics.Formats.Obj` | `ObjReader` (OBJ and MTL) |
+| `Sufficit.Graphics.Physics` | `BalanceController`, `DampedPendulum`, `SegmentMassTable`, `SupportPolygon` |
+| `Sufficit.Graphics.Babylon` | `<BabylonView>` component and `BabylonRenderer` |
+| `Sufficit.Graphics.Cli` | `sufficit-graphics inspect` and `convert` (.NET tool) |
+
+## glTF coverage
+
+The reader supports:
+
+- Embedded, external and GLB buffers.
+- Sparse accessors and normalised or quantised attributes (`KHR_mesh_quantization`).
+- All primitive modes.
+- Skins, morph targets, and animations with `LINEAR`, `STEP` and `CUBICSPLINE`
+  interpolation, including weights.
+- Cameras.
+- Extensions: `KHR_lights_punctual`, `KHR_texture_transform`, `KHR_materials_unlit`,
+  `KHR_materials_emissive_strength`, `EXT_texture_webp`, and `KHR_texture_basisu`
+  (passed through to the backend).
+
+Files that require an extension the reader does not support, such as Draco or meshopt, fail
+with a clear message.
+
+Validated against 24 Khronos glTF sample assets and 150 production assets. The production
+assets are Quaternius characters with 65 joints and 43 clips, Stylized Nature MegaKit
+glTF and OBJ files, and Ultima's GLBs. Every asset also passes a GLB round trip.
+
+## Usage
+
+```csharp
+using Sufficit.Graphics;
+using Sufficit.Graphics.Animation;
+using Sufficit.Graphics.Formats.Gltf;
+
+var scene = GltfReader.Load("character.glb");
+var player = new AnimationPlayer();
+player.Play(scene.FindAnimation("Walk_Loop")!);
+player.Update(1 / 60f);          // writes the pose into the nodes
+GltfWriter.Save(scene, "copy.glb");
+```
+
+Blazor (Babylon.js must be on the page, for example
+`<script src="https://cdn.babylonjs.com/v9.38.0/babylon.js"></script>`):
+
+```razor
+<BabylonView Scene="scene" OnFrame="dt => { player.Update((float)dt); return ValueTask.CompletedTask; }" />
+```
+
+Balance with event-driven profiles:
+
+```csharp
+using Sufficit.Graphics.Physics;
+
+var balance = new BalanceController(gravity: Gravity.Default) { Profile = BalanceProfile.Normal };
+balance.Profile = BalanceProfile.Lerp(BalanceProfile.Normal, BalanceProfile.Drunk, intoxication);
+balance.Impulse(new(110, 0), bodyMass: 75, centerHeight: .98);   // N·s
+var state = balance.Advance(new BalanceInput(com, leftFoot, rightFoot, soleHalfExtents, speed, dt));
+```
+
+Command line:
+
+```bash
+dotnet run --project tools/Sufficit.Graphics.Cli -- inspect path/to/assets
+dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
+```
+
+## Conventions
+
+- Right-handed, +Y up, metres, glTF units (lux and candela for lights).
+- `System.Numerics` row-vector matrices. glTF column-major arrays map element by element.
+- Default gravity is 9.8 m/s².
+- Each class or record lives in its own file, and no file exceeds 400 lines. The test suite
+  enforces both rules.
+
+## Development
+
+```bash
+dotnet test Sufficit.Graphics.slnx
+dotnet run --project samples/Sufficit.Graphics.Viewer
+```
+
+FBX and USD are converted to glTF offline. See the [plan](docs/PLAN-GRAPHICS.md).
+
+## License
+
+[MIT](LICENSE)

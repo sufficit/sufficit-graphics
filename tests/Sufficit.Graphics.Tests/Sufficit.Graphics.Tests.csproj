@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sufficit.Graphics/Sufficit.Graphics.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Physics/Sufficit.Graphics.Physics.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="System.Numerics" />
+  </ItemGroup>
+</Project>

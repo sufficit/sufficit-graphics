@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>glTF 2.0 and GLB reader and GLB writer for Sufficit.Graphics. Supports skins, morph targets, animations, sparse and quantized accessors and common KHR extensions.</Description>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sufficit.Graphics/Sufficit.Graphics.csproj" />
+  </ItemGroup>
+</Project>

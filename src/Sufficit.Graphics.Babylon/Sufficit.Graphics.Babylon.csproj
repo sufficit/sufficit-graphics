@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Babylon.js backend for Sufficit.Graphics in Blazor: mirrors a C# scene (meshes, PBR materials, lights, cameras, skins) into Babylon.js and keeps transforms driven from C#.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sufficit.Graphics/Sufficit.Graphics.csproj" />
+  </ItemGroup>
+</Project>

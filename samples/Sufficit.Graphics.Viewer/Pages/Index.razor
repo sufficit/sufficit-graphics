@@ -1,0 +1,172 @@
+@page "/"
+@using System.Diagnostics
+@using Sufficit.Graphics.Animation
+@using Sufficit.Graphics.Formats.Gltf
+@using Sufficit.Graphics.Formats.Obj
+@using Sufficit.Graphics.Physics
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<div class="shell">
+    <header class="bar">
+        <h1>Sufficit.Graphics</h1>
+        <span class="group">
+            <button @onclick="ShowDemo">Balance demo</button>
+            <InputFile OnChange="OpenFiles" multiple accept=".glb,.gltf,.bin,.obj,.mtl,.png,.jpg,.jpeg,.webp" />
+        </span>
+        @if (_demo is not null)
+        {
+            <label>Profile
+                <select @bind="ProfileName">
+                    @foreach (var p in Profiles) { <option value="@p.Name">@p.Name</option> }
+                </select>
+            </label>
+            <span class="group">
+                <button @onclick="() => _demo.Push(40, _random.NextSingle() * MathF.Tau)">Nudge 40 N·s</button>
+                <button @onclick="() => _demo.Push(110, MathF.PI / 2)">Push 110 N·s</button>
+                <button @onclick="() => _demo.StandUp()">Stand up</button>
+            </span>
+        }
+        else if (_scene is { Animations.Count: > 0 })
+        {
+            <label>Clip
+                <select @bind="ClipIndex">
+                    @for (var i = 0; i < _scene.Animations.Count; i++) { var index = i; <option value="@index">@(_scene.Animations[index].Name ?? $"clip {index}")</option> }
+                </select>
+            </label>
+            <button @onclick="() => _player.Paused = !_player.Paused">@(_player.Paused ? "Play" : "Pause")</button>
+            <label>Speed <select @bind="_player.Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label>
+        }
+    </header>
+    <main class="view">
+        <BabylonView Scene="_scene" OnFrame="Frame" Options="_options" OnReady="Ready" />
+    </main>
+    <footer class="status">
+        @if (_error is not null) { <span class="error">@_error</span> }
+        else { <span>@_status</span> }
+    </footer>
+</div>
+
+@code {
+    private static readonly BalanceProfile[] Profiles = [BalanceProfile.Normal, BalanceProfile.Drunk, BalanceProfile.Focused, BalanceProfile.Fatigued];
+    private readonly BabylonViewOptions _options = new() { PreserveDrawingBuffer = true };
+    private readonly AnimationPlayer _player = new();
+    private readonly Random _random = new(3);
+    private Scene? _scene;
+    private BalanceDemo? _demo;
+    private BabylonRenderer? _renderer;
+    private string? _status, _error;
+    private double _statusClock;
+    private int _clipIndex;
+
+    private string ProfileName
+    {
+        get => _demo?.Profile.Name ?? "normal";
+        set { if (_demo is not null) _demo.Profile = Profiles.First(p => p.Name == value); }
+    }
+
+    private int ClipIndex
+    {
+        get => _clipIndex;
+        set { _clipIndex = value; if (_scene is not null && value < _scene.Animations.Count) _player.Play(_scene.Animations[value], fadeSeconds: .25f); }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var query = new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
+        if (query.TryGetValue("model", out var model) && model.Length > 0)
+        {
+            try
+            {
+                var bytes = await Http.GetByteArrayAsync(model);
+                var baseUri = new Uri(new Uri(Navigation.Uri), model);
+                // External .gltf resources are fetched relative to the model URL before parsing.
+                var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase) { [Path.GetFileName(baseUri.LocalPath)] = bytes };
+                if (model.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase))
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(bytes);
+                    foreach (var group in new[] { "buffers", "images" })
+                        if (doc.RootElement.TryGetProperty(group, out var items))
+                            foreach (var item in items.EnumerateArray())
+                                if (item.TryGetProperty("uri", out var uri) && uri.GetString() is { } u && !u.StartsWith("data:"))
+                                    files[Uri.UnescapeDataString(u)] = await Http.GetByteArrayAsync(new Uri(baseUri, u));
+                }
+                Open(Path.GetFileName(baseUri.LocalPath), files, query.GetValueOrDefault("clip"));
+                return;
+            }
+            catch (Exception e) { _error = $"Could not load {model}: {e.Message}"; }
+        }
+        ShowDemo();
+    }
+
+    private void Ready(BabylonRenderer renderer) => _renderer = renderer;
+
+    private void ShowDemo()
+    {
+        _demo = new BalanceDemo();
+        _scene = _demo.Scene;
+        _error = null;
+    }
+
+    private async Task OpenFiles(InputFileChangeEventArgs e)
+    {
+        _error = null;
+        try
+        {
+            var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            foreach (var file in e.GetMultipleFiles(64))
+            {
+                using var stream = file.OpenReadStream(512L * 1024 * 1024);
+                using var memory = new MemoryStream();
+                await stream.CopyToAsync(memory);
+                files[file.Name] = memory.ToArray();
+            }
+            var main = files.Keys.FirstOrDefault(k => k.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
+                ?? files.Keys.FirstOrDefault(k => k.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase))
+                ?? files.Keys.FirstOrDefault(k => k.EndsWith(".obj", StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("Choose a .glb, .gltf or .obj file (plus its .bin, .mtl and textures).");
+            Open(main, files, null);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private void Open(string name, Dictionary<string, byte[]> files, string? clip)
+    {
+        byte[]? Resolve(string uri) => files.TryGetValue(Uri.UnescapeDataString(uri), out var d) ? d
+            : files.TryGetValue(Path.GetFileName(Uri.UnescapeDataString(uri)), out d) ? d : null;
+        var clock = Stopwatch.StartNew();
+        var scene = name.EndsWith(".obj", StringComparison.OrdinalIgnoreCase)
+            ? ObjReader.Read(new StringReader(System.Text.Encoding.UTF8.GetString(files[name])), new ObjReadOptions { ResolveFile = Resolve })
+            : GltfReader.Read(files[name], new GltfReadOptions { ResolveUri = Resolve });
+        scene.Name ??= Path.GetFileNameWithoutExtension(name);
+        _demo = null;
+        _scene = scene;
+        _clipIndex = 0;
+        if (scene.Animations.Count > 0)
+        {
+            var index = clip is null ? 0 : Math.Max(0, scene.Animations.FindIndex(a => string.Equals(a.Name, clip, StringComparison.OrdinalIgnoreCase)));
+            _clipIndex = index;
+            _player.Play(scene.Animations[index]);
+        }
+        _status = $"{name}: parsed in C# in {clock.ElapsedMilliseconds} ms · {scene.CountTriangles():N0} triangles · {scene.Animations.Count} clips";
+    }
+
+    private async ValueTask Frame(double seconds)
+    {
+        if (_demo is not null) _demo.Update(seconds);
+        else if (_scene is { Animations.Count: > 0 }) _player.Update((float)seconds);
+
+        _statusClock += seconds;
+        if (_statusClock > .5 && _renderer is not null)
+        {
+            _statusClock = 0;
+            var stats = await _renderer.StatsAsync();
+            var prefix = _demo is not null
+                ? $"Balance: {_demo.State} · profile {_demo.Profile.Name} · margin {_demo.Margin * 100:0.0} cm · lean {_demo.Lean.Length() * 57.3:0.0}°"
+                : _status?.Split(" · fps")[0];
+            _status = $"{prefix} · fps {stats.Fps:0} · {_renderer.EngineName}";
+            StateHasChanged();
+        }
+    }
+}

@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Test (includes the one-class-per-file and 400-line rules)
+        run: dotnet test Sufficit.Graphics.slnx -c Release
+      - name: Pack
+        run: dotnet pack Sufficit.Graphics.slnx -c Release -o artifacts -p:Version=1.0.${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/*
+      # Publishing needs a NuGet Trusted Publishing policy for this repository and the
+      # repository variable NUGET_PUBLISH=true.
+      - name: Authenticate with NuGet using GitHub OIDC
+        if: github.event_name == 'push' && vars.NUGET_PUBLISH == 'true'
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish to nuget.org
+        if: github.event_name == 'push' && vars.NUGET_PUBLISH == 'true'
+        run: dotnet nuget push "artifacts/*.nupkg" --skip-duplicate --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}

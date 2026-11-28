@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Sufficit.Graphics.Viewer/Sufficit.Graphics.Viewer.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Sufficit.Graphics.Babylon/Sufficit.Graphics.Babylon.csproj" />
+    <Project Path="src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
+    <Project Path="src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
+    <Project Path="src/Sufficit.Graphics.Physics/Sufficit.Graphics.Physics.csproj" />
+    <Project Path="src/Sufficit.Graphics/Sufficit.Graphics.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sufficit.Graphics.Tests/Sufficit.Graphics.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Sufficit.Graphics.Cli/Sufficit.Graphics.Cli.csproj" />
+  </Folder>
+</Solution>

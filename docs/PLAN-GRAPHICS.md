@@ -1,0 +1,63 @@
+# Plan: Sufficit.Graphics
+
+Goal: a C# 3D graphics library, in the spirit of Babylon.js, where the scene,
+assets, animation and physics live in .NET and the GPU backend is replaceable.
+First consumer: [Ultima](https://github.com/sufficit/sufficit-game-ultima).
+Published as a separate MIT repository so it can be shared publicly.
+
+## Packages
+
+| Package | Scope |
+|---|---|
+| `Sufficit.Graphics` | Scene graph, transforms, meshes, PBR materials, textures, cameras, lights, skins, animation sampling, bounds. Pure C#, no GPU dependency. |
+| `Sufficit.Graphics.Formats.Gltf` | glTF 2.0 / GLB reader and GLB writer, including common KHR extensions. |
+| `Sufficit.Graphics.Formats.Obj` | Wavefront OBJ + MTL reader. |
+| `Sufficit.Graphics.Physics` | Segment mass model, centre of mass, damped pendulums, inverted-pendulum balance with event-driven profiles. |
+| `Sufficit.Graphics.Babylon` | Blazor backend that mirrors a C# scene into Babylon.js (GPU skinning through linked bones). |
+
+## Checkpoints
+
+- [x] C1. Repository, solution, shared build props, MIT licence.
+- [x] C2. Core scene model and animation sampling (step, linear, cubic spline).
+- [x] C3. glTF 2.0 reader (JSON, GLB, data URIs, sparse accessors, quantization, skins, morph targets, animations, KHR_lights_punctual, KHR_texture_transform, KHR_materials_unlit, KHR_materials_emissive_strength) and GLB writer.
+- [x] C4. OBJ + MTL reader.
+- [x] C5. Physics package extracted and generalised from Ultima (`PlayerSegmentMass`, `PlayerBalance`, `PlayerLimbPendulums`).
+- [x] C6. Babylon.js backend + Blazor viewer sample.
+- [x] C7. Tests (unit + round trip) and validation against real-world assets (Quaternius, Kenney, Ultima).
+- [ ] C8. CI on GitHub-hosted runners (public repo), NuGet pack, viewer on GitHub Pages.
+- [ ] C9. Public repository created and pushed.
+- [ ] C10. Research of similar projects and improvement opportunities (`docs/RESEARCH-SIMILAR-PROJECTS.md`).
+- [ ] C11. NuGet publication (needs a Trusted Publishing policy on nuget.org for this repository).
+- [ ] C12. Ultima consumes `Sufficit.Graphics.Physics` instead of its internal copies.
+- [ ] C13. Native backends (WebGPU in browser, Vulkan/Metal on desktop) behind the same scene model.
+- [ ] C14. FBX and USD import through offline conversion to glTF.
+
+## Evidence (2026-11-28)
+
+- Tests: 110 passing (`dotnet test Sufficit.Graphics.slnx`). They cover core maths and
+  animation, the GLB round trip, embedded/sparse/quantised glTF, required-extension rejection,
+  OBJ/MTL, pendulum period against the analytic value (2π·√(2L/3g)), balance profiles under the
+  same 110 N·s push (focused recovers, drunk falls), and the source layout rule.
+- Assets: `sufficit-graphics inspect` loaded and round-tripped 150 production assets with no
+  failure (Quaternius UAL2 with 65 joints and 43 clips, Stylized Nature MegaKit glTF and OBJ,
+  Ultima GLBs) and 24 Khronos samples (sparse, morph, interpolation, recursive skeletons,
+  negative scale, lights, unlit, emissive strength, texture settings).
+- Browser (headless Chrome, SwiftShader WebGL2, 60 fps): DamagedHelmet and OrientationTest
+  render the same as Babylon.js's own glTF loader with the same camera and lights.
+  UAL2 `Walk_Carry_Loop`, Fox `Run` and CesiumMan animate with GPU skinning driven from C#.
+  The balance demo reports Stable after a focused push and Fallen after a drunk push.
+- Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
+  draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer
+  channels are skipped. KTX2 textures are passed through without a transcoder.
+
+## Decisions
+
+- glTF 2.0 is the interchange format of reference. Other formats convert into the
+  same scene model.
+- FBX is not parsed in the browser: the Autodesk SDK is proprietary and Assimp is
+  native code. FBX goes through offline conversion (C14).
+- `System.Numerics` types and conventions (row vectors, `Matrix4x4.M41..M43` translation).
+  glTF column-major arrays map element-by-element to `Matrix4x4` fields.
+- Right-handed, +Y up, metres, like glTF. The Babylon backend enables
+  `useRightHandedSystem`.
+- Default gravity 9.8 m/s², configurable per simulation.

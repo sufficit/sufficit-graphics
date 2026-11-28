@@ -1,0 +1,15 @@
+:root { color-scheme: dark; --bg: #0f1115; --panel: #171a21; --line: #2a2f3a; --text: #e6e8ee; --muted: #9aa3b2; --accent: #6cb4ff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+#app { height: 100%; }
+.boot { padding: 24px; color: var(--muted); }
+.shell { display: grid; grid-template-rows: auto 1fr auto; height: 100%; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+.bar h1 { font-size: 15px; margin: 0 8px 0 0; font-weight: 600; }
+.bar label { color: var(--muted); display: inline-flex; gap: 6px; align-items: center; }
+.bar select, .bar button, .bar input[type=file]::file-selector-button { background: #222734; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font: inherit; cursor: pointer; }
+.bar button:hover, .bar select:hover { border-color: var(--accent); }
+.bar .group { display: inline-flex; gap: 6px; align-items: center; }
+.view { position: relative; min-height: 0; }
+.status { padding: 6px 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status .error { color: #ff8f8f; }
