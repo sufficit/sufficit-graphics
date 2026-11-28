@@ -14,15 +14,19 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 8, GlobalWords = 240, ObjectWords = 40, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
+    internal const int HeaderWords = 12, GlobalWords = 264, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
     private readonly Scene _scene;
+    private readonly Scene _source;
     private readonly GpuResources _resources;
     private readonly List<Node> _meshNodes;
     private readonly Dictionary<MeshPrimitive, BoundingBox> _localBounds = new(ReferenceEqualityComparer.Instance);
 
-    internal FrameBuilder(Scene scene, GpuResources resources)
+    /// <param name="scene">Scene as drawn (may add helper nodes such as the ground).</param>
+    /// <param name="resources">GPU ids.</param>
+    /// <param name="source">Scene that owns weather and water (defaults to <paramref name="scene"/>).</param>
+    internal FrameBuilder(Scene scene, GpuResources resources, Scene? source = null)
     {
-        (_scene, _resources) = (scene, resources);
+        (_scene, _resources, _source) = (scene, resources, source ?? scene);
         _meshNodes = scene.Traverse().Where(n => n.Mesh is not null).ToList();
         _lights = scene.Traverse().Where(n => n.Light is not null).ToList();
     }
@@ -84,9 +88,10 @@ internal sealed partial class FrameBuilder
         var objectCount = objects.Count / ObjectWords;
         LastInstances = Enumerable.Range(0, draws.Count / DrawWords).Sum(d => (int)draws[d * DrawWords + 4]);
         var words = new float[HeaderWords + GlobalWords + objects.Count + joints.Count * 16 + weights.Count + draws.Count + shadowDraws.Count];
-        // Word 6 carries the globals size so the executor never hard-codes the layout; word 7 the instance count.
-        SetWords(words, 0, 3, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
-            (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances);
+        // Self-describing header: 0 header size, 1 draws, 2 objects, 3 joints, 4 weights, 5 shadow draws, 6 globals size,
+        // 7 instances, 8 object size, 9 draw size, 10 shadow draw size, 11 reserved. The executor hard-codes no layout.
+        SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
+            (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords, 0);
         WriteGlobals(words.AsSpan(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowDraws.Count > 0);
         var offset = HeaderWords + GlobalWords;
         Array.Copy(objects.Storage, 0, words, offset, objects.Count);
@@ -131,6 +136,7 @@ internal sealed partial class FrameBuilder
             }
         }
         sceneBounds = casterBounds;
+        AssignWind(items);
         return items;
     }
 
@@ -152,8 +158,34 @@ internal sealed partial class FrameBuilder
             Write(span.Slice(16, 16), item.Normal);
             SetWords(span, 32, item.JointOffset, item.Skinned ? 1u : 0u, (uint)Math.Max(0, morphOffset), (uint)targets,
                 (uint)item.Primitive.VertexCount, weightOffset, 0, 0);
+            (span[40], span[41], span[42], span[43]) = (item.Wind.X, item.Wind.Y, item.Wind.Z, item.Wind.W);
         }
         return first;
+    }
+
+    // Plants bend as one: every item of the same root shares the root's base height, total height and strongest response.
+    private static void AssignWind(List<Item> items)
+    {
+        var plants = new Dictionary<Node, (float Base, float Top, float Response)>(ReferenceEqualityComparer.Instance);
+        foreach (var item in items)
+        {
+            var response = item.Primitive.Material?.WindResponse ?? 0;
+            if (response <= 0) continue;
+            var root = item.Node;
+            while (root.Parent is not null) root = root.Parent;
+            var top = item.Bounds.Max.Y;
+            plants[root] = plants.TryGetValue(root, out var p)
+                ? (Math.Min(p.Base, item.Bounds.Min.Y), Math.Max(p.Top, top), Math.Max(p.Response, response))
+                : (item.Bounds.Min.Y, top, response);
+        }
+        if (plants.Count == 0) return;
+        foreach (var item in items)
+        {
+            var root = item.Node;
+            while (root.Parent is not null) root = root.Parent;
+            if (plants.TryGetValue(root, out var plant))
+                item.Wind = new Vector4(plant.Response, plant.Base, Math.Max(.01f, plant.Top - plant.Base), item.Primitive.Material?.WindResponse ?? 0);
+        }
     }
 
     // Consecutive runs of items that compare equal.

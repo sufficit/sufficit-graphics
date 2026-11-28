@@ -13,6 +13,7 @@ public sealed partial class WebGpuRenderer
         [JSInvokable]
         public async ValueTask<byte[]> OnFrame(double seconds, int width, int height)
         {
+            Owner?.Scene?.Weather.Advance(seconds);
             if (onFrame is not null) await onFrame(seconds);
             return Owner?.BuildFrame(width, height) ?? [];
         }

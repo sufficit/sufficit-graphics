@@ -61,6 +61,15 @@ internal sealed partial class FrameBuilder
         if (lighting.EnvironmentSH is { } sh)
             for (var k = 0; k < 9; k++) Set(g, 188 + k * 4, new Vector4(sh[k], 0));
         Write(g.Slice(224, 16), Matrix4x4.Invert(viewProj, out var inverseViewProj) ? inverseViewProj : Matrix4x4.Identity);
+
+        // 240 wind, 244 wind params, 248 weather, 252 fog, 256 fog params, 260 clip plane (main pass: disabled).
+        var weather = _source.Weather;
+        Set(g, 240, new Vector4(weather.Wind.Direction * weather.Wind.Speed, (float)(weather.Time % 3600)));
+        Set(g, 244, new Vector4(weather.Wind.Gustiness, weather.Wind.GustFrequency, 0, 0));
+        Set(g, 248, new Vector4(weather.Rain, weather.Wetness, 0, 0));
+        Set(g, 252, new Vector4(weather.FogColor, weather.FogDensity));
+        Set(g, 256, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, 0, 0));
+        Set(g, 260, Vector4.Zero);
     }
 
     private static void WriteLight(Span<float> d, int kind, Vector3 position, Vector3 direction, float range, Vector3 radiance, float innerCos, float outerCos)

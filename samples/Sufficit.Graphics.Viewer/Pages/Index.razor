@@ -96,6 +96,7 @@
             _demo = null;
             _scene = ForestDemo.Create(int.TryParse(query.GetValueOrDefault("count"), out var trees) ? trees : 2000);
             _status = $"{_scene.Name}: {_scene.Nodes.Count} trees";
+            ApplyWeather(_scene, query);
             return;
         }
         if (query.TryGetValue("model", out var model) && model.Length > 0)
@@ -116,6 +117,7 @@
                                     files[Uri.UnescapeDataString(u)] = await Http.GetByteArrayAsync(new Uri(baseUri, u));
                 }
                 Open(Path.GetFileName(baseUri.LocalPath), files, query.GetValueOrDefault("clip"));
+                if (_scene is not null) ApplyWeather(_scene, query);
                 return;
             }
             catch (Exception e) { _error = $"Could not load {model}: {e.Message}"; }
@@ -124,6 +126,18 @@
     }
 
     private void Ready(BabylonRenderer renderer) => _renderer = renderer;
+
+    // Weather from the query: wind=<m/s>, winddir=<degrees>, rain=<0..1>, fog=<density>.
+    private static void ApplyWeather(Scene scene, Dictionary<string, string> query)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var weather = scene.Weather;
+        if (float.TryParse(query.GetValueOrDefault("wind"), culture, out var wind)) weather.Wind.Speed = wind;
+        if (float.TryParse(query.GetValueOrDefault("winddir"), culture, out var degrees))
+            weather.Wind.Direction = new System.Numerics.Vector3(MathF.Cos(degrees * MathF.PI / 180), 0, MathF.Sin(degrees * MathF.PI / 180));
+        if (float.TryParse(query.GetValueOrDefault("rain"), culture, out var rain)) { weather.Rain = rain; weather.Wetness = Math.Min(1, rain * 1.5f); }
+        if (float.TryParse(query.GetValueOrDefault("fog"), culture, out var fog)) weather.FogDensity = fog;
+    }
 
     private async Task ReadyGpu(WebGpuRenderer renderer)
     {

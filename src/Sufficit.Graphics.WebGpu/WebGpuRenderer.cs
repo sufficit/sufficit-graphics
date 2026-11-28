@@ -90,7 +90,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Indices, s.IndexCount);
         }
         await _handle.InvokeVoidAsync("createMorph", System.Runtime.InteropServices.MemoryMarshal.AsBytes(resources.MorphDeltas.ToArray().AsSpan()).ToArray());
-        var frame = new FrameBuilder(drawn, resources);
+        var frame = new FrameBuilder(drawn, resources, scene);
         for (var i = 0; i < resources.Pipelines.Count; i++)
             await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology);
         if (frameCamera) Camera.Frame(bounds);

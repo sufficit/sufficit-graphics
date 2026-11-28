@@ -21,8 +21,14 @@ internal static partial class WgslShaders
           ibl: vec4f,          // x intensity, y specular mip count - 1, z enabled, w rotation around +Y
           sh: array<vec4f, 9>, // diffuse irradiance / π (SH9)
           inverseViewProj: mat4x4f,
+          wind: vec4f,         // xyz direction * mean speed (m/s), w time (s)
+          windParams: vec4f,   // x gustiness, y gust frequency (Hz)
+          weather: vec4f,      // x rain 0..1, y wetness 0..1
+          fog: vec4f,          // rgb fog colour, w density at y = 0
+          fogParams: vec4f,    // x anisotropy, y height falloff (m)
+          clipPlane: vec4f,    // reflection pass: keep dot(n, p) + d >= 0 (zero vector disables)
         };
-        struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u };
+        struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // wind: bend, base y, reference height, flutter
         struct Material {
           baseColor: vec4f, emissive: vec4f, pbr: vec4f, flags: vec4f,
           uv0: vec4f, uv1: vec4f, has: vec4f, has2: vec4f,
@@ -62,7 +68,31 @@ internal static partial class WgslShaders
             pos = skin * pos;
             nrm = skin * nrm;
           }
-          return array<vec4f, 2>(o.model * pos, nrm);
+          var world = o.model * pos;
+          if (o.wind.x > 0.0 || o.wind.w > 0.0) { world = vec4f(sway(world.xyz, o.wind), 1.0); }
+          return array<vec4f, 2>(world, nrm);
+        }
+
+        // Same expression as Wind.GustFactor in C#: two travelling sines along the wind direction.
+        fn gust(p: vec3f) -> f32 {
+          let speed = length(g.wind.xyz);
+          if (speed < 1e-4) { return 0.0; }
+          let dir = g.wind.xyz / speed;
+          let along = dot(p, dir);
+          let phase = 6.2831853 * g.windParams.y * (g.wind.w % 3600.0);
+          return 1.0 + g.windParams.x * (0.6 * sin(phase - along * 0.15) + 0.4 * sin(2.3 * phase + 1.7 - along * 0.31));
+        }
+
+        // Bend grows with the square of the height above the plant base; leaves add a small flutter.
+        fn sway(p: vec3f, w: vec4f) -> vec3f {
+          let h = clamp((p.y - w.y) / max(w.z, 0.01), 0.0, 1.0);
+          let bend = h * h;
+          let velocity = g.wind.xyz * gust(p);
+          var offset = velocity * (w.x * bend * 0.025 * w.z);
+          let flutter = sin(g.wind.w * 7.3 + dot(p, vec3f(3.1, 1.7, 2.3))) * 0.004 * length(velocity) * w.w * h;
+          offset += vec3f(flutter, flutter * 0.6, flutter * 0.8);
+          offset.y -= length(offset.xz) * 0.25 * bend; // keep the length roughly constant
+          return p + offset;
         }
 
         @vertex fn vsShadow(v: VIn) -> @builtin(position) vec4f {

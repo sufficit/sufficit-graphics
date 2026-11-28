@@ -3,7 +3,7 @@
 // Usage: imported by WebGpuRenderer (C#).
 // Last modified: 2026-11-28
 
-const HEADER = 8, OBJECT = 40, DRAW = 5, SHADOW_DRAW = 3, HDR = "rgba16float";
+const HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
 const bytes = (u8) => (u8.byteOffset % 4 === 0 ? u8 : u8.slice());
 
@@ -204,7 +204,8 @@ class Executor {
 
   execute(packet) {
     const words = new Uint32Array(packet.buffer, packet.byteOffset, packet.byteLength / 4);
-    const [draws, objects, joints, weightCount, shadowDraws, GLOBALS] = [words[1], words[2], words[3], words[4], words[5], words[6]];
+    const [HEADER, draws, objects, joints, weightCount, shadowDraws, GLOBALS] = [words[0], words[1], words[2], words[3], words[4], words[5], words[6]];
+    const [OBJECT, DRAW, SHADOW_DRAW] = [words[8], words[9], words[10]];
     this.ensureGlobals(GLOBALS * 4);
     const objectOffset = (HEADER + GLOBALS) * 4, jointOffset = objectOffset + objects * OBJECT * 4;
     const weightOffset = jointOffset + joints * 64, drawOffset = weightOffset + weightCount * 4, shadowOffset = drawOffset + draws * DRAW * 4;

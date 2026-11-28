@@ -35,7 +35,8 @@ public class WebGpuTests
         var camera = new OrbitCamera { Target = Vector3.Zero, Radius = 10, Alpha = MathF.PI / 2, Beta = MathF.PI / 2 };
         var words = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, resources).Build(camera, 1.5f, new SceneLighting())).ToArray();
 
-        Assert.Equal(3u, U(words, 0));
+        Assert.Equal((uint)FrameBuilder.HeaderWords, U(words, 0));
+        Assert.Equal((uint)FrameBuilder.ObjectWords, U(words, 8));
         Assert.Equal((uint)FrameBuilder.GlobalWords, U(words, 6));
         Assert.Equal(3u, U(words, 1)); // draws
         Assert.Equal(4u, U(words, 2)); // 3 drawn instances + 1 shadow-caster instance

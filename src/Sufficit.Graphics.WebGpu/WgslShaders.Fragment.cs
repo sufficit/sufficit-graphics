@@ -103,6 +103,8 @@ internal static partial class WgslShaders
           var base = m.baseColor * in.color;
           if (m.has.x > 0.5) { base = base * baseSample; }
           if (m.flags.x == 1.0 && base.a < m.flags.y) { discard; }
+          // Planar reflection pass: drop everything below the mirror plane.
+          if (dot(g.clipPlane, g.clipPlane) > 0.0 && dot(g.clipPlane.xyz, in.world) + g.clipPlane.w < 0.0) { discard; }
           if (m.flags.x == 0.0) { base.a = 1.0; }
           if (m.has.z > 0.5) { n = mapped; }
 

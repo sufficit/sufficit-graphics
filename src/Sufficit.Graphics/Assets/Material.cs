@@ -33,6 +33,13 @@ public sealed class Material
     public float AlphaCutoff { get; set; } = .5f;
     /// <summary>Render back faces too.</summary>
     public bool DoubleSided { get; set; }
+    /// <summary>
+    /// How strongly the mesh bends with the wind: 0 rigid (default), about 0.3 for trunks, 1 for foliage and grass.
+    /// The bend grows with the square of the height above the mesh base.
+    /// </summary>
+    public float WindResponse { get; set; }
+    /// <summary>How much rain darkens the albedo (porosity): 0 metal or glass, 0.5 wood or stone, 1 soil or fabric.</summary>
+    public float Porosity { get; set; } = .5f;
     /// <summary>Ignore lighting (KHR_materials_unlit).</summary>
     public bool Unlit { get; set; }
 
