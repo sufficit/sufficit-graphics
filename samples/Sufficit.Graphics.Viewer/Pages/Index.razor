@@ -41,7 +41,7 @@
     <main class="view">
         @if (_webGpu)
         {
-            <WebGpuView Scene="_scene" OnFrame="Frame" OnReady="ReadyGpu" OnError="e => _error = e" />
+            <WebGpuView Scene="_scene" OnFrame="Frame" OnReady="ReadyGpu" OnError="WebGpuUnavailable" />
         }
         else
         {
@@ -64,7 +64,7 @@
     private BabylonRenderer? _renderer;
     private WebGpuRenderer? _gpu;
     private bool _webGpu;
-    private string? _status, _error;
+    private string? _status, _error, _notice;
     private double _statusClock;
     private int _clipIndex;
 
@@ -113,6 +113,14 @@
     private void Ready(BabylonRenderer renderer) => _renderer = renderer;
 
     private void ReadyGpu(WebGpuRenderer renderer) => _gpu = renderer;
+
+    // Browsers without a WebGPU adapter (for example Linux GPUs not yet enabled) fall back to Babylon.js.
+    private void WebGpuUnavailable(string reason)
+    {
+        _webGpu = false;
+        _gpu = null;
+        _notice = $"WebGPU unavailable ({reason.Split('.')[0]}); using Babylon.js";
+    }
 
     private void ShowDemo()
     {
@@ -191,7 +199,7 @@
             var prefix = _demo is not null
                 ? $"Balance: {_demo.State} · profile {_demo.Profile.Name} · margin {_demo.Margin * 100:0.0} cm · lean {_demo.Lean.Length() * 57.3:0.0}°"
                 : _status?.Split(" · fps")[0];
-            _status = $"{prefix} · fps {fps:0} · {engine}";
+            _status = $"{prefix} · fps {fps:0} · {engine}{(_notice is null ? "" : " · " + _notice)}";
             StateHasChanged();
         }
     }
