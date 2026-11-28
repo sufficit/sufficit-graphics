@@ -23,7 +23,7 @@ Published as a separate MIT repository so it can be shared publicly.
 - [x] C4. OBJ + MTL reader.
 - [x] C5. Physics package extracted and generalised from Ultima (`PlayerSegmentMass`, `PlayerBalance`, `PlayerLimbPendulums`).
 - [x] C6. Babylon.js backend + Blazor viewer sample.
-- [x] C7. Tests (unit + round trip) and validation against real-world assets (Quaternius, Kenney, Ultima).
+- [x] C7. Tests (unit + round trip) and validation against real-world assets (Quaternius, Khronos samples, Ultima).
 - [x] C8. CI on GitHub-hosted runners (public repo), NuGet pack, viewer on GitHub Pages.
 - [x] C9. Public repository created and pushed.
 - [x] C10. Research of similar projects and improvement opportunities (`docs/RESEARCH-SIMILAR-PROJECTS.md`).
