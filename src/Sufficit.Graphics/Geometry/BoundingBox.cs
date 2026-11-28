@@ -36,7 +36,7 @@ public readonly record struct BoundingBox(Vector3 Min, Vector3 Max)
     /// Tight box of this box after the affine <paramref name="matrix"/> (Arvo's method: transformed centre plus the
     /// extents through the absolute 3x3, equivalent to transforming the eight corners).
     /// </summary>
-    public BoundingBox Transform(in Matrix4x4 matrix)
+    public BoundingBox Transform(Matrix4x4 matrix)
     {
         if (IsEmpty) return this;
         var center = (Min + Max) * .5f;

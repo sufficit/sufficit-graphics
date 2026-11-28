@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Sufficit.Graphics.Assets;
 using Sufficit.Graphics.Geometry;
@@ -32,6 +33,8 @@ internal sealed partial class FrameBuilder
     /// <summary>Instances drawn in the last frame (after culling).</summary>
     internal int LastInstances { get; private set; }
 
+    // Hot per-frame loops: compile fully optimized up front (no tiering/OSR, see Collect).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal byte[] Build(OrbitCamera camera, float aspect, SceneLighting lighting)
     {
         UpdateWorld();
@@ -96,10 +99,12 @@ internal sealed partial class FrameBuilder
         return MemoryMarshal.AsBytes(words.AsSpan()).ToArray();
     }
 
+    // Hot per-frame loops: compile fully optimized up front (no tiering/OSR, see Collect).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private List<Item> Collect(Matrix4x4 view, List<Matrix4x4> joints, out BoundingBox sceneBounds)
     {
         var items = new List<Item>(_meshNodes.Count);
-        sceneBounds = BoundingBox.Empty;
+        var casterBounds = BoundingBox.Empty;
         foreach (var node in _meshNodes)
         {
             if (!IsVisible(node)) continue;
@@ -115,17 +120,23 @@ internal sealed partial class FrameBuilder
             foreach (var primitive in node.Mesh!.Primitives)
             {
                 if (primitive.VertexCount == 0) continue;
-                var bounds = skinned ? nodeBounds : LocalBounds(primitive).Transform(model);
-                if (CastsShadow(node, primitive)) sceneBounds = sceneBounds.Include(bounds);
+                // Keep the temporary in a local: calling Transform on the returned struct directly crashed .NET 10
+                // tier-1 code compiled through on-stack replacement (Release, AccessViolationException).
+                var local = LocalBounds(primitive);
+                var bounds = skinned ? nodeBounds : local.Transform(model);
+                if (CastsShadow(node, primitive)) casterBounds = casterBounds.Include(bounds);
                 items.Add(new Item(node, primitive, model, normal, jointOffset, skinned, bounds, depth,
                     _resources.PipelineId(primitive.Material, primitive.Topology), _resources.MeshId(primitive),
                     _resources.MaterialId(primitive.Material), primitive.Material?.AlphaMode == AlphaMode.Blend));
             }
         }
+        sceneBounds = casterBounds;
         return items;
     }
 
     // Appends consecutive object entries (one per instance) and returns the first index.
+    // Hot per-frame loops: compile fully optimized up front (no tiering/OSR, see Collect).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private uint AddObjects(IEnumerable<Item> batch, ObjectBuffer objects, List<float> weights)
     {
         var first = (uint)(objects.Count / ObjectWords);

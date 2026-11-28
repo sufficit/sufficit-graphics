@@ -102,6 +102,13 @@ Published as a separate MIT repository so it can be shared publicly.
     The 1 fps is CPU rasterization of about 1.8 million triangles in two MSAA passes.
   - Zooming in culls 4,001 to 3,233 instances; trees outside the view still cast shadows.
   - UAL2, AnimatedMorphCube and AlphaBlendModeTest unchanged. 170 tests pass.
+  - CI (Release) crashed with `AccessViolationException` in `FrameBuilder.Collect`. It reproduces locally in Release
+    only and disappears with `DOTNET_TC_OnStackReplacement=0` or `DOTNET_TieredPGO=0`.
+  - Trigger: calling `Transform` directly on the `BoundingBox` returned by `LocalBounds(...)` inside the hot loop
+    after on-stack replacement (.NET 10.0.302 SDK, x64), whether the matrix is passed by value or by `in`.
+  - Workaround: keep the struct in a local and mark the per-frame methods `[MethodImpl(AggressiveOptimization)]`
+    (no tiering, no OSR). After that, 4 consecutive Release runs pass and the benchmark takes 3.65 ms in Release.
+  - Pending: a minimal reproduction for dotnet/runtime.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

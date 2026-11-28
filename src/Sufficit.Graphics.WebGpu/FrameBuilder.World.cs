@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Sufficit.Graphics.WebGpu;
 
@@ -10,6 +11,7 @@ internal sealed partial class FrameBuilder
     private Matrix4x4[] _worldArray = [];
     private readonly Dictionary<Node, int> _index = new(ReferenceEqualityComparer.Instance);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void UpdateWorld()
     {
         if (_order.Length == 0 || _structureVersion != CountNodes()) Flatten();
