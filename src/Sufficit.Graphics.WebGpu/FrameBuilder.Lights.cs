@@ -66,7 +66,7 @@ internal sealed partial class FrameBuilder
         var weather = _source.Weather;
         Set(g, 240, new Vector4(weather.Wind.Direction * weather.Wind.Speed, (float)(weather.Time % 3600)));
         Set(g, 244, new Vector4(weather.Wind.Gustiness, weather.Wind.GustFrequency, 0, 0));
-        Set(g, 248, new Vector4(weather.Rain, weather.Wetness, 0, 0));
+        Set(g, 248, new Vector4(weather.Rain, weather.Wetness, RainDrops(weather.Rain), 9));
         Set(g, 252, new Vector4(weather.FogColor, weather.FogDensity));
         Set(g, 256, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, 0, 0));
         Set(g, 260, Vector4.Zero);

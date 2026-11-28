@@ -43,7 +43,7 @@ Published as a separate MIT repository so it can be shared publicly.
 - [ ] C16. Nature and light effects (requested 2026-11-28):
   - [x] C16a. Wind: `Weather.Wind` in the core (one formula for renderer and physics), GPU vegetation sway per material `WindResponse`, aerodynamic drag in the physics package.
   - [x] C16b. Water and mirror: `WaterSurface` component; Gerstner waves on the GPU, planar reflection pass (mirrored camera, clip plane), refraction with depth absorption, Fresnel and foam.
-  - [ ] C16c. Rain: procedural GPU streaks around the camera, wet surfaces (darker, smoother upward faces), ripples on water.
+  - [x] C16c. Rain: procedural GPU streaks around the camera, wet surfaces (darker, smoother upward faces), ripples on water.
   - [ ] C16d. Focal and non-focal lights: spot-light shadows, volumetric in-scattering (light cones and point-light halos) with height fog.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
@@ -130,6 +130,13 @@ Published as a separate MIT repository so it can be shared publicly.
   - Limits: one mirror plane per frame (the first visible mirror surface), and blended objects are not drawn in the
     mirror.
   - 191 tests pass.
+- C16c (2026-11-28):
+  - `rain=1&wind=4` on the lake shows streaks slanted by the wind over sky and scene, ripples on the water and wet,
+    darker banks.
+  - Up to 12,000 drops are generated in the vertex shader (no buffers); the count comes from C# in the header.
+  - Fix: the output pass now un-premultiplies partially covered background pixels, which also corrects glass over
+    the sky.
+  - 192 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

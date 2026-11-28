@@ -30,5 +30,10 @@ public class WebGpuWindTests
         Assert.Equal(12, words[g + 243]);
         Assert.Equal(.5f, words[g + 248]);
         Assert.Equal(0, words[g + 260 + 3]);        // clip plane disabled in the main pass
+        Assert.Equal(6000u, BitConverter.SingleToUInt32Bits(words[16]));   // rain 0.5 -> 6,000 drops in the header
+        Assert.Equal(6000, words[g + 250]);
+        Assert.Equal(12000u, FrameBuilder.RainDrops(3));
+        var block = MemoryMarshal.Cast<byte, float>(MaterialBlock.Build(new Assets.Material { Porosity = .7f })).ToArray();
+        Assert.Equal(.7f, block[29]);
     }
 }

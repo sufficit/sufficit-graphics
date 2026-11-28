@@ -3,7 +3,7 @@
 // Usage: imported by WebGpuRenderer (C#).
 // Last modified: 2026-11-28
 
-import { initWater, createReflectionPipeline, resizeWater, reflectionPass, drawWater } from "./sufficit-graphics-webgpu-water.js";
+import { initWater, createReflectionPipeline, resizeWater, reflectionPass, drawWater, drawRain } from "./sufficit-graphics-webgpu-water.js";
 
 const HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
@@ -275,6 +275,7 @@ class Executor {
       depthStencilAttachment: { view: this.depth.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: waters ? "store" : "discard" } });
     pass.setBindGroup(0, this.bindGroup0);
     this.drawList(pass, words, drawOffset / 4, waters ? opaqueDraws : draws, DRAW, this.pipelines);
+    if (!waters) drawRain(this, pass, words[16]);
     pass.end();
     if (waters) {
       encoder.copyTextureToTexture({ texture: this.hdr }, { texture: this.sceneColor }, [this.hdr.width, this.hdr.height]);
@@ -282,6 +283,7 @@ class Executor {
       drawWater(this, after, packet, words, waterOffset, waters, WATER);
       after.setBindGroup(0, this.bindGroup0);
       this.drawList(after, words, drawOffset / 4 + opaqueDraws * DRAW, draws - opaqueDraws, DRAW, this.pipelines);
+      drawRain(this, after, words[16]);
       after.end();
     }
 

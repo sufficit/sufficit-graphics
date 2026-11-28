@@ -25,6 +25,24 @@ export function initWater(x, options) {
   x.waterBuffers = [];
   x.reflectionGlobals = device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   x.reflectionPipelines = [];
+  const rain = device.createShaderModule({ code: options.shaders.rain });
+  rain.getCompilationInfo().then((info) => info.messages.forEach((m) => console[m.type === "error" ? "error" : "warn"](`WGSL rain ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`)));
+  x.rainPipeline = device.createRenderPipeline({
+    layout: device.createPipelineLayout({ bindGroupLayouts: [x.layout0] }),
+    vertex: { module: rain, entryPoint: "vsRain" },
+    fragment: { module: rain, entryPoint: "fsRain", targets: [{ format: HDR,
+      blend: { color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } }] },
+    primitive: { topology: "triangle-list", cullMode: "none" },
+    depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less" },
+    multisample: { count: x.samples } });
+}
+
+// Rain streaks: drops are generated in the vertex shader; only the count comes from C#.
+export function drawRain(x, pass, drops) {
+  if (!drops) return;
+  pass.setPipeline(x.rainPipeline);
+  pass.setBindGroup(0, x.bindGroup0);
+  pass.draw(6, drops);
 }
 
 // Same pipeline as the main pass, but for the mirror: reflected geometry flips the winding, and the target is single-sampled.

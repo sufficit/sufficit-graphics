@@ -14,7 +14,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 16, GlobalWords = 264, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
+    internal const int HeaderWords = 20, GlobalWords = 264, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
     private readonly Scene _scene;
     private readonly Scene _source;
     private readonly GpuResources _resources;
@@ -87,10 +87,12 @@ internal sealed partial class FrameBuilder
             + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words];
         // Self-describing header: 0 header size, 1 draws, 2 objects, 3 joints, 4 weights, 5 shadow draws, 6 globals size,
         // 7 instances, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws, 12 water surfaces,
-        // 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present.
+        // 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present, 16 rain drops,
+        // 17 to 19 reserved.
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
             (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
-            (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u);
+            (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
+            RainDrops(_source.Weather.Rain), 0, 0, 0);
         var shadowsDrawn = shadowDraws.Count > 0;
         WriteGlobals(words.AsSpan(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowsDrawn);
         var offset = HeaderWords + GlobalWords;
@@ -117,6 +119,9 @@ internal sealed partial class FrameBuilder
         }
         return MemoryMarshal.AsBytes(words.AsSpan()).ToArray();
     }
+
+    /// <summary>Drops drawn for a rain intensity (0..1): up to 12,000 streaks around the camera.</summary>
+    internal static uint RainDrops(float rain) => (uint)(Math.Clamp(rain, 0, 1) * 12000);
 
     // Sorts the opaque items inside the frustum by (pipeline, material, mesh) and emits one instanced draw per run.
     private void AddOpaqueBatches(List<Item> items, Frustum frustum, ObjectBuffer objects, List<float> weights, List<uint> draws)

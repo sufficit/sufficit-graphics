@@ -141,7 +141,8 @@ internal static partial class WgslShaders
             background = display(textureSampleLevel(specularEnv, envSampler, r, 0.0).rgb * g.ibl.x);
           }
           if (texel.a <= 0.0) { return vec4f(background, 1.0); }
-          let shaded = display(texel.rgb);
+          // Over the background the colour is premultiplied by coverage (glass, rain): undo it before tone mapping.
+          let shaded = display(select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999));
           // Partially covered background pixels (blended edges) mix with the background.
           return vec4f(mix(background, shaded, clamp(texel.a, 0.0, 1.0)), 1.0);
         }

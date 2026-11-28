@@ -84,6 +84,10 @@ internal static partial class WgslShaders
           var metallic = m.pbr.x;
           var roughness = m.pbr.y;
           if (m.has.y > 0.5) { roughness = roughness * mrSample.g; metallic = metallic * mrSample.b; }
+          // Rain: porous upward faces darken and turn glossy with the scene wetness (water film in the pores).
+          let wet = g.weather.y * m.has2.y * smoothstep(0.2, 0.9, n.y);
+          base = vec4f(base.rgb * mix(1.0, 0.45, wet), base.a);
+          roughness = mix(roughness, 0.08, wet * 0.85);
           roughness = clamp(roughness, 0.04, 1.0);
           var emissive = m.emissive.rgb;
           if (m.has2.x > 0.5) { emissive = emissive * emSample; }

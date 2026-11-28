@@ -23,7 +23,7 @@ internal static class MaterialBlock
         Set(data, 16, new Vector4(cos * t.Scale.X, sin * t.Scale.Y, t.Offset.X, 0));
         Set(data, 20, new Vector4(-sin * t.Scale.X, cos * t.Scale.Y, t.Offset.Y, 0));
         Set(data, 24, new Vector4(Has(m.BaseColorTexture), Has(m.MetallicRoughnessTexture), Has(m.NormalTexture), Has(m.OcclusionTexture)));
-        Set(data, 28, new Vector4(Has(m.EmissiveTexture), 0, 0, 0));
+        Set(data, 28, new Vector4(Has(m.EmissiveTexture), m.Porosity, 0, 0));
         return MemoryMarshal.AsBytes(data.AsSpan()).ToArray();
     }
 
