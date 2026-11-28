@@ -12,6 +12,7 @@ internal sealed partial class GpuResources
     private readonly Dictionary<Material, int> _materialIds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<MeshPrimitive, int> _meshIds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(bool Blend, bool Cull, string Topology), int> _pipelineIds = [];
+    private readonly Dictionary<MeshPrimitive, int> _morphOffsets = new(ReferenceEqualityComparer.Instance);
     private readonly int _defaultMaterial;
 
     internal GpuResources(Scene scene)
@@ -26,6 +27,7 @@ internal sealed partial class GpuResources
                 PipelineId(primitive.Material, primitive.Topology);
                 _meshIds[primitive] = Meshes.Count;
                 Meshes.Add(primitive);
+                AddMorphTargets(primitive);
                 if (primitive.Material is { } material && !_materialIds.ContainsKey(material)) _materialIds[material] = AddMaterial(material);
             }
         }
@@ -36,7 +38,13 @@ internal sealed partial class GpuResources
     internal List<MeshPrimitive> Meshes { get; } = [];
     internal List<PipelineKey> Pipelines { get; } = [];
 
+    /// <summary>Morph deltas as vec4 rows: for each target, positions then normals (vertexCount rows each).</summary>
+    internal List<float> MorphDeltas { get; } = [];
+
     internal int MeshId(MeshPrimitive primitive) => _meshIds[primitive];
+
+    /// <summary>First vec4 row of the primitive's morph deltas, or -1 without targets.</summary>
+    internal int MorphOffset(MeshPrimitive primitive) => _morphOffsets.TryGetValue(primitive, out var offset) ? offset : -1;
 
     internal int MaterialId(Material? material) => material is not null && _materialIds.TryGetValue(material, out var id) ? id : _defaultMaterial;
 
@@ -47,6 +55,19 @@ internal sealed partial class GpuResources
         _pipelineIds[key] = Pipelines.Count;
         Pipelines.Add(new PipelineKey(key.Item1, key.Item2, key.Item3));
         return Pipelines.Count - 1;
+    }
+
+    private void AddMorphTargets(MeshPrimitive primitive)
+    {
+        if (primitive.Targets.Count == 0) return;
+        _morphOffsets[primitive] = MorphDeltas.Count / 4;
+        foreach (var target in primitive.Targets)
+            foreach (var deltas in new[] { target.Positions, target.Normals })
+                for (var v = 0; v < primitive.VertexCount; v++)
+                {
+                    var d = deltas is not null && v < deltas.Length ? deltas[v] : System.Numerics.Vector3.Zero;
+                    MorphDeltas.Add(d.X); MorphDeltas.Add(d.Y); MorphDeltas.Add(d.Z); MorphDeltas.Add(0);
+                }
     }
 
     private int AddMaterial(Material? material)

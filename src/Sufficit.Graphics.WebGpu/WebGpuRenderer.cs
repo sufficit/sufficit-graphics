@@ -23,6 +23,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     {
         (_module, _handle, _callbacks, _options) = (module, handle, callbacks, options);
         callbacks.Value.Owner = this;
+        Lighting.ShadowMapSize = options.ShadowMapSize;
     }
 
     /// <summary>Camera driven from C# (pointer input updates it when <see cref="WebGpuViewOptions.Interactive"/>).</summary>
@@ -55,6 +56,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.ClearColor,
             options.SampleCount,
             options.Interactive,
+            options.ShadowMapSize,
             Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap }
         }, callbacks);
         return new WebGpuRenderer(module, handle, callbacks, options);
@@ -85,6 +87,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             var s = VertexStreams.Build(resources.Meshes[i]);
             await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Indices, s.IndexCount);
         }
+        await _handle.InvokeVoidAsync("createMorph", System.Runtime.InteropServices.MemoryMarshal.AsBytes(resources.MorphDeltas.ToArray().AsSpan()).ToArray());
         var frame = new FrameBuilder(drawn, resources);
         for (var i = 0; i < resources.Pipelines.Count; i++)
             await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology);

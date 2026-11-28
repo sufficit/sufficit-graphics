@@ -3,7 +3,7 @@
 // Usage: imported by WebGpuRenderer (C#).
 // Last modified: 2026-11-28
 
-const HEADER = 4, GLOBALS = 40, OBJECT = 36, DRAW = 4;
+const HEADER = 8, GLOBALS = 180, OBJECT = 40, DRAW = 4, SHADOW_DRAW = 2;
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
 const bytes = (u8) => (u8.byteOffset % 4 === 0 ? u8 : u8.slice());
 
@@ -19,10 +19,18 @@ class Executor {
     this.mipModule = device.createShaderModule({ code: options.shaders.mipmap });
     this.module.getCompilationInfo().then((info) => info.messages.forEach((m) => console[m.type === "error" ? "error" : "warn"](`WGSL ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`)));
     this.globalsBuffer = device.createBuffer({ size: GLOBALS * 4, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const storage = (binding) => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } });
     this.layout0 = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
-      { binding: 1, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } },
-      { binding: 2, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } }] });
+      storage(1), storage(2), storage(3), storage(4),
+      { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth" } },
+      { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "comparison" } }] });
+    this.shadowSize = options.shadowMapSize || 2048;
+    this.shadowMap = device.createTexture({ size: [this.shadowSize, this.shadowSize], format: "depth32float", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    // The shadow pass cannot sample the map it renders into: it binds a 1x1 stand-in instead.
+    this.shadowStandIn = device.createTexture({ size: [1, 1], format: "depth32float", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    this.shadowSampler = device.createSampler({ compare: "less", magFilter: "linear", minFilter: "linear" });
+    this.morphBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const tex = (binding) => ({ binding, visibility: GPUShaderStage.FRAGMENT, texture: {} });
     this.layout1 = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
@@ -33,7 +41,11 @@ class Executor {
     this.white = solid([255, 255, 255, 255]);
     this.flatNormal = solid([128, 128, 255, 255]);
     this.defaultSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" });
-    this.objectBuffer = null; this.jointBuffer = null; this.bindGroup0 = null;
+    this.objectBuffer = null; this.jointBuffer = null; this.weightBuffer = null; this.bindGroup0 = null;
+    this.shadowPipeline = device.createRenderPipeline({ layout: this.pipelineLayout,
+      vertex: { module: this.module, entryPoint: "vsShadow", buffers: this.vertexLayout() },
+      primitive: { topology: "triangle-list", cullMode: "none" },
+      depthStencil: { format: "depth32float", depthWriteEnabled: true, depthCompare: "less" } });
     this.stats = { draws: 0, fps: 0, frameBytes: 0 };
     this.input();
     this.loop();
@@ -127,12 +139,24 @@ class Executor {
     this.meshes[id] = { vertex: [positions, normals, uvs, colors, joints, weights].map((d) => buffer(d, V)), index: buffer(indices, GPUBufferUsage.INDEX), indexCount };
   }
 
-  createPipeline(id, blend, cull, topology) {
+  vertexLayout() {
     const attr = (location, format, stride) => ({ arrayStride: stride, attributes: [{ shaderLocation: location, offset: 0, format }] });
+    return [attr(0, "float32x3", 12), attr(1, "float32x3", 12), attr(2, "float32x2", 8),
+      attr(3, "float32x4", 16), attr(4, "float32x4", 16), attr(5, "float32x4", 16)];
+  }
+
+  createMorph(data) {
+    const u8 = bytes(data);
+    this.morphBuffer.destroy();
+    this.morphBuffer = this.device.createBuffer({ size: Math.max(16, u8.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    if (u8.byteLength) this.device.queue.writeBuffer(this.morphBuffer, 0, u8);
+    this.bindGroup0 = null;
+  }
+
+  createPipeline(id, blend, cull, topology) {
     this.pipelines[id] = this.device.createRenderPipeline({
       layout: this.pipelineLayout,
-      vertex: { module: this.module, entryPoint: "vs", buffers: [attr(0, "float32x3", 12), attr(1, "float32x3", 12), attr(2, "float32x2", 8),
-        attr(3, "float32x4", 16), attr(4, "float32x4", 16), attr(5, "float32x4", 16)] },
+      vertex: { module: this.module, entryPoint: "vs", buffers: this.vertexLayout() },
       fragment: { module: this.module, entryPoint: "fs", targets: [{ format: this.format, blend: blend ? {
         color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } : undefined }] },
       primitive: { topology, cullMode: cull && topology === "triangle-list" ? "back" : "none", frontFace: "ccw",
@@ -152,19 +176,43 @@ class Executor {
 
   execute(packet) {
     const words = new Uint32Array(packet.buffer, packet.byteOffset, packet.byteLength / 4);
-    const draws = words[1], objects = words[2], joints = words[3];
-    const objectOffset = (HEADER + GLOBALS) * 4, jointOffset = objectOffset + objects * OBJECT * 4, drawOffset = jointOffset + joints * 64;
+    const [draws, objects, joints, weightCount, shadowDraws] = [words[1], words[2], words[3], words[4], words[5]];
+    const objectOffset = (HEADER + GLOBALS) * 4, jointOffset = objectOffset + objects * OBJECT * 4;
+    const weightOffset = jointOffset + joints * 64, drawOffset = weightOffset + weightCount * 4, shadowOffset = drawOffset + draws * DRAW * 4;
     const device = this.device;
     device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
-    const grew = this.ensureStorage("objectBuffer", Math.max(1, objects) * OBJECT * 4) | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64);
-    if (grew || !this.bindGroup0) this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: [
-      { binding: 0, resource: { buffer: this.globalsBuffer } }, { binding: 1, resource: { buffer: this.objectBuffer } }, { binding: 2, resource: { buffer: this.jointBuffer } }] });
+    const grew = this.ensureStorage("objectBuffer", Math.max(1, objects) * OBJECT * 4) | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64)
+      | this.ensureStorage("weightBuffer", Math.max(1, weightCount) * 4);
+    if (grew || !this.bindGroup0) {
+      const entries = (shadowView) => [
+        { binding: 0, resource: { buffer: this.globalsBuffer } }, { binding: 1, resource: { buffer: this.objectBuffer } },
+        { binding: 2, resource: { buffer: this.jointBuffer } }, { binding: 3, resource: { buffer: this.morphBuffer } },
+        { binding: 4, resource: { buffer: this.weightBuffer } }, { binding: 5, resource: shadowView }, { binding: 6, resource: this.shadowSampler }];
+      this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.shadowMap.createView()) });
+      this.bindGroup0Shadow = device.createBindGroup({ layout: this.layout0, entries: entries(this.shadowStandIn.createView()) });
+    }
     if (objects) device.queue.writeBuffer(this.objectBuffer, 0, packet, objectOffset, objects * OBJECT * 4);
     if (joints) device.queue.writeBuffer(this.jointBuffer, 0, packet, jointOffset, joints * 64);
+    if (weightCount) device.queue.writeBuffer(this.weightBuffer, 0, packet, weightOffset, weightCount * 4);
+
+    const encoder = device.createCommandEncoder();
+    const shadowPass = encoder.beginRenderPass({ colorAttachments: [],
+      depthStencilAttachment: { view: this.shadowMap.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
+    if (shadowDraws) {
+      shadowPass.setPipeline(this.shadowPipeline);
+      shadowPass.setBindGroup(0, this.bindGroup0Shadow);
+      shadowPass.setBindGroup(1, this.materials[0]);
+      for (let i = 0, o = shadowOffset / 4; i < shadowDraws; i++, o += SHADOW_DRAW) {
+        const g = this.meshes[words[o]];
+        g.vertex.forEach((b, slot) => shadowPass.setVertexBuffer(slot, b));
+        shadowPass.setIndexBuffer(g.index, "uint32");
+        shadowPass.drawIndexed(g.indexCount, 1, 0, 0, words[o + 1]);
+      }
+    }
+    shadowPass.end();
 
     const c = this.options.clearColor;
     const target = this.context.getCurrentTexture().createView();
-    const encoder = device.createCommandEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view: this.msaa ? this.msaa.createView() : target, resolveTarget: this.msaa ? target : undefined,
         clearValue: { r: c[0], g: c[1], b: c[2], a: c[3] }, loadOp: "clear", storeOp: this.msaa ? "discard" : "store" }],
@@ -181,7 +229,7 @@ class Executor {
     }
     pass.end();
     device.queue.submit([encoder.finish()]);
-    this.stats.draws = draws;
+    this.stats.draws = draws + shadowDraws;
     this.stats.frameBytes = packet.byteLength;
   }
 
@@ -214,6 +262,7 @@ export async function create(canvas, options, callbacks) {
     createMaterial: (...a) => executor.createMaterial(...a),
     createMesh: (...a) => executor.createMesh(...a),
     createPipeline: (...a) => executor.createPipeline(...a),
+    createMorph: (...a) => executor.createMorph(...a),
     clear: () => executor.clear(),
     stats: () => executor.getStats(),
     dispose: () => executor.dispose(),

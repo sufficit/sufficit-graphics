@@ -28,11 +28,13 @@ public class WebGpuTests
         var camera = new OrbitCamera { Target = Vector3.Zero, Radius = 10, Alpha = MathF.PI / 2, Beta = MathF.PI / 2 };
         var words = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, resources).Build(camera, 1.5f, new SceneLighting())).ToArray();
 
-        Assert.Equal(1u, U(words, 0));
+        Assert.Equal(2u, U(words, 0));
         Assert.Equal(3u, U(words, 1)); // draws
-        Assert.Equal(3u, U(words, 2)); // objects
+        Assert.Equal(3u, U(words, 2)); // one object per draw
         Assert.Equal(0u, U(words, 3)); // joints
-        Assert.Equal(FrameBuilder.HeaderWords + FrameBuilder.GlobalWords + 3 * FrameBuilder.ObjectWords + 3 * FrameBuilder.DrawWords, words.Length);
+        Assert.Equal(1u, U(words, 5)); // shadow casters: only the opaque box
+        Assert.Equal(FrameBuilder.HeaderWords + FrameBuilder.GlobalWords + 3 * FrameBuilder.ObjectWords + 3 * FrameBuilder.DrawWords
+            + FrameBuilder.ShadowDrawWords, words.Length);
         // Camera position sits in the globals after the view-projection matrix.
         Assert.Equal(10, words[FrameBuilder.HeaderWords + 18], 3);
 
@@ -65,9 +67,18 @@ public class WebGpuTests
         var words = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, resources).Build(new OrbitCamera(), 1, new SceneLighting())).ToArray();
         Assert.Equal(1u, U(words, 2));
         Assert.Equal(2u, U(words, 3));
+        Assert.Equal(1u, U(words, 4)); // one morph weight
         var info = FrameBuilder.HeaderWords + FrameBuilder.GlobalWords + 32;
         Assert.Equal(0u, U(words, info));     // joint offset
         Assert.Equal(1u, U(words, info + 1)); // skinned
+        Assert.Equal(0u, U(words, info + 2)); // first morph row
+        Assert.Equal(1u, U(words, info + 3)); // targets
+        Assert.Equal(3u, U(words, info + 4)); // vertex count
+        // Weight comes from the mesh default (0.25) because the node has none.
+        Assert.Equal(.25f, words[FrameBuilder.HeaderWords + FrameBuilder.GlobalWords + FrameBuilder.ObjectWords + 2 * 16]);
+        // Deltas: target 0 positions then normals, one vec4 row per vertex.
+        Assert.Equal(2 * 3 * 4, resources.MorphDeltas.Count);
+        Assert.Equal(.1f, resources.MorphDeltas[1 * 4 + 1]);
     }
 
     [Fact]

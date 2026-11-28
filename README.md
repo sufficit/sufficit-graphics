@@ -102,16 +102,20 @@ dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
 
 ## Renderers
 
-The [viewer](https://sufficit.github.io/sufficit-graphics/) uses Babylon.js by default; add
-`?renderer=webgpu` to use the native renderer. On the Khronos samples the two renderers differ
-by 1 to 3 levels out of 255 on average per channel.
+The [viewer](https://sufficit.github.io/sufficit-graphics/) uses the native WebGPU renderer
+and falls back to Babylon.js when the browser has no WebGPU adapter; `?renderer=babylon`
+forces the compatibility backend. On the Khronos samples the two renderers differ
+by 1 to 3 levels out of 255 on average per channel without tone mapping. With the default
+Khronos PBR Neutral tone mapping, the difference is about 6 levels.
 
 | | `WebGpu` (own) | `Babylon` |
 |---|---|---|
 | Shaders and lighting | WGSL in C#, glTF reference BRDF | Babylon.js `PBRMaterial` |
 | Skinning | Joint matrices computed in C#, applied on the GPU | Babylon bones linked to C# nodes |
 | Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) | WebGL2 and WebGPU |
-| Missing | Shadows, image-based lighting, morph targets, KTX2, more than one directional light | Morph targets |
+| Lights | Up to 8 glTF punctual lights (candela/lux per spec), shadow map from the first directional light, Khronos PBR Neutral tone mapping | Babylon lights (point/spot intensity treated as luminous power) |
+| Morph targets | Yes (GPU, weights per frame from C#) | Not yet |
+| Missing | Image-based lighting, KTX2, point/spot shadows, second UV set | Morph targets |
 
 ## Conventions
 

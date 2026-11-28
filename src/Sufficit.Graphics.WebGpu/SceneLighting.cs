@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Sufficit.Graphics.WebGpu;
 
-/// <summary>Lighting used when the scene has no directional light: hemispheric sky/ground plus a sun.</summary>
+/// <summary>Default lighting (hemispheric sky/ground plus a sun, used when the scene has no lights) and shadow settings.</summary>
 public sealed class SceneLighting
 {
     /// <summary>Direction the sun light travels (not normalised).</summary>
@@ -19,6 +19,16 @@ public sealed class SceneLighting
     public float HemisphereIntensity { get; set; } = .9f;
     /// <summary>Exposure multiplier before gamma.</summary>
     public float Exposure { get; set; } = 1;
+    /// <summary>Highlight compression; glTF light units (candela, lux) need it for bright scenes.</summary>
+    public ToneMapping ToneMapping { get; set; } = ToneMapping.KhronosPbrNeutral;
     /// <summary>Display gamma.</summary>
     public float Gamma { get; set; } = 2.2f;
+    /// <summary>Cast shadows from the first directional light (or the default sun).</summary>
+    public bool Shadows { get; set; } = true;
+    /// <summary>Shadow map resolution in texels.</summary>
+    public int ShadowMapSize { get; set; } = 2048;
+    /// <summary>Constant depth bias in light clip space.</summary>
+    public float ShadowBias { get; set; } = .002f;
+    /// <summary>Offset along the normal in world units, scaled by the texel size.</summary>
+    public float ShadowNormalBias { get; set; } = 1.5f;
 }

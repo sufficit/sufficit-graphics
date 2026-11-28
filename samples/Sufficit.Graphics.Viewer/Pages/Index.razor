@@ -84,7 +84,8 @@
     {
         var query = new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
-        _webGpu = query.GetValueOrDefault("renderer") == "webgpu";
+        // The own WebGPU renderer is the default; ?renderer=babylon forces the compatibility backend.
+        _webGpu = query.GetValueOrDefault("renderer") != "babylon";
         if (query.TryGetValue("model", out var model) && model.Length > 0)
         {
             try

@@ -30,7 +30,8 @@ Published as a separate MIT repository so it can be shared publicly.
 - [x] C11. NuGet publication through Trusted Publishing (policy `sufficit-graphics`, owner `sufficit`, workflow `ci.yml`, pattern `Sufficit.Graphics*`; repository variables `NUGET_USER`, `NUGET_PUBLISH=true`).
 - [ ] C12. Ultima consumes `Sufficit.Graphics.Physics` instead of its internal copies.
 - [x] C13a. Own WebGPU renderer in the browser (`Sufficit.Graphics.WebGpu`): WGSL PBR, GPU skinning, alpha mask/blend with sorting, mipmaps, MSAA 4x, orbit camera in C#.
-- [ ] C13b. WebGPU renderer completion: shadows, image-based lighting, morph targets, punctual lights beyond one directional, KTX2.
+- [x] C13b. WebGPU lights, shadows and morph targets: up to 8 glTF punctual lights, a directional shadow map (2048, PCF 3x3, light projection fitted in C#), GPU morph targets, Khronos PBR Neutral tone mapping. The viewer defaults to WebGPU and falls back to Babylon.js.
+- [ ] C13d. WebGPU renderer completion: image-based lighting, KTX2, point/spot shadows, second UV set, alpha-masked shadow casters.
 - [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet.
 - [ ] C14. FBX and USD import through offline conversion to glTF.
 
@@ -67,6 +68,14 @@ Published as a separate MIT repository so it can be shared publicly.
   without the WebGPU flag, so the WebGPU renderer has not run on real hardware yet. The live viewer
   falls back to Babylon.js and says so in the status line, which was checked through the Genius
   Chrome extension. Version 1.0.6 published all seven packages, including `Sufficit.Graphics.WebGpu`.
+- C13b (2026-11-28, headless SwiftShader):
+  - AnimatedMorphCube deforms; the Babylon backend does not draw morph targets.
+  - DamagedHelmet and UAL2 cast shadows on the ground.
+  - LightsPunctualLamp uses spec units (80 to 180 cd point lights) with PBR Neutral, so the shade glows
+    warm instead of clipping. Babylon looks dimmer because it divides point intensity by 4π.
+  - With tone mapping on, DamagedHelmet differs from Babylon by about 6 levels.
+  - 143 tests pass. Shadows cost frame rate on CPU SwiftShader (17 to 50 fps); real-GPU numbers are
+    still pending (see Real GPU).
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer
