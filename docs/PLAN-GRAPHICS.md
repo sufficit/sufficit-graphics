@@ -24,10 +24,10 @@ Published as a separate MIT repository so it can be shared publicly.
 - [x] C5. Physics package extracted and generalised from Ultima (`PlayerSegmentMass`, `PlayerBalance`, `PlayerLimbPendulums`).
 - [x] C6. Babylon.js backend + Blazor viewer sample.
 - [x] C7. Tests (unit + round trip) and validation against real-world assets (Quaternius, Kenney, Ultima).
-- [ ] C8. CI on GitHub-hosted runners (public repo), NuGet pack, viewer on GitHub Pages.
-- [ ] C9. Public repository created and pushed.
-- [ ] C10. Research of similar projects and improvement opportunities (`docs/RESEARCH-SIMILAR-PROJECTS.md`).
-- [ ] C11. NuGet publication (needs a Trusted Publishing policy on nuget.org for this repository).
+- [x] C8. CI on GitHub-hosted runners (public repo), NuGet pack, viewer on GitHub Pages.
+- [x] C9. Public repository created and pushed.
+- [x] C10. Research of similar projects and improvement opportunities (`docs/RESEARCH-SIMILAR-PROJECTS.md`).
+- [ ] C11. NuGet publication. Blocked: needs a Trusted Publishing policy on nuget.org for this repository (workflow `ci.yml`), then the repository variable `NUGET_PUBLISH=true`.
 - [ ] C12. Ultima consumes `Sufficit.Graphics.Physics` instead of its internal copies.
 - [ ] C13. Native backends (WebGPU in browser, Vulkan/Metal on desktop) behind the same scene model.
 - [ ] C14. FBX and USD import through offline conversion to glTF.
@@ -46,6 +46,11 @@ Published as a separate MIT repository so it can be shared publicly.
   render the same as Babylon.js's own glTF loader with the same camera and lights.
   UAL2 `Walk_Carry_Loop`, Fox `Run` and CesiumMan animate with GPU skinning driven from C#.
   The balance demo reports Stable after a focused push and Fallen after a drunk push.
+- Delivery: public repository https://github.com/sufficit/sufficit-graphics. The CI run on
+  GitHub-hosted runners passed tests and packing. The viewer is live at
+  https://sufficit.github.io/sufficit-graphics/; in headless Chrome against the live site, the
+  drunk profile fell after a 110 N·s push at 60 fps with no page errors.
+- Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer
   channels are skipped. KTX2 textures are passed through without a transcoder.
