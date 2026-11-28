@@ -111,7 +111,7 @@ glTF Render Fidelity path-traced goldens, `?preset=fidelity` scores -12.5 dB on 
 on par with three.js/model-viewer (-12.5) and ahead of Babylon.js (-11.9); see the
 [renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md).
 
-Viewer query options: `renderer=babylon`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
+Viewer query options: `demo=forest&count=N` (instancing and culling stress test), `renderer=babylon`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
 `skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), and `radius=` with `fov=` for a
 fixed (0, 0, radius) camera.
 
@@ -124,7 +124,8 @@ fixed (0, 0, radius) camera.
 | Output | Linear HDR target (MSAA), output pass with PBR Neutral, AgX or ACES and the exact sRGB curve | Babylon image processing |
 | Lights | Up to 8 glTF punctual lights (candela/lux per spec), shadow map from the first directional light | Babylon lights (point/spot intensity treated as luminous power) |
 | Morph targets | Yes (GPU, weights per frame from C#) | Not yet |
-| Missing | KHR material extensions, KTX2, point/spot shadows, second UV set, instancing | Morph targets |
+| Throughput | Frustum culling in C# (camera and light), automatic instancing of equal draws, timings per frame (C# and JS) in the stats | Babylon scene graph |
+| Missing | KHR material extensions, KTX2, point/spot shadows, second UV set, render bundles, delta packets | Morph targets |
 
 ## Conventions
 

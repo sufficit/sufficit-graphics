@@ -32,16 +32,20 @@ public readonly record struct BoundingBox(Vector3 Min, Vector3 Max)
         return box;
     }
 
-    /// <summary>Box that contains this box after <paramref name="matrix"/> is applied to its eight corners.</summary>
-    public BoundingBox Transform(Matrix4x4 matrix)
+    /// <summary>
+    /// Tight box of this box after the affine <paramref name="matrix"/> (Arvo's method: transformed centre plus the
+    /// extents through the absolute 3x3, equivalent to transforming the eight corners).
+    /// </summary>
+    public BoundingBox Transform(in Matrix4x4 matrix)
     {
         if (IsEmpty) return this;
-        var result = Empty;
-        for (var i = 0; i < 8; i++)
-        {
-            var corner = new Vector3((i & 1) == 0 ? Min.X : Max.X, (i & 2) == 0 ? Min.Y : Max.Y, (i & 4) == 0 ? Min.Z : Max.Z);
-            result = result.Include(Vector3.Transform(corner, matrix));
-        }
-        return result;
+        var center = (Min + Max) * .5f;
+        var extent = (Max - Min) * .5f;
+        var c = Vector3.Transform(center, matrix);
+        var e = new Vector3(
+            MathF.Abs(matrix.M11) * extent.X + MathF.Abs(matrix.M21) * extent.Y + MathF.Abs(matrix.M31) * extent.Z,
+            MathF.Abs(matrix.M12) * extent.X + MathF.Abs(matrix.M22) * extent.Y + MathF.Abs(matrix.M32) * extent.Z,
+            MathF.Abs(matrix.M13) * extent.X + MathF.Abs(matrix.M23) * extent.Y + MathF.Abs(matrix.M33) * extent.Z);
+        return new BoundingBox(c - e, c + e);
     }
 }

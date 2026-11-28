@@ -20,6 +20,13 @@ public class WebGpuTests
         return (scene, far, near);
     }
 
+    private static uint[] DrawField(float[] words, int field)
+    {
+        var count = (int)U(words, 1);
+        var start = FrameBuilder.HeaderWords + (int)U(words, 6) + (int)U(words, 2) * FrameBuilder.ObjectWords + (int)U(words, 3) * 16 + (int)U(words, 4);
+        return Enumerable.Range(0, count).Select(d => U(words, start + d * FrameBuilder.DrawWords + field)).ToArray();
+    }
+
     [Fact]
     public void PacketHasHeaderGlobalsObjectsAndOrderedDraws()
     {
@@ -28,21 +35,20 @@ public class WebGpuTests
         var camera = new OrbitCamera { Target = Vector3.Zero, Radius = 10, Alpha = MathF.PI / 2, Beta = MathF.PI / 2 };
         var words = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, resources).Build(camera, 1.5f, new SceneLighting())).ToArray();
 
-        Assert.Equal(2u, U(words, 0));
+        Assert.Equal(3u, U(words, 0));
         Assert.Equal((uint)FrameBuilder.GlobalWords, U(words, 6));
         Assert.Equal(3u, U(words, 1)); // draws
-        Assert.Equal(3u, U(words, 2)); // one object per draw
+        Assert.Equal(4u, U(words, 2)); // 3 drawn instances + 1 shadow-caster instance
         Assert.Equal(0u, U(words, 3)); // joints
         Assert.Equal(1u, U(words, 5)); // shadow casters: only the opaque box
-        Assert.Equal(FrameBuilder.HeaderWords + FrameBuilder.GlobalWords + 3 * FrameBuilder.ObjectWords + 3 * FrameBuilder.DrawWords
+        Assert.Equal(3u, U(words, 7)); // instances drawn
+        Assert.Equal(FrameBuilder.HeaderWords + FrameBuilder.GlobalWords + 4 * FrameBuilder.ObjectWords + 3 * FrameBuilder.DrawWords
             + FrameBuilder.ShadowDrawWords, words.Length);
         // Camera position sits in the globals after the view-projection matrix.
         Assert.Equal(10, words[FrameBuilder.HeaderWords + 18], 3);
-
-        var draws = FrameBuilder.HeaderWords + FrameBuilder.GlobalWords + 3 * FrameBuilder.ObjectWords;
-        var objects = Enumerable.Range(0, 3).Select(i => U(words, draws + i * FrameBuilder.DrawWords + 3)).ToArray();
-        // Opaque box first, then glass from far (object 1) to near (object 2).
-        Assert.Equal([0u, 1u, 2u], objects);
+        // Opaque box first (mesh 0), then glass from far (mesh 1, z = -5) to near (mesh 2, z = 2).
+        Assert.Equal([0u, 1u, 2u], DrawField(words, 1));
+        Assert.Equal([1u, 1u, 1u], DrawField(words, 4));
         Assert.Equal(2, resources.Pipelines.Count);
         Assert.Contains(resources.Pipelines, p => p.Blend && p.Cull && p.Topology == "triangle-list");
     }
@@ -54,9 +60,26 @@ public class WebGpuTests
         var resources = new GpuResources(scene);
         var camera = new OrbitCamera { Radius = 20, Alpha = -MathF.PI / 2, Beta = MathF.PI / 2 }; // behind, on -Z
         var words = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, resources).Build(camera, 1, new SceneLighting())).ToArray();
-        var draws = FrameBuilder.HeaderWords + FrameBuilder.GlobalWords + 3 * FrameBuilder.ObjectWords;
-        Assert.Equal(2u, U(words, draws + FrameBuilder.DrawWords + 3));
-        Assert.Equal(1u, U(words, draws + 2 * FrameBuilder.DrawWords + 3));
+        Assert.Equal([0u, 2u, 1u], DrawField(words, 1));
+    }
+
+    [Fact]
+    public void EqualDrawsBecomeOneInstancedDrawAndCulledOnesDisappear()
+    {
+        var scene = FrameBenchmarkTests.Forest(100);
+        var resources = new GpuResources(scene);
+        var builder = new FrameBuilder(scene, resources);
+        var everything = new OrbitCamera { Target = Vector3.Zero, Radius = 120, Beta = .1f, Far = 1000 };
+        var words = MemoryMarshal.Cast<byte, float>(builder.Build(everything, 1, new SceneLighting())).ToArray();
+        Assert.Equal(2u, U(words, 1));            // trunks and crowns: two instanced draws
+        Assert.Equal([100u, 100u], DrawField(words, 4));
+        Assert.Equal(2u, U(words, 5));            // shadow casters batched by mesh
+
+        var close = new OrbitCamera { Target = new(-18, 1, -18), Radius = 6, Beta = 1.2f, Far = 30 };
+        words = MemoryMarshal.Cast<byte, float>(builder.Build(close, 1, new SceneLighting())).ToArray();
+        var drawn = DrawField(words, 4).Sum(c => (long)c);
+        Assert.InRange(drawn, 1, 60);              // most of the forest is outside the view
+        Assert.Equal(builder.LastInstances, (int)drawn);
     }
 
     [Fact]
@@ -66,6 +89,8 @@ public class WebGpuTests
         scene.FindNode("camera")!.Visible = false;
         var resources = new GpuResources(scene);
         var words = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, resources).Build(new OrbitCamera(), 1, new SceneLighting())).ToArray();
+        // The scene has a spot light only: no directional light, so no shadow casters.
+        Assert.Equal(0u, U(words, 5));
         Assert.Equal(1u, U(words, 2));
         Assert.Equal(2u, U(words, 3));
         Assert.Equal(1u, U(words, 4)); // one morph weight

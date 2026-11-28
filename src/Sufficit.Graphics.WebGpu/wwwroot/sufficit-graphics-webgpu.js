@@ -3,7 +3,7 @@
 // Usage: imported by WebGpuRenderer (C#).
 // Last modified: 2026-11-28
 
-const HEADER = 8, OBJECT = 40, DRAW = 4, SHADOW_DRAW = 2, HDR = "rgba16float";
+const HEADER = 8, OBJECT = 40, DRAW = 5, SHADOW_DRAW = 3, HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
 const bytes = (u8) => (u8.byteOffset % 4 === 0 ? u8 : u8.slice());
 
@@ -101,8 +101,13 @@ class Executor {
         const dt = pending; pending = 0;
         // A packet built before clear() refers to resources that no longer exist: drop it.
         const generation = this.generation;
+        const started = performance.now();
         const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height);
+        const received = performance.now();
         if (packet && packet.byteLength && generation === this.generation) this.execute(bytes(packet));
+        // Smoothed timings: C# frame (update + packet) and JS encoding/submission.
+        this.stats.csharpMs = (this.stats.csharpMs ?? 0) * 0.9 + (received - started) * 0.1;
+        this.stats.encodeMs = (this.stats.encodeMs ?? 0) * 0.9 + (performance.now() - received) * 0.1;
       } catch (e) { console.error(e); } finally { busy = false; }
     };
     this.frameRequest = requestAnimationFrame(tick);
@@ -232,7 +237,7 @@ class Executor {
         const g = this.meshes[words[o]];
         g.vertex.forEach((b, slot) => shadowPass.setVertexBuffer(slot, b));
         shadowPass.setIndexBuffer(g.index, "uint32");
-        shadowPass.drawIndexed(g.indexCount, 1, 0, 0, words[o + 1]);
+        shadowPass.drawIndexed(g.indexCount, words[o + 2], 0, 0, words[o + 1]);
       }
     }
     shadowPass.end();
@@ -246,12 +251,12 @@ class Executor {
     pass.setBindGroup(0, this.bindGroup0);
     let pipeline = -1, material = -1, mesh = -1;
     for (let i = 0, o = drawOffset / 4; i < draws; i++, o += DRAW) {
-      const [p, m, mat, obj] = [words[o], words[o + 1], words[o + 2], words[o + 3]];
+      const [p, m, mat, first, count] = [words[o], words[o + 1], words[o + 2], words[o + 3], words[o + 4]];
       if (p !== pipeline) { pass.setPipeline(this.pipelines[p]); pipeline = p; }
       if (mat !== material) { pass.setBindGroup(1, this.materials[mat]); material = mat; }
       const g = this.meshes[m];
       if (m !== mesh) { g.vertex.forEach((b, slot) => pass.setVertexBuffer(slot, b)); pass.setIndexBuffer(g.index, "uint32"); mesh = m; }
-      pass.drawIndexed(g.indexCount, 1, 0, 0, obj);
+      pass.drawIndexed(g.indexCount, count, 0, 0, first);
     }
     pass.end();
 
@@ -267,6 +272,7 @@ class Executor {
     output.end();
     device.queue.submit([encoder.finish()]);
     this.stats.draws = draws + shadowDraws;
+    this.stats.instances = words[7];
     this.stats.frameBytes = packet.byteLength;
   }
 
@@ -326,7 +332,8 @@ class Executor {
     this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
   }
 
-  getStats() { return { adapter: this.adapter, draws: this.stats.draws, fps: this.stats.fps, frameBytes: this.stats.frameBytes }; }
+  getStats() { return { adapter: this.adapter, draws: this.stats.draws, fps: this.stats.fps, frameBytes: this.stats.frameBytes, instances: this.stats.instances ?? 0,
+    csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0 }; }
 
   dispose() { this.disposed = true; cancelAnimationFrame(this.frameRequest); this.clear(); this.device.destroy(); }
 }

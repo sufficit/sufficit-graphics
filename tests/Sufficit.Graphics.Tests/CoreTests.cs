@@ -145,6 +145,13 @@ public class CoreTests
         var moved = box.Transform(Matrix4x4.CreateTranslation(0, 10, 0));
         Assert.Equal(10, moved.Min.Y);
         Assert.True(BoundingBox.Empty.IsEmpty);
+        // Rotated and scaled: the result equals the box of the eight transformed corners.
+        var m = Matrix4x4.CreateScale(1, 2, 3) * Matrix4x4.CreateFromYawPitchRoll(.4f, .7f, -.2f) * Matrix4x4.CreateTranslation(5, -1, 2);
+        var corners = BoundingBox.Empty;
+        for (var i = 0; i < 8; i++)
+            corners = corners.Include(Vector3.Transform(new Vector3((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z), m));
+        var fast = box.Transform(m);
+        Assert.True(Vector3.Distance(corners.Min, fast.Min) < 1e-4f && Vector3.Distance(corners.Max, fast.Max) < 1e-4f);
         Assert.Equal(box, BoundingBox.Empty.Include(box));
     }
 

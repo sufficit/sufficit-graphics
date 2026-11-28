@@ -91,6 +91,13 @@
         _webGpu = query.GetValueOrDefault("renderer") != "babylon";
         _query = query;
         _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
+        if (query.GetValueOrDefault("demo") == "forest")
+        {
+            _demo = null;
+            _scene = ForestDemo.Create(int.TryParse(query.GetValueOrDefault("count"), out var trees) ? trees : 2000);
+            _status = $"{_scene.Name}: {_scene.Nodes.Count} trees";
+            return;
+        }
         if (query.TryGetValue("model", out var model) && model.Length > 0)
         {
             try
@@ -227,7 +234,7 @@
     private static async Task<(double, string)> GpuStats(WebGpuRenderer gpu)
     {
         var s = await gpu.StatsAsync();
-        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.FrameBytes / 1024.0:0.0} KiB/frame");
+        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms");
     }
 
     private static async Task<(double, string)> BabylonStats(BabylonRenderer babylon)

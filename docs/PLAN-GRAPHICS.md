@@ -38,6 +38,8 @@ Published as a separate MIT repository so it can be shared publicly.
   - `EnvironmentMap`: Radiance `.hdr` decoder, SH9 diffuse irradiance and the procedural neutral studio, all in C#.
   - GPU projection and GGX prefilter with C# WGSL; BRDF LUT computed in C#; Fdez-Agüera multiple scattering.
   - `rgba16float` scene target and output pass (PBR Neutral, AgX, ACES, exact sRGB); optional skybox; fidelity preset.
+- [x] C15b. R6, first part: frustum culling in C# (camera and shadow frusta), automatic instancing of equal opaque draws and shadow casters, cached local bounds, flattened world update, Arvo AABB transform in the core.
+- [ ] C15c. R6, rest: delta packets (send only what changed; shadow instances reuse main entries), render bundles for static batches, GPU culling with indirect draws, WASM AOT for the viewer.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
@@ -93,6 +95,13 @@ Published as a separate MIT repository so it can be shared publicly.
   - Two executor bugs found and fixed: stale frame packets after `clear()` (generation guard) and a globals
     size hard-coded in JS (now carried in the packet header).
   - 162 tests pass.
+- C15b (2026-11-28):
+  - Forest benchmark (2,000 trees = 4,000 nodes, .NET JIT): 4,000 draws + 4,000 shadow draws at 29 ms of C# per
+    frame, down to 2 instanced draws + 2 shadow draws at 4.8 ms.
+  - Browser (SwiftShader, interpreted .NET WASM): 5 draws for 4,001 instances; C# 14.7 ms and JS 0.4 ms per frame.
+    The 1 fps is CPU rasterization of about 1.8 million triangles in two MSAA passes.
+  - Zooming in culls 4,001 to 3,233 instances; trees outside the view still cast shadows.
+  - UAL2, AnimatedMorphCube and AlphaBlendModeTest unchanged. 170 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

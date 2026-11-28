@@ -17,7 +17,9 @@ internal sealed partial class FrameBuilder
         foreach (var v in values) list.Add(BitConverter.UInt32BitsToSingle(v));
     }
 
-    private static void SetWords(float[] words, int offset, params ReadOnlySpan<uint> values)
+    private static void SetWords(float[] words, int offset, params ReadOnlySpan<uint> values) => SetWords(words.AsSpan(), offset, values);
+
+    private static void SetWords(Span<float> words, int offset, params ReadOnlySpan<uint> values)
     {
         for (var i = 0; i < values.Length; i++) words[offset + i] = BitConverter.UInt32BitsToSingle(values[i]);
     }
