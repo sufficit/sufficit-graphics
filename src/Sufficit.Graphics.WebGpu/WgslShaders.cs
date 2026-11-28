@@ -17,6 +17,10 @@ internal static partial class WgslShaders
           shadowViewProj: mat4x4f,
           shadowParams: vec4f, // x depth bias, y normal bias (world), z texel size, w enabled
           lights: array<Light, 8>,
+          clear: vec4f,        // display-space background colour
+          ibl: vec4f,          // x intensity, y specular mip count - 1, z enabled, w rotation around +Y
+          sh: array<vec4f, 9>, // diffuse irradiance / π (SH9)
+          inverseViewProj: mat4x4f,
         };
         struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u };
         struct Material {
@@ -31,6 +35,9 @@ internal static partial class WgslShaders
         @group(0) @binding(4) var<storage, read> weights: array<f32>;
         @group(0) @binding(5) var shadowMap: texture_depth_2d;
         @group(0) @binding(6) var shadowSampler: sampler_comparison;
+        @group(0) @binding(7) var specularEnv: texture_cube<f32>;
+        @group(0) @binding(8) var envSampler: sampler;
+        @group(0) @binding(9) var brdfLut: texture_2d<f32>;
 
         struct VIn {
           @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,

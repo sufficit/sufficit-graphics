@@ -1,0 +1,155 @@
+namespace Sufficit.Graphics.WebGpu;
+
+internal static partial class WgslShaders
+{
+    private const string CubeFace = """
+        struct EnvParams { face: f32, roughness: f32, sourceSize: f32, samples: f32 };
+        @group(0) @binding(0) var<uniform> env: EnvParams;
+        struct FaceOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+        @vertex fn vs(@builtin(vertex_index) i: u32) -> FaceOut {
+          let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+          var o: FaceOut;
+          o.pos = vec4f(p[i], 0.0, 1.0);
+          o.uv = vec2f(p[i].x, -p[i].y); // texel space: u right, v down, in [-1, 1]
+          return o;
+        }
+        // WebGPU cube face order +X, -X, +Y, -Y, +Z, -Z.
+        fn faceDirection(face: i32, uv: vec2f) -> vec3f {
+          switch face {
+            case 0: { return normalize(vec3f(1.0, -uv.y, -uv.x)); }
+            case 1: { return normalize(vec3f(-1.0, -uv.y, uv.x)); }
+            case 2: { return normalize(vec3f(uv.x, 1.0, uv.y)); }
+            case 3: { return normalize(vec3f(uv.x, -1.0, -uv.y)); }
+            case 4: { return normalize(vec3f(uv.x, -uv.y, 1.0)); }
+            default: { return normalize(vec3f(-uv.x, -uv.y, -1.0)); }
+          }
+        }
+        const PI = 3.14159265;
+        """;
+
+    /// <summary>Projects the equirectangular environment onto one cube face.</summary>
+    internal const string Equirect = CubeFace + """
+        @group(0) @binding(1) var source: texture_2d<f32>;
+        @group(0) @binding(2) var samp: sampler;
+        @fragment fn fs(in: FaceOut) -> @location(0) vec4f {
+          let d = faceDirection(i32(env.face), in.uv);
+          let uv = vec2f(atan2(d.z, d.x) / (2.0 * PI) + 0.5, acos(clamp(d.y, -1.0, 1.0)) / PI);
+          return vec4f(textureSampleLevel(source, samp, uv, 0.0).rgb, 1.0);
+        }
+        """;
+
+    /// <summary>GGX prefilter of one face and mip, with filtered importance sampling from the mipmapped base cube.</summary>
+    internal const string Prefilter = CubeFace + """
+        @group(0) @binding(1) var source: texture_cube<f32>;
+        @group(0) @binding(2) var samp: sampler;
+        fn hammersley(i: u32, n: u32) -> vec2f {
+          var b = i;
+          b = (b << 16u) | (b >> 16u);
+          b = ((b & 0x55555555u) << 1u) | ((b & 0xAAAAAAAAu) >> 1u);
+          b = ((b & 0x33333333u) << 2u) | ((b & 0xCCCCCCCCu) >> 2u);
+          b = ((b & 0x0F0F0F0Fu) << 4u) | ((b & 0xF0F0F0F0u) >> 4u);
+          b = ((b & 0x00FF00FFu) << 8u) | ((b & 0xFF00FF00u) >> 8u);
+          return vec2f(f32(i) / f32(n), f32(b) * 2.3283064365386963e-10);
+        }
+        @fragment fn fs(in: FaceOut) -> @location(0) vec4f {
+          let n = faceDirection(i32(env.face), in.uv);
+          if (env.roughness < 0.001) { return vec4f(textureSampleLevel(source, samp, n, 0.0).rgb, 1.0); }
+          let up = select(vec3f(0.0, 0.0, 1.0), vec3f(1.0, 0.0, 0.0), abs(n.z) > 0.999);
+          let tx = normalize(cross(up, n));
+          let ty = cross(n, tx);
+          let a = env.roughness * env.roughness;
+          let count = u32(env.samples);
+          let texelSolidAngle = 4.0 * PI / (6.0 * env.sourceSize * env.sourceSize);
+          var sum = vec3f(0.0);
+          var weight = 0.0;
+          for (var i = 0u; i < count; i++) {
+            let xi = hammersley(i, count);
+            let phi = 2.0 * PI * xi.x;
+            let cosTheta = sqrt((1.0 - xi.y) / (1.0 + (a * a - 1.0) * xi.y));
+            let sinTheta = sqrt(1.0 - cosTheta * cosTheta);
+            let h = tx * (sinTheta * cos(phi)) + ty * (sinTheta * sin(phi)) + n * cosTheta;
+            let l = normalize(2.0 * dot(n, h) * h - n);
+            let nl = dot(n, l);
+            if (nl > 0.0) {
+              // Karis: N = V = R; pdf of l is D(h) / 4.
+              let d = a * a / (PI * pow(cosTheta * cosTheta * (a * a - 1.0) + 1.0, 2.0));
+              let sampleSolidAngle = 1.0 / (f32(count) * d / 4.0 + 1e-4);
+              let lod = max(0.5 * log2(sampleSolidAngle / texelSolidAngle) + 1.0, 0.0);
+              sum += textureSampleLevel(source, samp, l, lod).rgb * nl;
+              weight += nl;
+            }
+          }
+          return vec4f(sum / max(weight, 1e-4), 1.0);
+        }
+        """;
+
+    /// <summary>Output pass: exposure, tone mapping and the exact sRGB transfer function from the HDR target.</summary>
+    internal const string Output = Common + """
+        @group(1) @binding(0) var hdr: texture_2d<f32>;
+        struct OutVOut { @builtin(position) pos: vec4f };
+        @vertex fn vsOutput(@builtin(vertex_index) i: u32) -> OutVOut {
+          let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+          return OutVOut(vec4f(p[i], 0.0, 1.0));
+        }
+        fn neutral(c: vec3f) -> vec3f {
+          let start = 0.8 - 0.04;
+          let x = min(c.r, min(c.g, c.b));
+          let offset = select(0.04, x - 6.25 * x * x, x < 0.08);
+          var color = c - offset;
+          let peak = max(color.r, max(color.g, color.b));
+          if (peak < start) { return color; }
+          let d = 1.0 - start;
+          let newPeak = 1.0 - d * d / (peak + d - start);
+          color = color * (newPeak / peak);
+          let g2 = 1.0 - 1.0 / (0.15 * (peak - newPeak) + 1.0);
+          return mix(color, vec3f(newPeak), g2);
+        }
+        fn aces(c: vec3f) -> vec3f {
+          // Stephen Hill's fit of the ACES RRT+ODT.
+          let i = mat3x3f(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
+          let o = mat3x3f(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
+          let v = i * c;
+          let a = v * (v + 0.0245786) - 0.000090537;
+          let b = v * (0.983729 * v + 0.4329510) + 0.238081;
+          return o * (a / b);
+        }
+        fn agx(c: vec3f) -> vec3f {
+          // AgX base (Troy Sobotka) with the polynomial fit used by three.js and Filament.
+          let inset = mat3x3f(0.856627153315983, 0.137318972929847, 0.11189821299995, 0.0951212405381588, 0.761241990602591, 0.0767994186031903, 0.0482516061458583, 0.101439036467562, 0.811302368396859);
+          let outset = mat3x3f(1.1271005818144368, -0.1413297634984383, -0.14132976349843826, -0.11060664309660323, 1.157823702216272, -0.11060664309660294, -0.016493938717834573, -0.016493938717834257, 1.2519364065950405);
+          var v = inset * max(c, vec3f(1e-10));
+          v = clamp((log2(v) + 12.47393) / 16.5, vec3f(0.0), vec3f(1.0));
+          let x2 = v * v; let x4 = x2 * x2;
+          v = 15.5 * x4 * x2 - 40.14 * x4 * v + 31.96 * x4 - 6.868 * x2 * v + 0.4298 * x2 + 0.1191 * v - 0.00232;
+          v = outset * v;
+          return pow(max(v, vec3f(0.0)), vec3f(2.2)); // back to linear for the sRGB encode below
+        }
+        fn srgb(c: vec3f) -> vec3f {
+          return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
+        }
+        @fragment fn fsOutput(in: OutVOut) -> @location(0) vec4f {
+          let texel = textureLoad(hdr, vec2i(in.pos.xy), 0);
+          var background = g.clear.rgb;
+          if (g.clear.w > 0.5 && g.ibl.z > 0.5) {
+            // Skybox: environment radiance along the view ray, tone mapped like the scene.
+            let size = vec2f(textureDimensions(hdr));
+            let ndc = vec2f(in.pos.x / size.x * 2.0 - 1.0, 1.0 - in.pos.y / size.y * 2.0);
+            let far = g.inverseViewProj * vec4f(ndc, 1.0, 1.0);
+            let dir = normalize(far.xyz / far.w - g.cameraPos.xyz);
+            let c = cos(-g.ibl.w); let s = sin(-g.ibl.w);
+            let r = vec3f(c * dir.x + s * dir.z, dir.y, -s * dir.x + c * dir.z);
+            background = display(textureSampleLevel(specularEnv, envSampler, r, 0.0).rgb * g.ibl.x);
+          }
+          if (texel.a <= 0.0) { return vec4f(background, 1.0); }
+          let shaded = display(texel.rgb);
+          // Partially covered background pixels (blended edges) mix with the background.
+          return vec4f(mix(background, shaded, clamp(texel.a, 0.0, 1.0)), 1.0);
+        }
+        fn display(linear: vec3f) -> vec3f {
+          var c = max(linear * g.params.x, vec3f(0.0));
+          let mode = i32(g.skyColor.w);
+          if (mode == 1) { c = neutral(c); } else if (mode == 2) { c = agx(c); } else if (mode == 3) { c = aces(c); }
+          return srgb(clamp(c, vec3f(0.0), vec3f(1.0)));
+        }
+        """;
+}

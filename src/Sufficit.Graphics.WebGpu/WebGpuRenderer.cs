@@ -24,6 +24,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         (_module, _handle, _callbacks, _options) = (module, handle, callbacks, options);
         callbacks.Value.Owner = this;
         Lighting.ShadowMapSize = options.ShadowMapSize;
+        if (options.ClearColor.Length >= 3) Lighting.Background = new System.Numerics.Vector3(options.ClearColor[0], options.ClearColor[1], options.ClearColor[2]);
     }
 
     /// <summary>Camera driven from C# (pointer input updates it when <see cref="WebGpuViewOptions.Interactive"/>).</summary>
@@ -57,7 +58,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.SampleCount,
             options.Interactive,
             options.ShadowMapSize,
-            Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap }
+            Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, WgslShaders.Output, WgslShaders.Equirect, WgslShaders.Prefilter }
         }, callbacks);
         return new WebGpuRenderer(module, handle, callbacks, options);
     }
@@ -67,6 +68,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(scene);
         _frame = null;
+        if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await SetEnvironmentAsync(Lighting.Environment);
         await _handle.InvokeVoidAsync("clear");
         var bounds = scene.ComputeBounds();
         var drawn = new Scene { Name = scene.Name };

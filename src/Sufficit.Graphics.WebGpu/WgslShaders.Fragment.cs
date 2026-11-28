@@ -56,20 +56,35 @@ internal static partial class WgslShaders
           return (diffuse + f * d * vis) * nl;
         }
 
-        // Khronos PBR Neutral tone mapper (https://github.com/KhronosGroup/ToneMapping).
-        fn pbrNeutral(c: vec3f) -> vec3f {
-          let startCompression = 0.8 - 0.04;
-          let desaturation = 0.15;
-          let x = min(c.r, min(c.g, c.b));
-          let offset = select(0.04, x - 6.25 * x * x, x < 0.08);
-          var color = c - offset;
-          let peak = max(color.r, max(color.g, color.b));
-          if (peak < startCompression) { return color; }
-          let d = 1.0 - startCompression;
-          let newPeak = 1.0 - d * d / (peak + d - startCompression);
-          color = color * (newPeak / peak);
-          let g2 = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
-          return mix(color, vec3f(newPeak), g2);
+        fn rotateY(d: vec3f, angle: f32) -> vec3f {
+          let c = cos(angle); let s = sin(angle);
+          return vec3f(c * d.x + s * d.z, d.y, -s * d.x + c * d.z);
+        }
+
+        fn irradianceSH(n: vec3f) -> vec3f {
+          let c = g.sh;
+          return max(c[0].rgb * 0.282095 + c[1].rgb * (0.488603 * n.y) + c[2].rgb * (0.488603 * n.z) + c[3].rgb * (0.488603 * n.x)
+            + c[4].rgb * (1.092548 * n.x * n.y) + c[5].rgb * (1.092548 * n.y * n.z) + c[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0))
+            + c[7].rgb * (1.092548 * n.x * n.z) + c[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y)), vec3f(0.0));
+        }
+
+        // Split-sum IBL with multiple-scattering compensation (Fdez-Agüera 2019).
+        fn ambientIbl(n: vec3f, v: vec3f, base: vec3f, metallic: f32, roughness: f32) -> vec3f {
+          let nv = clamp(dot(n, v), 1e-4, 1.0);
+          let f0 = mix(vec3f(0.04), base, metallic);
+          let lut = textureSampleLevel(brdfLut, envSampler, vec2f(nv, roughness), 0.0).rg;
+          let fr = max(vec3f(1.0 - roughness), f0) - f0;
+          let ks = f0 + fr * pow(1.0 - nv, 5.0);
+          let fssEss = ks * lut.x + lut.y;
+          let ems = 1.0 - (lut.x + lut.y);
+          let favg = f0 + (1.0 - f0) / 21.0;
+          let fmsEms = ems * fssEss * favg / (1.0 - favg * ems);
+          let diffuseColor = base * (1.0 - metallic);
+          let kd = diffuseColor * (1.0 - fssEss - fmsEms);
+          let r = rotateY(reflect(-v, n), -g.ibl.w);
+          let specular = textureSampleLevel(specularEnv, envSampler, r, roughness * g.ibl.y).rgb;
+          let irradiance = irradianceSH(rotateY(n, -g.ibl.w));
+          return (fssEss * specular + (fmsEms + kd) * irradiance) * g.ibl.x;
         }
 
         @fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
@@ -126,16 +141,19 @@ internal static partial class WgslShaders
               if (i32(i) == i32(g.params.w)) { visibility = shadow(in.world, geometric); }
               direct += brdf(n, v, l, base.rgb, metallic, roughness) * radiance * visibility;
             }
-            let hemi = mix(g.groundColor.rgb, g.skyColor.rgb, n.y * 0.5 + 0.5);
-            var ambient = hemi * base.rgb * (1.0 - metallic);
+            var ambient: vec3f;
+            if (g.ibl.z > 0.5) {
+              ambient = ambientIbl(n, v, base.rgb, metallic, roughness);
+            } else {
+              let hemi = mix(g.groundColor.rgb, g.skyColor.rgb, n.y * 0.5 + 0.5);
+              ambient = hemi * base.rgb * (1.0 - metallic);
+            }
             if (m.has.w > 0.5) { ambient = ambient * mix(1.0, occSample, m.pbr.w); }
             color = direct + ambient;
           }
           color = color + emissive;
-          var exposed = max(color * g.params.x, vec3f(0.0));
-          if (g.skyColor.w > 0.5) { exposed = pbrNeutral(exposed); }
-          let display = pow(clamp(exposed, vec3f(0.0), vec3f(1.0)), vec3f(g.params.y));
-          return vec4f(display, base.a);
+          // Linear HDR out: exposure, tone mapping and sRGB encoding happen in the output pass.
+          return vec4f(color, base.a);
         }
         """;
 }

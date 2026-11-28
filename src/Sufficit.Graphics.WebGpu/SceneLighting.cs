@@ -1,4 +1,5 @@
 using System.Numerics;
+using Sufficit.Graphics.Assets;
 
 namespace Sufficit.Graphics.WebGpu;
 
@@ -19,6 +20,19 @@ public sealed class SceneLighting
     public float HemisphereIntensity { get; set; } = .9f;
     /// <summary>Exposure multiplier before gamma.</summary>
     public float Exposure { get; set; } = 1;
+    /// <summary>
+    /// Image-based lighting source; the default is the procedural neutral studio. Null falls back to the
+    /// hemispheric sky/ground. Call <c>WebGpuRenderer.SetEnvironmentAsync</c> after changing it at runtime.
+    /// </summary>
+    public EnvironmentMap? Environment { get; set; } = EnvironmentMap.Neutral();
+    /// <summary>Multiplier of the image-based lighting.</summary>
+    public float EnvironmentIntensity { get; set; } = 1;
+    /// <summary>Rotation of the environment around +Y, in radians.</summary>
+    public float EnvironmentRotation { get; set; }
+    /// <summary>Show the environment as the background (skybox) instead of <see cref="Background"/>.</summary>
+    public bool ShowEnvironment { get; set; }
+    /// <summary>Background colour in display (sRGB) space.</summary>
+    public Vector3 Background { get; set; } = new(.06f, .07f, .09f);
     /// <summary>Highlight compression; glTF light units (candela, lux) need it for bright scenes.</summary>
     public ToneMapping ToneMapping { get; set; } = ToneMapping.KhronosPbrNeutral;
     /// <summary>Display gamma.</summary>
@@ -31,4 +45,22 @@ public sealed class SceneLighting
     public float ShadowBias { get; set; } = .002f;
     /// <summary>Offset along the normal in world units, scaled by the texel size.</summary>
     public float ShadowNormalBias { get; set; } = 1.5f;
+
+    // Filled by the renderer once the environment is on the GPU.
+    internal Vector3[]? EnvironmentSH { get; set; }
+    internal int EnvironmentMipLevels { get; set; }
+
+    /// <summary>
+    /// Matches the Khronos glTF Render Fidelity scenes: neutral environment only (no sun, no shadows),
+    /// no tone mapping (like the path-traced goldens), black background.
+    /// </summary>
+    public void UseFidelityPreset()
+    {
+        Environment ??= EnvironmentMap.Neutral();
+        SunIntensity = 0;
+        Shadows = false;
+        // The path-traced goldens use Blender's Standard view transform: no tone mapping.
+        ToneMapping = ToneMapping.None;
+        Background = Vector3.Zero;
+    }
 }

@@ -78,6 +78,21 @@ Sources: [three.js render bundles PR](https://www.github.com/mrdoob/three.js/pul
 [glTF Sample Renderer extensions](https://npmjs.com/package/@khronosgroup/gltf-viewer).
 "Partial" and "no" cells for other engines are best-effort readings of public documentation.
 
+## Results after R1 + R2 (2026-11-28)
+
+The scenes follow the Render Fidelity configuration: their environment HDRs, a camera at (0, 0, r)
+with a 45° vertical field of view, no tone mapping (`?preset=fidelity`). The score is the RMS colour
+distance against the Blender Cycles golden in dB; lower is closer.
+
+| Model | Babylon.js | model-viewer (three.js) | glTF Sample Viewer | Ours before | Ours after |
+|---|---|---|---|---|---|
+| MetalRoughSpheres | -11.85 | -12.50 | -12.56 | metals black | **-12.51** |
+| DamagedHelmet | -13.68 | -14.50 | -13.99 | n/a | -10.69 |
+
+The helmet gap is framing (our object is about 4.5% smaller) plus a darker, less warm result that
+is still under investigation. Measured on 512-pixel golden thumbnails after the best small
+scale/offset alignment for every renderer.
+
 ## Improvement roadmap
 
 Ordered by visible impact, then by cost. Each item keeps the architecture: C# decides, JS executes.

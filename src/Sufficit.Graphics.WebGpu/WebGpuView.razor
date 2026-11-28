@@ -13,6 +13,8 @@
     [Parameter] public Scene? Scene { get; set; }
     /// <summary>Options, read on first render.</summary>
     [Parameter] public WebGpuViewOptions? Options { get; set; }
+    /// <summary>Frame the camera on each newly loaded scene.</summary>
+    [Parameter] public bool FrameCamera { get; set; } = true;
     /// <summary>Per-frame callback with elapsed seconds.</summary>
     [Parameter] public Func<double, ValueTask>? OnFrame { get; set; }
     /// <summary>Raised once the renderer exists.</summary>
@@ -39,7 +41,7 @@
         if (_renderer is not null && Scene is not null && !ReferenceEquals(Scene, _loaded))
         {
             _loaded = Scene;
-            await _renderer.LoadAsync(Scene);
+            await _renderer.LoadAsync(Scene, FrameCamera);
         }
     }
 

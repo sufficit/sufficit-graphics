@@ -6,20 +6,21 @@ namespace Sufficit.Graphics.WebGpu;
 internal sealed partial class FrameBuilder
 {
     // Globals layout (floats): 0 viewProj, 16 cameraPos, 20 sky (w: tone mapping), 24 ground, 28 params (exposure, 1/gamma, lights, shadow light),
-    // 32 shadowViewProj, 48 shadowParams (bias, normal bias, texel, enabled), 52 lights[8] x 16.
+    // 32 shadowViewProj, 48 shadowParams (bias, normal bias, texel, enabled), 52 lights[8] x 16, 180 clear, 184 ibl, 188 sh[9].
     private void WriteGlobals(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, bool shadows)
     {
         Write(g[..16], viewProj);
         Set(g, 16, new Vector4(cameraPosition, 1));
         var lights = _scene.Traverse().Where(n => n.Light is not null && IsVisible(n)).Take(MaxLights).ToList();
-        var hemi = lights.Count == 0 ? lighting.HemisphereIntensity : 0;
+        var ibl = lighting.EnvironmentSH is not null;
+        var hemi = lights.Count == 0 && !ibl ? lighting.HemisphereIntensity : 0;
         Set(g, 20, new Vector4(lighting.SkyColor * hemi, (float)lighting.ToneMapping));
         Set(g, 24, new Vector4(lighting.GroundColor * hemi, 0));
 
         var count = 0;
         var shadowLight = -1;
         Vector3? shadowDirection = null;
-        if (lights.Count == 0)
+        if (lights.Count == 0 && lighting.SunIntensity > 0)
         {
             var direction = Vector3.Normalize(lighting.SunDirection);
             WriteLight(g.Slice(52, 16), 0, Vector3.Zero, direction, 0, lighting.SunColor * lighting.SunIntensity, 0, 0);
@@ -45,6 +46,13 @@ internal sealed partial class FrameBuilder
             texelWorld = 2 * radius / lighting.ShadowMapSize;
         }
         Set(g, 48, new Vector4(lighting.ShadowBias, lighting.ShadowNormalBias * texelWorld, 1f / lighting.ShadowMapSize, enabled ? 1 : 0));
+
+        // 180 clear colour, 184 IBL parameters, 188 SH9 irradiance.
+        Set(g, 180, new Vector4(lighting.Background, lighting.ShowEnvironment ? 1 : 0));
+        Write(g.Slice(224, 16), Matrix4x4.Invert(viewProj, out var inverse) ? inverse : Matrix4x4.Identity);
+        Set(g, 184, new Vector4(lighting.EnvironmentIntensity, Math.Max(0, lighting.EnvironmentMipLevels - 1), ibl ? 1 : 0, lighting.EnvironmentRotation));
+        if (lighting.EnvironmentSH is { } sh)
+            for (var k = 0; k < 9; k++) Set(g, 188 + k * 4, new Vector4(sh[k], 0));
     }
 
     private static void WriteLight(Span<float> d, int kind, Vector3 position, Vector3 direction, float range, Vector3 radiance, float innerCos, float outerCos)

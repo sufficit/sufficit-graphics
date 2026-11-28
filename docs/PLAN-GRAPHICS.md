@@ -34,6 +34,10 @@ Published as a separate MIT repository so it can be shared publicly.
 - [ ] C13d. WebGPU renderer completion: image-based lighting, KTX2, point/spot shadows, second UV set, alpha-masked shadow casters.
 - [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet.
 - [ ] C14. FBX and USD import through offline conversion to glTF.
+- [x] C15a. R1 + R2: image-based lighting and HDR pipeline.
+  - `EnvironmentMap`: Radiance `.hdr` decoder, SH9 diffuse irradiance and the procedural neutral studio, all in C#.
+  - GPU projection and GGX prefilter with C# WGSL; BRDF LUT computed in C#; Fdez-Agüera multiple scattering.
+  - `rgba16float` scene target and output pass (PBR Neutral, AgX, ACES, exact sRGB); optional skybox; fidelity preset.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
@@ -77,6 +81,18 @@ Published as a separate MIT repository so it can be shared publicly.
   - With tone mapping on, DamagedHelmet differs from Babylon by about 6 levels.
   - 143 tests pass. Shadows cost frame rate on CPU SwiftShader (17 to 50 fps); real-GPU numbers are
     still pending (see Real GPU).
+- C15a (2026-11-28, headless SwiftShader, Render Fidelity scenes: their HDRs, camera (0, 0, r), 45° fov):
+  - MetalRoughSpheres: -12.51 dB RMS against the Cycles golden. Others: Babylon -11.85, model-viewer -12.50,
+    Sample Viewer -12.56. Before IBL the metals rendered black.
+  - DamagedHelmet: -10.7 dB against -13.7 to -14.5 dB for the others. The helmet comes out about 4.5% smaller
+    and 12% darker with less red, still to investigate (camera semantics, prefilter resolution).
+  - Tone mapping: the goldens use Blender's Standard transform, so the fidelity preset disables tone
+    mapping; PBR Neutral alone cost 1.7 dB on the spheres.
+  - The neutral studio was calibrated so a white Lambertian surface reads 1.3 facing up and 0.6 sideways
+    (sun plus studio no longer overexposes).
+  - Two executor bugs found and fixed: stale frame packets after `clear()` (generation guard) and a globals
+    size hard-coded in JS (now carried in the packet header).
+  - 162 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

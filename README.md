@@ -106,17 +106,25 @@ dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
 The [viewer](https://sufficit.github.io/sufficit-graphics/) uses the native WebGPU renderer
 and falls back to Babylon.js when the browser has no WebGPU adapter; `?renderer=babylon`
 forces the compatibility backend. On the Khronos samples the two renderers differ
-by 1 to 3 levels out of 255 on average per channel without tone mapping. With the default
-Khronos PBR Neutral tone mapping, the difference is about 6 levels.
+by 1 to 3 levels out of 255 on average per channel without tone mapping. Against the Khronos
+glTF Render Fidelity path-traced goldens, `?preset=fidelity` scores -12.5 dB on MetalRoughSpheres,
+on par with three.js/model-viewer (-12.5) and ahead of Babylon.js (-11.9); see the
+[renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md).
+
+Viewer query options: `renderer=babylon`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
+`skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), and `radius=` with `fov=` for a
+fixed (0, 0, radius) camera.
 
 | | `WebGpu` (own) | `Babylon` |
 |---|---|---|
 | Shaders and lighting | WGSL in C#, glTF reference BRDF | Babylon.js `PBRMaterial` |
 | Skinning | Joint matrices computed in C#, applied on the GPU | Babylon bones linked to C# nodes |
 | Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) | WebGL2 and WebGPU |
-| Lights | Up to 8 glTF punctual lights (candela/lux per spec), shadow map from the first directional light, Khronos PBR Neutral tone mapping | Babylon lights (point/spot intensity treated as luminous power) |
+| Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, SH9 diffuse, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox | Babylon environment (not wired by default) |
+| Output | Linear HDR target (MSAA), output pass with PBR Neutral, AgX or ACES and the exact sRGB curve | Babylon image processing |
+| Lights | Up to 8 glTF punctual lights (candela/lux per spec), shadow map from the first directional light | Babylon lights (point/spot intensity treated as luminous power) |
 | Morph targets | Yes (GPU, weights per frame from C#) | Not yet |
-| Missing | Image-based lighting, KTX2, point/spot shadows, second UV set | Morph targets |
+| Missing | KHR material extensions, KTX2, point/spot shadows, second UV set, instancing | Morph targets |
 
 ## Conventions
 

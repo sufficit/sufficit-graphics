@@ -29,6 +29,7 @@ public class WebGpuTests
         var words = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, resources).Build(camera, 1.5f, new SceneLighting())).ToArray();
 
         Assert.Equal(2u, U(words, 0));
+        Assert.Equal((uint)FrameBuilder.GlobalWords, U(words, 6));
         Assert.Equal(3u, U(words, 1)); // draws
         Assert.Equal(3u, U(words, 2)); // one object per draw
         Assert.Equal(0u, U(words, 3)); // joints

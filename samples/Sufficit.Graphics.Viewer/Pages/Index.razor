@@ -41,7 +41,7 @@
     <main class="view">
         @if (_webGpu)
         {
-            <WebGpuView Scene="_scene" OnFrame="Frame" OnReady="ReadyGpu" OnError="WebGpuUnavailable" />
+            <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnError="WebGpuUnavailable" />
         }
         else
         {
@@ -64,6 +64,9 @@
     private BabylonRenderer? _renderer;
     private WebGpuRenderer? _gpu;
     private bool _webGpu;
+    private readonly WebGpuViewOptions _gpuOptions = new();
+    private Dictionary<string, string> _query = [];
+    private bool FrameOnLoad => !_query.ContainsKey("radius");
     private string? _status, _error, _notice;
     private double _statusClock;
     private int _clipIndex;
@@ -86,6 +89,8 @@
             .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
         // The own WebGPU renderer is the default; ?renderer=babylon forces the compatibility backend.
         _webGpu = query.GetValueOrDefault("renderer") != "babylon";
+        _query = query;
+        _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
         if (query.TryGetValue("model", out var model) && model.Length > 0)
         {
             try
@@ -113,7 +118,53 @@
 
     private void Ready(BabylonRenderer renderer) => _renderer = renderer;
 
-    private void ReadyGpu(WebGpuRenderer renderer) => _gpu = renderer;
+    private async Task ReadyGpu(WebGpuRenderer renderer)
+    {
+        _gpu = renderer;
+        if (_query.GetValueOrDefault("preset") == "fidelity") renderer.Lighting.UseFidelityPreset();
+        renderer.Lighting.ToneMapping = _query.GetValueOrDefault("tonemap") switch
+        {
+            "none" => ToneMapping.None,
+            "agx" => ToneMapping.AgX,
+            "aces" => ToneMapping.Aces,
+            _ => renderer.Lighting.ToneMapping
+        };
+        renderer.Lighting.ShowEnvironment = _query.GetValueOrDefault("skybox") == "1";
+        if (float.TryParse(_query.GetValueOrDefault("exposure"), System.Globalization.CultureInfo.InvariantCulture, out var exposure))
+            renderer.Lighting.Exposure = exposure;
+        if (float.TryParse(_query.GetValueOrDefault("envrot"), System.Globalization.CultureInfo.InvariantCulture, out var degrees))
+            renderer.Lighting.EnvironmentRotation = degrees * MathF.PI / 180;
+        // Fidelity-style camera: (0, 0, radius) looking at the origin with a vertical field of view in degrees.
+        if (float.TryParse(_query.GetValueOrDefault("radius"), System.Globalization.CultureInfo.InvariantCulture, out var radius))
+        {
+            var camera = renderer.Camera;
+            (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (System.Numerics.Vector3.Zero, radius, MathF.PI / 2, MathF.PI / 2);
+            (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, radius * 100, radius * .05f, radius * 40);
+            if (float.TryParse(_query.GetValueOrDefault("fov"), System.Globalization.CultureInfo.InvariantCulture, out var fov)) camera.FieldOfView = fov * MathF.PI / 180;
+        }
+        if (_query.GetValueOrDefault("env") is { Length: > 0 } env)
+        {
+            if (env == "none") renderer.Lighting.Environment = null;
+            else
+            {
+                try
+                {
+                    var map = Sufficit.Graphics.Assets.EnvironmentMap.FromRadianceHdr(await Http.GetByteArrayAsync(env));
+                    if (_query.GetValueOrDefault("envflip") == "1")
+                    {
+                        // Diagnostic: mirror longitudes to compare equirectangular conventions.
+                        var rgb = (float[])map.Rgb.Clone();
+                        for (var y = 0; y < map.Height; y++)
+                            for (var x = 0; x < map.Width; x++)
+                                for (var c = 0; c < 3; c++) rgb[(y * map.Width + x) * 3 + c] = map.Rgb[(y * map.Width + map.Width - 1 - x) * 3 + c];
+                        map = new Sufficit.Graphics.Assets.EnvironmentMap(map.Width, map.Height, rgb);
+                    }
+                    renderer.Lighting.Environment = map;
+                }
+                catch (Exception e) { _error = $"Could not load environment {env}: {e.Message}"; }
+            }
+        }
+    }
 
     // Browsers without a WebGPU adapter (for example Linux GPUs not yet enabled) fall back to Babylon.js.
     private void WebGpuUnavailable(string reason)

@@ -12,7 +12,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 8, GlobalWords = 180, ObjectWords = 40, DrawWords = 4, ShadowDrawWords = 2, MaxLights = 8;
+    internal const int HeaderWords = 8, GlobalWords = 240, ObjectWords = 40, DrawWords = 4, ShadowDrawWords = 2, MaxLights = 8;
     private readonly Scene _scene;
     private readonly GpuResources _resources;
     private readonly List<Node> _meshNodes;
@@ -73,7 +73,8 @@ internal sealed partial class FrameBuilder
 
         var objectCount = objects.Count / ObjectWords;
         var words = new float[HeaderWords + GlobalWords + objects.Count + joints.Count * 16 + weights.Count + opaque.Count + shadows.Count];
-        SetWords(words, 0, 2, (uint)(opaque.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count, (uint)(shadows.Count / ShadowDrawWords), 0, 0);
+        // Word 6 carries the globals size so the executor never hard-codes the layout.
+        SetWords(words, 0, 2, (uint)(opaque.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count, (uint)(shadows.Count / ShadowDrawWords), GlobalWords, 0);
         WriteGlobals(words.AsSpan(HeaderWords, GlobalWords), view * camera.Projection(aspect), camera.Position, lighting, shadows.Count > 0);
         var offset = HeaderWords + GlobalWords;
         objects.CopyTo(words, offset);
