@@ -84,6 +84,38 @@ public static class MeshBuilder
         return primitive;
     }
 
+    /// <summary>Subdivided horizontal grid on XZ facing +Y (water surfaces, terrain patches).</summary>
+    public static MeshPrimitive Grid(float width, float depth, int segments, Material? material = null)
+    {
+        segments = Math.Clamp(segments, 1, 1024);
+        var positions = new Vector3[(segments + 1) * (segments + 1)];
+        var normals = new Vector3[positions.Length];
+        var uvs = new Vector2[positions.Length];
+        for (var z = 0; z <= segments; z++)
+            for (var x = 0; x <= segments; x++)
+            {
+                var i = z * (segments + 1) + x;
+                var u = (float)x / segments;
+                var v = (float)z / segments;
+                positions[i] = new Vector3((u - .5f) * width, 0, (v - .5f) * depth);
+                normals[i] = Vector3.UnitY;
+                uvs[i] = new Vector2(u, v);
+            }
+        var indices = new uint[segments * segments * 6];
+        var k = 0;
+        for (var z = 0; z < segments; z++)
+            for (var x = 0; x < segments; x++)
+            {
+                var a = (uint)(z * (segments + 1) + x);
+                var b = a + (uint)(segments + 1);
+                (indices[k], indices[k + 1], indices[k + 2], indices[k + 3], indices[k + 4], indices[k + 5]) = (a, b, a + 1, a + 1, b, b + 1);
+                k += 6;
+            }
+        var primitive = new MeshPrimitive { Positions = positions, Normals = normals, Indices = indices, Material = material };
+        primitive.TexCoords.Add(uvs);
+        return primitive;
+    }
+
     /// <summary>Capsule along +Y from 0 to <paramref name="height"/> (pivot at the base), handy for limbs.</summary>
     public static MeshPrimitive Capsule(float radius, float height, int segments = 24, int capRings = 6, Material? material = null)
     {

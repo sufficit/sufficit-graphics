@@ -27,7 +27,7 @@ public sealed class WaterSurface
     /// <summary>Render a planar mirror reflection of the scene (otherwise only the environment is reflected).</summary>
     public bool Mirror { get; set; } = true;
     /// <summary>Crest height, relative to the summed amplitudes, where foam starts (0..1).</summary>
-    public float FoamThreshold { get; set; } = .65f;
+    public float FoamThreshold { get; set; } = .8f;
     /// <summary>Waves; at most four are drawn.</summary>
     public List<GerstnerWave> Waves { get; } =
     [

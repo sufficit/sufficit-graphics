@@ -15,7 +15,7 @@ internal sealed partial class GpuResources
     private readonly Dictionary<MeshPrimitive, int> _morphOffsets = new(ReferenceEqualityComparer.Instance);
     private readonly int _defaultMaterial;
 
-    internal GpuResources(Scene scene)
+    internal GpuResources(Scene scene, IReadOnlyList<Effects.WaterSurface>? water = null)
     {
         _defaultMaterial = AddMaterial(null);
         foreach (var node in scene.Traverse())
@@ -31,7 +31,16 @@ internal sealed partial class GpuResources
                 if (primitive.Material is { } material && !_materialIds.ContainsKey(material)) _materialIds[material] = AddMaterial(material);
             }
         }
+        foreach (var surface in water ?? [])
+        {
+            var segments = Math.Clamp(surface.Resolution, 2, 512);
+            WaterMeshes[surface] = Meshes.Count;
+            Meshes.Add(Geometry.MeshBuilder.Grid(surface.Size.X, surface.Size.Y, segments));
+        }
     }
+
+    /// <summary>Grid mesh id of each water surface.</summary>
+    internal Dictionary<Effects.WaterSurface, int> WaterMeshes { get; } = new(ReferenceEqualityComparer.Instance);
 
     internal List<TextureUpload> Textures { get; } = [];
     internal List<MaterialUpload> Materials { get; } = [];

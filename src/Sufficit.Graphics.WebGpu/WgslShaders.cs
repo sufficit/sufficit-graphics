@@ -95,6 +95,33 @@ internal static partial class WgslShaders
           return p + offset;
         }
 
+        fn rotateY(d: vec3f, angle: f32) -> vec3f {
+          let c = cos(angle); let s = sin(angle);
+          return vec3f(c * d.x + s * d.z, d.y, -s * d.x + c * d.z);
+        }
+
+        fn irradianceSH(n: vec3f) -> vec3f {
+          let c = g.sh;
+          return max(c[0].rgb * 0.282095 + c[1].rgb * (0.488603 * n.y) + c[2].rgb * (0.488603 * n.z) + c[3].rgb * (0.488603 * n.x)
+            + c[4].rgb * (1.092548 * n.x * n.y) + c[5].rgb * (1.092548 * n.y * n.z) + c[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0))
+            + c[7].rgb * (1.092548 * n.x * n.z) + c[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y)), vec3f(0.0));
+        }
+
+        fn shadow(world: vec3f, n: vec3f) -> f32 {
+          if (g.shadowParams.w < 0.5) { return 1.0; }
+          let p = g.shadowViewProj * vec4f(world + n * g.shadowParams.y, 1.0);
+          let ndc = p.xyz / p.w;
+          let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+          if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || ndc.z > 1.0) { return 1.0; }
+          var sum = 0.0;
+          for (var y = -1; y <= 1; y++) {
+            for (var x = -1; x <= 1; x++) {
+              sum += textureSampleCompareLevel(shadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * g.shadowParams.z, ndc.z - g.shadowParams.x);
+            }
+          }
+          return sum / 9.0;
+        }
+
         @vertex fn vsShadow(v: VIn) -> @builtin(position) vec4f {
           return g.shadowViewProj * deform(v, objects[v.instance])[0];
         }

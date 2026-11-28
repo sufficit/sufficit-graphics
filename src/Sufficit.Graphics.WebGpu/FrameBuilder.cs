@@ -14,7 +14,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 12, GlobalWords = 264, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
+    internal const int HeaderWords = 16, GlobalWords = 264, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
     private readonly Scene _scene;
     private readonly Scene _source;
     private readonly GpuResources _resources;
@@ -55,16 +55,9 @@ internal sealed partial class FrameBuilder
         var draws = new List<uint>();
         var shadowDraws = new List<uint>();
 
-        // Opaque: cull, then sort by (pipeline, material, mesh) so equal draws become one instanced draw.
-        var opaque = new List<Item>(items.Count);
-        foreach (var item in items) if (!item.Blend && cameraFrustum.Intersects(item.Bounds)) opaque.Add(item);
-        opaque.Sort(static (a, b) => a.Pipeline != b.Pipeline ? a.Pipeline - b.Pipeline : a.Material != b.Material ? a.Material - b.Material : a.Mesh - b.Mesh);
-        foreach (var (start, count) in Runs(opaque, static (a, b) => a.Pipeline == b.Pipeline && a.Material == b.Material && a.Mesh == b.Mesh))
-        {
-            var key = opaque[start];
-            var first = AddObjects(opaque.GetRange(start, count), objects, weights);
-            draws.AddRange([(uint)key.Pipeline, (uint)key.Mesh, (uint)key.Material, first, (uint)count]);
-        }
+        // Opaque: cull, then batch equal draws into instanced draws.
+        AddOpaqueBatches(items, cameraFrustum, objects, weights, draws);
+        var opaqueDraws = draws.Count / DrawWords;
         // Blended: one draw per item, farthest first (view space looks down -Z).
         foreach (var item in items.Where(i => i.Blend && cameraFrustum.Intersects(i.Bounds)).OrderBy(i => i.Depth))
         {
@@ -83,17 +76,32 @@ internal sealed partial class FrameBuilder
                 shadowDraws.AddRange([(uint)casters[start].Mesh, first, (uint)count]);
             }
         }
+        var water = CollectWater(cameraFrustum, objects);
+        var reflection = PrepareReflection(water, view, camera.Projection(aspect), camera.Position, items, objects, weights);
 
         _objectScratch = objects.Storage;
         var objectCount = objects.Count / ObjectWords;
         LastInstances = Enumerable.Range(0, draws.Count / DrawWords).Sum(d => (int)draws[d * DrawWords + 4]);
-        var words = new float[HeaderWords + GlobalWords + objects.Count + joints.Count * 16 + weights.Count + draws.Count + shadowDraws.Count];
+        var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;
+        var words = new float[HeaderWords + GlobalWords + reflectionGlobals + objects.Count + joints.Count * 16 + weights.Count
+            + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words];
         // Self-describing header: 0 header size, 1 draws, 2 objects, 3 joints, 4 weights, 5 shadow draws, 6 globals size,
-        // 7 instances, 8 object size, 9 draw size, 10 shadow draw size, 11 reserved. The executor hard-codes no layout.
+        // 7 instances, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws, 12 water surfaces,
+        // 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present.
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
-            (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords, 0);
-        WriteGlobals(words.AsSpan(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowDraws.Count > 0);
+            (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
+            (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u);
+        var shadowsDrawn = shadowDraws.Count > 0;
+        WriteGlobals(words.AsSpan(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowsDrawn);
         var offset = HeaderWords + GlobalWords;
+        if (reflection.Enabled)
+        {
+            var mirrored = words.AsSpan(offset, GlobalWords);
+            WriteGlobals(mirrored, reflection.ViewProj, reflection.Eye, lighting, lights, shadow, shadowsDrawn);
+            // Keep only what is above the water (a few centimetres of overlap hide the seam at the shore).
+            Set(mirrored, 260, new Vector4(0, 1, 0, -reflection.Level + .05f));
+            offset += GlobalWords;
+        }
         Array.Copy(objects.Storage, 0, words, offset, objects.Count);
         offset += objects.Count;
         foreach (var joint in joints) { Write(words.AsSpan(offset, 16), joint); offset += 16; }
@@ -101,7 +109,27 @@ internal sealed partial class FrameBuilder
         offset += weights.Count;
         foreach (var value in draws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
         foreach (var value in shadowDraws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
+        foreach (var value in reflection.Draws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
+        foreach (var (surface, objectIndex) in water)
+        {
+            WaterBlock.Write(words.AsSpan(offset, WaterBlock.Words), surface, _resources.WaterMeshes[surface], objectIndex);
+            offset += WaterBlock.Words;
+        }
         return MemoryMarshal.AsBytes(words.AsSpan()).ToArray();
+    }
+
+    // Sorts the opaque items inside the frustum by (pipeline, material, mesh) and emits one instanced draw per run.
+    private void AddOpaqueBatches(List<Item> items, Frustum frustum, ObjectBuffer objects, List<float> weights, List<uint> draws)
+    {
+        var opaque = new List<Item>(items.Count);
+        foreach (var item in items) if (!item.Blend && frustum.Intersects(item.Bounds)) opaque.Add(item);
+        opaque.Sort(static (a, b) => a.Pipeline != b.Pipeline ? a.Pipeline - b.Pipeline : a.Material != b.Material ? a.Material - b.Material : a.Mesh - b.Mesh);
+        foreach (var (start, count) in Runs(opaque, static (a, b) => a.Pipeline == b.Pipeline && a.Material == b.Material && a.Mesh == b.Mesh))
+        {
+            var key = opaque[start];
+            var first = AddObjects(opaque.GetRange(start, count), objects, weights);
+            draws.AddRange([(uint)key.Pipeline, (uint)key.Mesh, (uint)key.Material, first, (uint)count]);
+        }
     }
 
     // Hot per-frame loops: compile fully optimized up front (no tiering/OSR, see Collect).

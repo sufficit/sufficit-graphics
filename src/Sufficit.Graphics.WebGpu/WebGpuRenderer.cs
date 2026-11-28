@@ -58,7 +58,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.SampleCount,
             options.Interactive,
             options.ShadowMapSize,
-            Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, WgslShaders.Output, WgslShaders.Equirect, WgslShaders.Prefilter }
+            Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, WgslShaders.Output, WgslShaders.Equirect, WgslShaders.Prefilter,
+                Water = WgslShaders.Water(options.SampleCount > 1) }
         }, callbacks);
         return new WebGpuRenderer(module, handle, callbacks, options);
     }
@@ -75,7 +76,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         drawn.Nodes.AddRange(scene.Nodes);
         if (_options.Ground && !bounds.IsEmpty) drawn.Nodes.Add(Ground(bounds));
 
-        var resources = new GpuResources(drawn);
+        var resources = new GpuResources(drawn, scene.Water);
         for (var i = 0; i < resources.Textures.Count; i++)
         {
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);

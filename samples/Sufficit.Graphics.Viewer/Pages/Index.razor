@@ -91,6 +91,14 @@
         _webGpu = query.GetValueOrDefault("renderer") != "babylon";
         _query = query;
         _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
+        if (query.GetValueOrDefault("demo") == "lake")
+        {
+            _demo = null;
+            _scene = LakeDemo.Create(query.GetValueOrDefault("calm") == "1");
+            _status = "lake";
+            ApplyWeather(_scene, query);
+            return;
+        }
         if (query.GetValueOrDefault("demo") == "forest")
         {
             _demo = null;
@@ -162,6 +170,9 @@
             (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (System.Numerics.Vector3.Zero, radius, MathF.PI / 2, MathF.PI / 2);
             (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, radius * 100, radius * .05f, radius * 40);
             if (float.TryParse(_query.GetValueOrDefault("fov"), System.Globalization.CultureInfo.InvariantCulture, out var fov)) camera.FieldOfView = fov * MathF.PI / 180;
+            // elev: degrees above the horizon; azim: degrees around +Y from +Z.
+            if (float.TryParse(_query.GetValueOrDefault("elev"), System.Globalization.CultureInfo.InvariantCulture, out var elevation)) camera.Beta = MathF.PI / 2 - elevation * MathF.PI / 180;
+            if (float.TryParse(_query.GetValueOrDefault("azim"), System.Globalization.CultureInfo.InvariantCulture, out var azimuth)) camera.Alpha = MathF.PI / 2 - azimuth * MathF.PI / 180;
         }
         if (_query.GetValueOrDefault("env") is { Length: > 0 } env)
         {

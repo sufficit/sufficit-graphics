@@ -42,7 +42,7 @@ Published as a separate MIT repository so it can be shared publicly.
 - [ ] C15c. R6, rest: delta packets (send only what changed; shadow instances reuse main entries), render bundles for static batches, GPU culling with indirect draws, WASM AOT for the viewer.
 - [ ] C16. Nature and light effects (requested 2026-11-28):
   - [x] C16a. Wind: `Weather.Wind` in the core (one formula for renderer and physics), GPU vegetation sway per material `WindResponse`, aerodynamic drag in the physics package.
-  - [ ] C16b. Water and mirror: `WaterSurface` component; Gerstner waves on the GPU, planar reflection pass (mirrored camera, clip plane), refraction with depth absorption, Fresnel and foam.
+  - [x] C16b. Water and mirror: `WaterSurface` component; Gerstner waves on the GPU, planar reflection pass (mirrored camera, clip plane), refraction with depth absorption, Fresnel and foam.
   - [ ] C16c. Rain: procedural GPU streaks around the camera, wet surfaces (darker, smoother upward faces), ripples on water.
   - [ ] C16d. Focal and non-focal lights: spot-light shadows, volumetric in-scattering (light cones and point-light halos) with height fog.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
@@ -121,6 +121,15 @@ Published as a separate MIT repository so it can be shared publicly.
   - `Wind.GustFactor` (C#) and `gust()` (WGSL) are the same expression.
   - The packet header is self-describing (header, object, draw and shadow-draw sizes).
   - 183 tests pass.
+- C16b (2026-11-28):
+  - Lake demo (`?demo=lake`, `calm=1`): the mirror reflects trees, pillar and the gold sphere, sharp on calm water
+    and broken by waves under wind.
+  - Refraction shows the seabed tinted by depth; foam appears on crests and at the shore.
+  - Pass order: shadow, half-resolution mirror (cw winding, clip plane), opaque, copy, water plus blended over a
+    read-only depth attachment, then output.
+  - Limits: one mirror plane per frame (the first visible mirror surface), and blended objects are not drawn in the
+    mirror.
+  - 191 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer
