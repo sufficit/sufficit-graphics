@@ -91,6 +91,16 @@
         _webGpu = query.GetValueOrDefault("renderer") != "babylon";
         _query = query;
         _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
+        if (query.GetValueOrDefault("demo") == "night")
+        {
+            _demo = null;
+            _scene = NightDemo.Create();
+            _status = "night";
+            query.TryAdd("envint", "0.03");
+            _query = query;
+            ApplyWeather(_scene, query);
+            return;
+        }
         if (query.GetValueOrDefault("demo") == "lake")
         {
             _demo = null;
@@ -159,6 +169,8 @@
             _ => renderer.Lighting.ToneMapping
         };
         renderer.Lighting.ShowEnvironment = _query.GetValueOrDefault("skybox") == "1";
+        if (float.TryParse(_query.GetValueOrDefault("envint"), System.Globalization.CultureInfo.InvariantCulture, out var environmentIntensity))
+            renderer.Lighting.EnvironmentIntensity = environmentIntensity;
         if (float.TryParse(_query.GetValueOrDefault("exposure"), System.Globalization.CultureInfo.InvariantCulture, out var exposure))
             renderer.Lighting.Exposure = exposure;
         if (float.TryParse(_query.GetValueOrDefault("envrot"), System.Globalization.CultureInfo.InvariantCulture, out var degrees))

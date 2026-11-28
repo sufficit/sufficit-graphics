@@ -37,8 +37,9 @@ public class WebGpuLightingTests
         scene.Add(new Node("lamp") { Translation = new(0, 3, 0), Light = new Light { Kind = LightKind.Spot, Intensity = 40, Range = 10, InnerConeAngle = .2f, OuterConeAngle = .5f } });
         var w = Frame(scene);
         Assert.Equal(1, w[G + 30]);
-        Assert.Equal(-1, w[G + 31]); // spot lights do not cast shadows yet
-        Assert.Equal(0, w[G + 51]);
+        Assert.Equal(0, w[G + 31]);  // without directional lights the spot light casts the shadow
+        Assert.Equal(0, w[G + 51]);  // but this spot points sideways, away from the box: nothing to cast
+        Assert.Equal(.0002f, w[G + 48], 6); // perspective shadow: a tenth of the depth bias
         Assert.Equal(0, w[G + 20]);  // no hemisphere with scene lights
         var light = G + 52;
         Assert.Equal(new Vector3(0, 3, 0), new Vector3(w[light], w[light + 1], w[light + 2]));

@@ -83,8 +83,15 @@ internal static partial class WgslShaders
         }
         """;
 
-    /// <summary>Output pass: exposure, tone mapping and the exact sRGB transfer function from the HDR target.</summary>
-    internal const string Output = Common + """
+    /// <summary>
+    /// Output pass: volumetric in-scattering (fog, light cones, halos), exposure, tone mapping and the exact sRGB transfer
+    /// function from the HDR target.
+    /// </summary>
+    internal static string Output(bool multisampled) => Common + (multisampled
+        ? "@group(1) @binding(1) var sceneDepth: texture_depth_multisampled_2d;\n"
+        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + OutputBody;
+
+    private const string OutputBody = """
         @group(1) @binding(0) var hdr: texture_2d<f32>;
         struct OutVOut { @builtin(position) pos: vec4f };
         @vertex fn vsOutput(@builtin(vertex_index) i: u32) -> OutVOut {
@@ -140,9 +147,28 @@ internal static partial class WgslShaders
             let r = vec3f(c * dir.x + s * dir.z, dir.y, -s * dir.x + c * dir.z);
             background = display(textureSampleLevel(specularEnv, envSampler, r, 0.0).rgb * g.ibl.x);
           }
+          // Fog and light shafts: march the view ray to the scene (or 150 m for the sky).
+          var scene = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);
+          if (g.fog.w > 0.0) {
+            let pixel = vec2i(in.pos.xy);
+            let z = textureLoad(sceneDepth, pixel, 0);
+            let size = vec2f(textureDimensions(hdr));
+            let ndc = vec4f(in.pos.x / size.x * 2.0 - 1.0, 1.0 - in.pos.y / size.y * 2.0, z, 1.0);
+            let p = g.inverseViewProj * ndc;
+            var rayEnd = p.xyz / p.w;
+            let dir = normalize(rayEnd - g.cameraPos.xyz);
+            if (z >= 1.0 || texel.a <= 0.0) { rayEnd = g.cameraPos.xyz + dir * 150.0; }
+            let fogged = volumetrics(g.cameraPos.xyz, rayEnd, in.pos.xy);
+            if (texel.a <= 0.0) {
+              // Sky: fog over the (already display-encoded) background colour, approximated in linear light.
+              let sky = pow(background, vec3f(2.2)) * fogged.a + fogged.rgb;
+              return vec4f(display(sky), 1.0);
+            }
+            scene = scene * fogged.a + fogged.rgb;
+          }
           if (texel.a <= 0.0) { return vec4f(background, 1.0); }
           // Over the background the colour is premultiplied by coverage (glass, rain): undo it before tone mapping.
-          let shaded = display(select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999));
+          let shaded = display(scene);
           // Partially covered background pixels (blended edges) mix with the background.
           return vec4f(mix(background, shaded, clamp(texel.a, 0.0, 1.0)), 1.0);
         }

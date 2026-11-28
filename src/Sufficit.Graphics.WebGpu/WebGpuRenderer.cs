@@ -58,7 +58,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.SampleCount,
             options.Interactive,
             options.ShadowMapSize,
-            Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, WgslShaders.Output, WgslShaders.Equirect, WgslShaders.Prefilter,
+            Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, Output = WgslShaders.Output(options.SampleCount > 1), WgslShaders.Equirect, WgslShaders.Prefilter,
                 Water = WgslShaders.Water(options.SampleCount > 1), WgslShaders.Rain }
         }, callbacks);
         return new WebGpuRenderer(module, handle, callbacks, options);

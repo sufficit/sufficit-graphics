@@ -272,7 +272,8 @@ class Executor {
     const colour = (load) => ({ view: this.msaa ? this.msaa.createView() : hdrView, resolveTarget: this.msaa ? hdrView : undefined,
       clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: load ? "load" : "clear", storeOp: this.msaa && !waters ? "discard" : "store" });
     const pass = encoder.beginRenderPass({ colorAttachments: [colour(false)],
-      depthStencilAttachment: { view: this.depth.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: waters ? "store" : "discard" } });
+      // Depth is kept: the water and the output pass (fog) read it.
+      depthStencilAttachment: { view: this.depth.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
     pass.setBindGroup(0, this.bindGroup0);
     this.drawList(pass, words, drawOffset / 4, waters ? opaqueDraws : draws, DRAW, this.pipelines);
     if (!waters) drawRain(this, pass, words[16]);
@@ -289,8 +290,9 @@ class Executor {
 
     this.outputGroup ??= [
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
+        { binding: 5, resource: this.shadowMap.createView() }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler }] }),
-      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView }] })];
+      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView }, { binding: 1, resource: this.depth.createView() }] })];
     const output = encoder.beginRenderPass({ colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
     output.setPipeline(this.outputPipeline);
     output.setBindGroup(0, this.outputGroup[0]);

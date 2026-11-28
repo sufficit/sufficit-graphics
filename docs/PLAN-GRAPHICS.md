@@ -44,7 +44,7 @@ Published as a separate MIT repository so it can be shared publicly.
   - [x] C16a. Wind: `Weather.Wind` in the core (one formula for renderer and physics), GPU vegetation sway per material `WindResponse`, aerodynamic drag in the physics package.
   - [x] C16b. Water and mirror: `WaterSurface` component; Gerstner waves on the GPU, planar reflection pass (mirrored camera, clip plane), refraction with depth absorption, Fresnel and foam.
   - [x] C16c. Rain: procedural GPU streaks around the camera, wet surfaces (darker, smoother upward faces), ripples on water.
-  - [ ] C16d. Focal and non-focal lights: spot-light shadows, volumetric in-scattering (light cones and point-light halos) with height fog.
+  - [x] C16d. Focal and non-focal lights: spot-light shadows, volumetric in-scattering (light cones and point-light halos) with height fog.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
@@ -137,6 +137,18 @@ Published as a separate MIT repository so it can be shared publicly.
   - Fix: the output pass now un-premultiplies partially covered background pixels, which also corrects glass over
     the sky.
   - 192 tests pass.
+- C16d (2026-11-28):
+  - Night demo (`?demo=night`): street-lamp spot lights draw visible cones in the fog, and the shadowed lamp's cone is
+    cut by a tree crown (light shafts). The point-light lantern glows with a halo.
+  - Without directional lights, the first spot light casts the shadow (perspective projection, a tenth of the depth
+    bias).
+  - Volumetrics: 32-step ray march in the output pass with height fog, Henyey-Greenstein phase and energy-conserving
+    integration.
+  - A new test rejects WGSL reserved words used as identifiers. It caught `from` and `target`, which only failed in
+    the browser.
+  - Limits: per-pixel jitter noise inside the cones (next: half resolution plus temporal accumulation), one shadowed
+    light, no point-light shadows.
+  - 204 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

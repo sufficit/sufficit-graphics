@@ -1,0 +1,61 @@
+using System.Text.RegularExpressions;
+using Sufficit.Graphics.WebGpu;
+
+namespace Sufficit.Graphics.Tests;
+
+// WGSL is only compiled in the browser; catch reserved words used as identifiers before that.
+public partial class WgslSourceTests
+{
+    // WGSL reserved words (https://www.w3.org/TR/WGSL/#reserved-words).
+    private static readonly HashSet<string> Reserved =
+    [
+        "NULL", "Self", "abstract", "active", "alignas", "alignof", "as", "asm", "asm_fragment", "async", "attribute", "auto",
+        "await", "become", "binding_array", "cast", "catch", "class", "co_await", "co_return", "co_yield", "coherent",
+        "column_major", "common", "compile", "compile_fragment", "concept", "const_cast", "consteval", "constexpr", "constinit",
+        "crate", "debugger", "decltype", "delete", "demote", "demote_to_helper", "do", "dynamic_cast", "enum", "explicit",
+        "export", "extends", "extern", "external", "fallthrough", "filter", "final", "finally", "friend", "from", "fxgroup",
+        "get", "goto", "groupshared", "highp", "impl", "implements", "import", "inline", "instanceof", "interface", "layout",
+        "lowp", "macro", "macro_rules", "match", "mediump", "meta", "mod", "module", "move", "mut", "mutable", "namespace", "new",
+        "nil", "noexcept", "noinline", "nointerpolation", "noperspective", "null", "nullptr", "of", "operator", "package",
+        "packoffset", "partition", "pass", "patch", "pixelfragment", "precise", "precision", "premerge", "priv", "protected",
+        "pub", "public", "readonly", "ref", "regardless", "register", "reinterpret_cast", "require", "resource", "restrict",
+        "self", "set", "shared", "sizeof", "smooth", "snorm", "static", "static_assert", "static_cast", "std", "subroutine",
+        "super", "target", "template", "this", "thread_local", "throw", "trait", "try", "type", "typedef", "typeid", "typename",
+        "typeof", "union", "unless", "unorm", "unsafe", "unsized", "use", "using", "varying", "virtual", "volatile", "wgsl",
+        "where", "with", "writeonly", "yield",
+    ];
+
+    public static TheoryData<string> Shaders => new() { "scene", "water", "water-ms", "rain", "output", "output-ms", "equirect", "prefilter", "mipmap" };
+
+    private static string Source(string name) => name switch
+    {
+        "scene" => WgslShaders.Scene,
+        "water" => WgslShaders.Water(false),
+        "water-ms" => WgslShaders.Water(true),
+        "rain" => WgslShaders.Rain,
+        "output" => WgslShaders.Output(false),
+        "output-ms" => WgslShaders.Output(true),
+        "equirect" => WgslShaders.Equirect,
+        "prefilter" => WgslShaders.Prefilter,
+        _ => WgslShaders.Mipmap
+    };
+
+    [Theory]
+    [MemberData(nameof(Shaders))]
+    public void NoReservedWordIsUsedAsAnIdentifier(string shader)
+    {
+        var source = Source(shader);
+        var declared = Declarations().Matches(source).Select(m => m.Groups["name"].Value)
+            .Concat(Parameters().Matches(source).Select(m => m.Groups["name"].Value));
+        var clashes = declared.Where(Reserved.Contains).Distinct().ToArray();
+        Assert.True(clashes.Length == 0, $"{shader} uses reserved WGSL words: {string.Join(", ", clashes)}");
+        // Balanced braces catch most splicing mistakes between C# fragments.
+        Assert.Equal(source.Count(c => c == '{'), source.Count(c => c == '}'));
+    }
+
+    [GeneratedRegex(@"\b(?:let|var|const|fn)\s+(?<name>[A-Za-z_]\w*)")]
+    private static partial Regex Declarations();
+
+    [GeneratedRegex(@"[(,]\s*(?<name>[A-Za-z_]\w*)\s*:\s*[A-Za-z_]")]
+    private static partial Regex Parameters();
+}
