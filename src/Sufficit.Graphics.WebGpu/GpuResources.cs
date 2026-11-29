@@ -110,10 +110,9 @@ internal sealed partial class GpuResources
         for (var slot = 0; slot < MaterialBlock.CoreSlots; slot++)
             if (MaterialBlock.Slot(material, slot) is { } reference && !reference.Texture.Image.Data.IsEmpty)
                 ids[slot] = TextureId(reference.Texture, MaterialBlock.CoreSrgb(slot));
-        Span<int> slotUnit = stackalloc int[MaterialBlock.SlotCount];
-        Span<int> unitSlot = stackalloc int[MaterialBlock.UnitCount];
-        Span<int> unitNeed = stackalloc int[MaterialBlock.UnitCount];
-        var units = MaterialBlock.AssignUnits(material, slotUnit, unitSlot, unitNeed);
+        var scratch = MaterialBlock.Scratch.Get();
+        var (unitSlot, unitNeed) = (scratch.UnitSlot, scratch.UnitNeed);
+        var units = MaterialBlock.AssignUnits(material, scratch.SlotUnit, unitSlot, unitNeed);
         for (var u = 0; u < units; u++)
             ids[MaterialBlock.CoreSlots + u] = TextureId(MaterialBlock.Slot(material, unitSlot[u])!.Texture, unitNeed[u] == 1);
     }

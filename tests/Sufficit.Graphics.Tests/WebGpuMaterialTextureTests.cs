@@ -58,6 +58,26 @@ public class WebGpuMaterialTextureTests
     }
 
     [Fact]
+    public void RefreshKeepsAnUnchangedTransformedMaterial()
+    {
+        var texture = NewTexture();
+        var material = new Material
+        {
+            BaseColorTexture = new() { Texture = texture, TexCoord = 1, Transform = new(new(.705f, .285f), MathF.PI / 2, new(.35f, .35f)) },
+            ClearcoatFactor = 1, ClearcoatTexture = new() { Texture = texture }
+        };
+        var scene = new Scene();
+        scene.Add(new Node { Mesh = MeshBuilder.ToMesh("m", MeshBuilder.Box(Vector3.One, material)) });
+        var resources = new GpuResources(scene);
+        var uploaded = resources.Materials[1].Uniform;
+        for (var frame = 0; frame < 3; frame++) Assert.False(resources.RefreshMaterials());
+        Assert.Same(uploaded, resources.Materials[1].Uniform);
+        var block = MemoryMarshal.Cast<byte, float>(uploaded).ToArray();
+        Assert.Equal(.705f, block[MaterialBlock.SlotTable + 2], 4);
+        Assert.Equal(1, block[MaterialBlock.SlotTable + 3]);
+    }
+
+    [Fact]
     public void ExtensionUnitsAreLimitedToFive()
     {
         var material = new Material

@@ -43,10 +43,9 @@ internal static partial class MaterialBlock
         var (sin, cos) = MathF.SinCos(m.AnisotropyRotation);
         Set(data, 20, new Vector4(m.AnisotropyStrength, cos, sin, 0));
         Set(data, 48, new Vector4(m.IridescenceFactor, m.IridescenceIor, m.IridescenceThicknessMinimum, m.IridescenceThicknessMaximum));
-        Span<int> slotUnit = stackalloc int[SlotCount];
-        Span<int> unitSlot = stackalloc int[UnitCount];
-        Span<int> unitNeed = stackalloc int[UnitCount];
-        AssignUnits(m, slotUnit, unitSlot, unitNeed);
+        var scratch = Scratch.Get();
+        AssignUnits(m, scratch.SlotUnit, scratch.UnitSlot, scratch.UnitNeed);
+        var slotUnit = scratch.SlotUnit;
         for (var slot = 0; slot < SlotCount; slot++)
         {
             var reference = Slot(m, slot);
@@ -55,17 +54,37 @@ internal static partial class MaterialBlock
     }
 
     // One slot entry: the UV transform as two rows of a 2x3 affine matrix (KHR_texture_transform order T * R * S), the
-    // UV set in the first row's w and the texture unit (core slots: 1 when bound) in the second row's w.
+    // UV set in the first row's w and the texture unit (core slots: 1 when bound) in the second row's w. Scalar stores
+    // from locals: the browser runtime, once it compiled this hot path, copied the first lane into the third and fourth
+    // when the row was built as a Vector4 from properties of the transform struct (see AGENTS.md, .NET pitfalls).
     private static void WriteSlot(Span<float> data, int slot, TextureReference? reference, float unit)
     {
         var t = reference?.Transform ?? TextureTransform.Identity;
-        var (sin, cos) = MathF.SinCos(t.Rotation);
-        var offset = SlotTable + slot * 8;
-        Set(data, offset, new Vector4(cos * t.Scale.X, sin * t.Scale.Y, t.Offset.X, Math.Min(reference?.TexCoord ?? 0, 1)));
-        Set(data, offset + 4, new Vector4(-sin * t.Scale.X, cos * t.Scale.Y, t.Offset.Y, unit));
+        Vector2 offset = t.Offset;
+        Vector2 scale = t.Scale;
+        var rotation = t.Rotation;
+        var sin = MathF.Sin(rotation);
+        var cos = MathF.Cos(rotation);
+        float uvSet = Math.Min(reference?.TexCoord ?? 0, 1);
+        var row = SlotTable + slot * 8;
+        data[row] = cos * scale.X;
+        data[row + 1] = sin * scale.Y;
+        data[row + 2] = offset.X;
+        data[row + 3] = uvSet;
+        data[row + 4] = -sin * scale.X;
+        data[row + 5] = cos * scale.Y;
+        data[row + 6] = offset.Y;
+        data[row + 7] = unit;
     }
 
     private static float Has(TextureReference? reference) => reference is null || reference.Texture.Image.Data.IsEmpty ? 0 : 1;
 
-    private static void Set(Span<float> data, int offset, Vector4 v) => (data[offset], data[offset + 1], data[offset + 2], data[offset + 3]) = (v.X, v.Y, v.Z, v.W);
+    // Plain stores: the browser runtime miscompiled the tuple form inside the per-frame refresh (stackalloc callers).
+    private static void Set(Span<float> data, int offset, Vector4 v)
+    {
+        data[offset] = v.X;
+        data[offset + 1] = v.Y;
+        data[offset + 2] = v.Z;
+        data[offset + 3] = v.W;
+    }
 }

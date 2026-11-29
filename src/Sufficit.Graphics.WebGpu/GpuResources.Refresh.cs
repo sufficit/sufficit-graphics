@@ -8,14 +8,19 @@ internal sealed partial class GpuResources
     /// <summary>Ids of materials whose uniform or textures changed since the renderer last took them.</summary>
     internal List<int> ChangedMaterials { get; } = [];
 
+    private readonly float[] _refreshBlock = new float[MaterialBlock.Floats];
+    private readonly int[] _refreshTextures = new int[TextureBindings];
+
     /// <summary>
     /// Compares every registered material with what was uploaded and records the ones edited since (colour, factors,
     /// textures, alpha mode). Returns true when any changed. No allocation while nothing changes.
     /// </summary>
     internal bool RefreshMaterials()
     {
-        Span<float> block = stackalloc float[MaterialBlock.Floats];
-        Span<int> textures = stackalloc int[TextureBindings];
+        // Reused buffers instead of stackalloc: the browser runtime corrupted the block written under nested stackallocs,
+        // so every frame re-uploaded materials with broken texture transforms (TextureTransformMultiTest).
+        Span<float> block = _refreshBlock;
+        Span<int> textures = _refreshTextures;
         var changed = false;
         for (var id = 0; id < _materialSources.Count; id++)
         {
