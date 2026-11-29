@@ -177,6 +177,23 @@ Published as a separate MIT repository so it can be shared publicly.
   - Submitted on 2026-11-29 as [KhronosGroup/glTF-Render-Fidelity-Generator#6](https://github.com/KhronosGroup/glTF-Render-Fidelity-Generator/pull/6)
     from the `sufficit/glTF-Render-Fidelity-Generator` fork (goldens in Git LFS). After acceptance: the `engines.json`
     entry in the website repository.
+- [x] C15k. Lights and shadows (2026-11-29).
+  - Spot shadows within a budget: `SceneLighting.SpotShadows` (default 4, at most 8) picks the spot lights whose cone
+    reaches the screen, strongest first (intensity over squared camera distance), like the point budget. One layer each
+    in a spot array (`SpotShadowMapSize`, default 1024); cascades are only for the directional light (or default sun).
+  - Local shadow quality: spot and point maps are `depth32float` (cascades stay 16-bit; C# sends both formats at
+    creation). 16-tap Poisson PCF of bilinear comparisons (1.5 texels); biases in texels at the receiver: a normal
+    offset that grows towards grazing angles and a depth bias along the light ray of 1 texel plus 1 per unit of slope
+    (at most 4). Point faces keep 3 texels per side beyond 90° for the filter. Fog takes one tap per step.
+  - Clustered forward lighting: the globals keep up to 8 directional lights; point and spot lights (up to 4,096) go to
+    a storage buffer and `LightClusters` lists them in 16x9x24 clusters (tiles in NDC, exponential depth slices up to
+    the farthest light), built in C# from each light's bounding sphere (the cone's for spots). The surface shader, the
+    fog march and the mirror pass (which loops over every local light) read the same data.
+  - Packet: header 34 words (27 spot passes, 28 spot map size, 29 spot layer capacity, 30 local lights sent, 31 light
+    size, 32 cluster words sent, 33 reserved). The light and cluster sections come last and are sent only when they
+    change (0 keeps the executor's copy; `full` resends). Globals 884 words from `GlobalsLayout`.
+  - Viewer: `demo=lights&count=` (a plaza of coloured point lights over columns and four spots; lamps drift unless
+    `still=1`). New visual scenario `many-lights` (68 lights, fog). `gpu-bench.mjs` has two many-lights scenarios.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
@@ -315,8 +332,8 @@ Published as a separate MIT repository so it can be shared publicly.
     its own light. A forest view at 40 m shows the far shadows fading out with no cascade seam. The lake with rain shows
     the mirror, refraction and depth-tested rain intact.
   - No WGSL or validation messages in the console.
-  - Limitations: only the first spot light casts shadows; point shadows use 16-bit depth and 3x3 PCF; reverse-Z keeps a
-    finite far plane for culling.
+  - Limitations: only the first spot light casts shadows; point shadows use 16-bit depth and 3x3 PCF (both addressed in
+    C15k); reverse-Z keeps a finite far plane for culling.
 - C15h (2026-11-29):
   - Ambient occlusion darkens trunk bases and the ground under crowns (9,111 pixels in the forest view, up to 51
     levels darker). Silhouette halos were removed by choosing the same-surface neighbour per axis.
@@ -372,6 +389,34 @@ Published as a separate MIT repository so it can be shared publicly.
   - With the samples but no Blender (Debug): 440 pass and 8 are skipped.
   - Without either, the CI case: 408 pass and 40 are skipped.
   - `inspect` over the 40 downloaded glTF, FBX and USD files loads and round-trips every one.
+- C15k (2026-11-29):
+  - Spot budget: the night demo's second street lamp now casts (its tree and pole shadows on the ground and in the fog
+    shaft). Night-fog golden updated in the first commit; the later commits leave it within 0.04 mean.
+  - Point-shadow bias, lantern of the night demo (reach 12 m, 512 faces). Before: a fixed 0.0002 depth bias in
+    perspective depth equals 1.3 cm at 2 m, 8.3 cm at 5 m and 33 cm at 10 m (quadratic), and 16-bit depth steps are
+    0.6 cm at 5 m and 2.5 cm at 10 m. After: 0.4 cm per metre facing the light (0.8 cm at 2 m, 2 cm at 5 m, 4 cm at
+    10 m), up to 5x at grazing angles; float depth steps are below 0.1 mm at 10 m.
+  - Acne (mean |L - 3x3 mean| on captures without fog, 0..255): a lantern-lit trunk 0.532 before, 0.538 after; the lit
+    ground 0.174 and 0.189. A first try with a 0.5-texel bias and 1.5 texels of face margin showed a dashed streak on the
+    trunk (0.667, a cube-face seam where smooth normals hide the facet slope); 1 texel and 3 texels per side removed it.
+    Trunk contacts show no gap.
+  - Clusters: an offline test samples 4,000 points in a plaza of 67 lights and checks that every light reaching a point
+    is listed in its cluster (10.4 lights per cluster on average). In the browser, a build that loops over every local
+    light renders the `demo=lights` view pixel-identical to the clustered one (max difference 0).
+  - C# per frame (Release, test host): 68 lights 0.25 ms, 260 lights 0.82 ms for an orbiting frame. Packets: 68 lights
+    50 KiB first, 35 KiB orbiting (7,484 cluster words), 5.6 KiB steady; 260 lights 95 KiB, 35 KiB, 6.3 KiB. Steady
+    frames with 67 lights allocate 0 bytes (the point-shadow budget no longer allocates). In the browser (interpreted
+    WASM): 6 ms for 68 lights, 16 ms for 260.
+  - Real GPU (AMD RDNA 2 integrated, 1280x720, uncapped; noisy, the GPU is shared): 260 lights still, clustered 26 to
+    28 fps against 5 fps when every pixel loops over every light; 104 lights 32 to 37 fps. SwiftShader stays at 0 to 2
+    fps for every lit scene (night 1 before and after), so it cannot rank them.
+  - After the rebase on the native executor: 442 tests pass and 40 skip in Debug and Release; with libc++ on the
+    library path the native GPU tests run on the AMD adapter and pass (no validation messages with clustered lights).
+    The native executor reads the new header words and binds the two light buffers. Visual regression: forest, helmet, car paint and cutouts 0.00, night-fog 0.04,
+    many-lights (new golden, re-run 0.00). No WGSL or validation messages.
+  - Limitations: lights without a range are cut where their falloff drops below 0.005 (they used to reach everywhere);
+    at most 255 lights per cluster; the cluster grid is resent whenever the camera moves (about 30 KiB); the mirror pass
+    loops over every local light; fog in the many-lights scene shows the same dithering as before.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer
