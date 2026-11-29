@@ -82,16 +82,26 @@ class Executor {
   }
 
   input() {
-    if (!this.options.interactive) return;
-    let last = null;
-    this.canvas.addEventListener("pointerdown", (e) => { last = [e.clientX, e.clientY]; this.canvas.setPointerCapture(e.pointerId); });
-    this.canvas.addEventListener("pointerup", () => { last = null; });
-    this.canvas.addEventListener("pointermove", (e) => {
+    const canvas = this.canvas, orbit = this.options.interactive;
+    let last = null, travelled = 0, button = 0;
+    canvas.addEventListener("pointerdown", (e) => { last = [e.clientX, e.clientY]; travelled = 0; button = e.button; canvas.setPointerCapture(e.pointerId); });
+    canvas.addEventListener("pointerup", (e) => {
+      // A press released without dragging is a click: C# casts the ray and decides what was hit.
+      if (last && travelled < 4) {
+        const r = canvas.getBoundingClientRect();
+        if (r.width > 0 && r.height > 0) this.callbacks.invokeMethodAsync("OnClick", (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, button);
+      }
+      last = null;
+    });
+    canvas.addEventListener("pointercancel", () => { last = null; });
+    canvas.addEventListener("pointermove", (e) => {
       if (!last) return;
-      this.callbacks.invokeMethodAsync("OnDrag", e.clientX - last[0], e.clientY - last[1]);
+      const dx = e.clientX - last[0], dy = e.clientY - last[1];
+      travelled += Math.abs(dx) + Math.abs(dy);
+      if (orbit) this.callbacks.invokeMethodAsync("OnDrag", dx, dy);
       last = [e.clientX, e.clientY];
     });
-    this.canvas.addEventListener("wheel", (e) => { e.preventDefault(); this.callbacks.invokeMethodAsync("OnWheel", e.deltaY); }, { passive: false });
+    if (orbit) canvas.addEventListener("wheel", (e) => { e.preventDefault(); this.callbacks.invokeMethodAsync("OnWheel", e.deltaY); }, { passive: false });
   }
 
   resize() {
@@ -116,7 +126,6 @@ class Executor {
       if (this.disposed) return;
       this.frameRequest = requestAnimationFrame(tick);
       pending += Math.min(0.25, (now - last) / 1000); last = now;
-      frames++;
       if (now - clock > 1000) { this.stats.fps = frames * 1000 / (now - clock); frames = 0; clock = now; }
       if (busy) return;
       busy = true;
@@ -131,7 +140,8 @@ class Executor {
         const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height, full);
         const received = performance.now();
         if (packet && packet.byteLength) {
-          if (generation === this.generation) { this.execute(bytes(packet)); if (full) this.needFull = false; }
+          // Frames per second counts drawn frames, not animation ticks (ticks keep arriving while C# builds a packet).
+          if (generation === this.generation) { this.execute(bytes(packet)); frames++; if (full) this.needFull = false; }
           else this.needFull = true;
         }
         // Smoothed timings: C# frame (update + packet) and JS encoding/submission.

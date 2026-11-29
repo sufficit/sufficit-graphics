@@ -41,7 +41,7 @@
     <main class="view">
         @if (_webGpu)
         {
-            <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnError="WebGpuUnavailable" />
+            <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnError="WebGpuUnavailable" OnPick="Picked" />
         }
         else
         {
@@ -68,7 +68,12 @@
     private Dictionary<string, string> _query = [];
     private bool _environmentPending;
     private bool FrameOnLoad => !_query.ContainsKey("radius");
-    private string? _status, _error, _notice;
+    private string? _status, _error, _notice, _picked;
+
+    // Click to pick: the ray is cast in C# against the scene.
+    private void Picked(PointerPick pick) => _picked = pick.Hit is { } hit
+        ? FormattableString.Invariant($"picked {hit.Node.Name ?? "(node)"} at {hit.Distance:0.00} m")
+        : null;
     private double _statusClock;
     private int _clipIndex;
 
@@ -313,7 +318,7 @@
             var prefix = _demo is not null
                 ? $"Balance: {_demo.State} · profile {_demo.Profile.Name} · margin {_demo.Margin * 100:0.0} cm · lean {_demo.Lean.Length() * 57.3:0.0}°"
                 : _status?.Split(" · fps")[0];
-            _status = $"{prefix} · fps {fps:0} · {engine}{(_notice is null ? "" : " · " + _notice)}";
+            _status = $"{prefix} · fps {fps:0} · {engine}{(_notice is null ? "" : " · " + _notice)}{(_picked is null ? "" : " · " + _picked)}";
             StateHasChanged();
         }
     }

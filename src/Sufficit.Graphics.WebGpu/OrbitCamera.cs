@@ -50,6 +50,21 @@ public sealed class OrbitCamera
         return p;
     }
 
+    /// <summary>World-space ray from the eye through a point of the view.</summary>
+    /// <param name="x">0 at the left edge of the view, 1 at the right edge.</param>
+    /// <param name="y">0 at the top edge, 1 at the bottom edge.</param>
+    /// <param name="aspect">Viewport aspect ratio.</param>
+    public Ray ScreenRay(float x, float y, float aspect)
+    {
+        var eye = Position;
+        var forward = Vector3.Normalize(Target - eye);
+        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+        var up = Vector3.Cross(right, forward);
+        var tan = MathF.Tan(FieldOfView * .5f);
+        var direction = forward + right * ((2 * x - 1) * tan * Math.Max(1e-3f, aspect)) + up * ((1 - 2 * y) * tan);
+        return new Ray(eye, Vector3.Normalize(direction));
+    }
+
     /// <summary>Frames <paramref name="bounds"/> from the front, slightly above.</summary>
     public void Frame(BoundingBox bounds)
     {

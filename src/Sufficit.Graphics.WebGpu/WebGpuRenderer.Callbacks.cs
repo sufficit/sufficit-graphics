@@ -29,6 +29,10 @@ public sealed partial class WebGpuRenderer
         [JSInvokable]
         public void OnDrag(double dx, double dy) => Owner?.Camera.Rotate((float)dx, (float)dy);
 
+        /// <summary>Click at a canvas position in [0, 1] (origin at the top left).</summary>
+        [JSInvokable]
+        public void OnClick(double x, double y, int button) => Owner?.Click(x, y, button);
+
         /// <summary>Wheel delta.</summary>
         [JSInvokable]
         public void OnWheel(double delta) => Owner?.Camera.Zoom((float)delta);

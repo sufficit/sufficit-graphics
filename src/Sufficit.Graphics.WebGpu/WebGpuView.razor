@@ -19,6 +19,8 @@
     [Parameter] public Func<double, ValueTask>? OnFrame { get; set; }
     /// <summary>Raised once the renderer exists.</summary>
     [Parameter] public EventCallback<WebGpuRenderer> OnReady { get; set; }
+    /// <summary>Raised when the user clicks the canvas, with the node, primitive and point that were hit (if any).</summary>
+    [Parameter] public EventCallback<PointerPick> OnPick { get; set; }
     /// <summary>Raised when WebGPU cannot start (unsupported browser or adapter).</summary>
     [Parameter] public EventCallback<string> OnError { get; set; }
     /// <summary>CSS class of the canvas.</summary>
@@ -36,6 +38,8 @@
         {
             try { _renderer = await WebGpuRenderer.CreateAsync(JS, _canvas, Options, seconds => OnFrame?.Invoke(seconds) ?? ValueTask.CompletedTask); }
             catch (JSException e) { await OnError.InvokeAsync(e.Message); return; }
+            // The ray is cast only when the page listens for picks.
+            if (OnPick.HasDelegate) _renderer.Picked += pick => _ = InvokeAsync(() => OnPick.InvokeAsync(pick));
             await OnReady.InvokeAsync(_renderer);
         }
         if (_renderer is not null && Scene is not null && !ReferenceEquals(Scene, _loaded))

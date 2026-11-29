@@ -5,7 +5,7 @@ using Sufficit.Graphics.Geometry;
 namespace Sufficit.Graphics;
 
 /// <summary>Root container of a scene or an imported asset.</summary>
-public sealed class Scene
+public sealed partial class Scene
 {
     /// <summary>Optional name.</summary>
     public string? Name { get; set; }
