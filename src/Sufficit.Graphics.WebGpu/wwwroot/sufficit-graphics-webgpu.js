@@ -137,12 +137,25 @@ class Executor {
         const started = performance.now();
         // Object slots are sent as deltas: after a dropped packet or a new buffer, ask C# for every slot.
         const full = this.needFull === true;
-        const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height, full);
-        const received = performance.now();
-        if (packet && packet.byteLength) {
-          // Frames per second counts drawn frames, not animation ticks (ticks keep arriving while C# builds a packet).
-          if (generation === this.generation) { this.execute(bytes(packet)); frames++; if (full) this.needFull = false; }
+        // Frames per second counts drawn frames, not animation ticks (ticks keep arriving while C# builds a packet).
+        const draw = (packet) => {
+          if (generation === this.generation) { this.execute(packet); frames++; if (full) this.needFull = false; }
           else this.needFull = true;
+        };
+        // On WebAssembly a frame is two direct calls and the packet is read in place, without a copy. C# answers -1 when
+        // it has to await something first (an asynchronous frame callback, an upload): that frame takes the slow path.
+        const size = this.frames ? this.frames.Frame(this.options.renderer, dt, this.canvas.width, this.canvas.height, full) : -1;
+        let received;
+        if (size >= 0) {
+          received = performance.now();
+          if (size > 0) {
+            const view = this.frames.Packet(this.options.renderer);
+            try { draw(view._unsafe_create_view()); } finally { view.dispose(); }
+          }
+        } else {
+          const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height, full);
+          received = performance.now();
+          if (packet && packet.byteLength) draw(bytes(packet));
         }
         // Smoothed timings: C# frame (update + packet) and JS encoding/submission.
         this.stats.csharpMs = (this.stats.csharpMs ?? 0) * 0.9 + (received - started) * 0.1;
@@ -483,6 +496,12 @@ export async function create(canvas, options, callbacks) {
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: "opaque" });
   const executor = new Executor(device, adapter.info, canvas, context, format, options, callbacks);
+  // Synchronous frame exports exist only when .NET runs in this page (WebAssembly); otherwise every frame is asynchronous.
+  try {
+    const runtime = globalThis.getDotnetRuntime?.(0);
+    const exported = runtime && await runtime.getAssemblyExports(options.assembly);
+    executor.frames = options.exports.split(".").reduce((scope, name) => scope?.[name], exported) ?? null;
+  } catch (e) { console.warn("Sufficit.Graphics: synchronous frames are unavailable, using asynchronous interop.", e); executor.frames = null; }
   // Keep the adapter reachable: when it is garbage collected the WebGPU instance can go away and the device is lost.
   executor.gpuAdapter = adapter;
   // Thin wrapper so C# can call methods by name through IJSObjectReference.

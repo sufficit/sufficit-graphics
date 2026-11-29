@@ -17,8 +17,17 @@ public sealed partial class WebGpuRenderer
         [JSInvokable]
         public async ValueTask<byte[]> OnFrame(double seconds, int width, int height, bool full = false)
         {
-            Owner?.Scene?.Weather.Advance(seconds);
-            if (onFrame is not null) await onFrame(seconds);
+            if (Owner?._pendingCallback is { } pending)
+            {
+                // The synchronous path already advanced this frame and found the callback still running.
+                Owner._pendingCallback = null;
+                await pending;
+            }
+            else
+            {
+                Owner?.Scene?.Weather.Advance(seconds);
+                if (onFrame is not null) await onFrame(seconds);
+            }
             // Environments assigned after LoadAsync (an HDR still downloading, a runtime switch) are uploaded here.
             if (Owner is { } owner && !ReferenceEquals(owner.Lighting.Environment, owner._uploadedEnvironment))
                 await owner.SetEnvironmentAsync(owner.Lighting.Environment);
@@ -30,6 +39,9 @@ public sealed partial class WebGpuRenderer
         /// <summary>Pointer drag in pixels.</summary>
         [JSInvokable]
         public void OnDrag(double dx, double dy) => Owner?.Camera.Rotate((float)dx, (float)dy);
+
+        // The application's frame callback, for the synchronous path.
+        internal ValueTask Advance(double seconds) => onFrame?.Invoke(seconds) ?? ValueTask.CompletedTask;
 
         /// <summary>Click at a canvas position in [0, 1] (origin at the top left).</summary>
         [JSInvokable]

@@ -1,0 +1,39 @@
+namespace Sufficit.Graphics.WebGpu;
+
+public sealed partial class WebGpuRenderer
+{
+    private static readonly Dictionary<int, WebGpuRenderer> Live = [];
+    private static int _lastId;
+    private readonly int _id;
+    // A frame callback that did not finish synchronously; the asynchronous path awaits it instead of calling it again.
+    private Task? _pendingCallback;
+
+    /// <summary>Packet of the last synchronous frame; valid until the next one is built.</summary>
+    internal ArraySegment<byte> LastPacket { get; private set; }
+
+    internal static WebGpuRenderer? Find(int id) => Live.GetValueOrDefault(id);
+
+    private static int NextId() => ++_lastId;
+
+    /// <summary>
+    /// Runs one frame without awaiting anything. Returns the packet size, or -1 when something has to be awaited first
+    /// (the frame callback, an environment or new scene resources): the executor then calls the asynchronous path.
+    /// </summary>
+    internal int TryFrame(double seconds, int width, int height, bool full)
+    {
+        Scene?.Weather.Advance(seconds);
+        var callback = _callbacks.Value.Advance(seconds);
+        if (!callback.IsCompletedSuccessfully)
+        {
+            _pendingCallback = callback.AsTask();
+            return -1;
+        }
+        if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) return -1;
+        if (_frame is not { } frame || _resources is not { } resources) return 0;
+        frame.Sync();
+        if (HasPending(resources)) return -1;
+        _aspect = height > 0 ? (float)width / height : 1;
+        LastPacket = frame.BuildPacket(Camera, _aspect, Lighting, full);
+        return LastPacket.Count;
+    }
+}

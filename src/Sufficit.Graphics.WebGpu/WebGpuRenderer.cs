@@ -19,9 +19,10 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     private readonly WebGpuViewOptions _options;
     private FrameBuilder? _frame;
 
-    private WebGpuRenderer(IJSObjectReference module, IJSObjectReference handle, DotNetObjectReference<Callbacks> callbacks, WebGpuViewOptions options)
+    private WebGpuRenderer(IJSObjectReference module, IJSObjectReference handle, DotNetObjectReference<Callbacks> callbacks, WebGpuViewOptions options, int id)
     {
-        (_module, _handle, _callbacks, _options) = (module, handle, callbacks, options);
+        (_module, _handle, _callbacks, _options, _id) = (module, handle, callbacks, options, id);
+        Live[id] = this;
         callbacks.Value.Owner = this;
         Lighting.ShadowMapSize = options.ShadowMapSize;
         if (options.ClearColor.Length >= 3) Lighting.Background = new System.Numerics.Vector3(options.ClearColor[0], options.ClearColor[1], options.ClearColor[2]);
@@ -52,8 +53,13 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         options ??= new WebGpuViewOptions();
         var module = await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
         var callbacks = DotNetObjectReference.Create(new Callbacks(onFrame));
+        var id = NextId();
         var handle = await module.InvokeAsync<IJSObjectReference>("create", canvas, new
         {
+            // Lets the executor ask for frames through the synchronous exports (see FrameExports).
+            Renderer = id,
+            Exports = typeof(FrameExports).FullName,
+            Assembly = typeof(FrameExports).Assembly.GetName().Name + ".dll",
             options.ClearColor,
             options.SampleCount,
             options.Interactive,
@@ -63,7 +69,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, Output = WgslShaders.Output(options.SampleCount > 1), WgslShaders.Equirect, WgslShaders.Prefilter,
                 Water = WgslShaders.Water(options.SampleCount > 1), WgslShaders.Rain, WgslShaders.Bloom }
         }, callbacks);
-        return new WebGpuRenderer(module, handle, callbacks, options);
+        return new WebGpuRenderer(module, handle, callbacks, options, id);
     }
 
     /// <summary>
@@ -104,6 +110,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
+        Live.Remove(_id);
         try
         {
             await _handle.InvokeVoidAsync("dispose");

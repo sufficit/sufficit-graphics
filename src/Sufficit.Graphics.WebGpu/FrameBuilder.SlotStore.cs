@@ -8,10 +8,11 @@ internal sealed partial class FrameBuilder
     /// </summary>
     private sealed class SlotStore
     {
-        private readonly Dictionary<object, int> _ids = [];
+        private readonly Dictionary<SlotKey, int> _ids = [];
         private readonly Stack<int> _free = new();
         private int[] _stamp = new int[64];
         private int _frame = 1;
+        private readonly List<(int Start, int Count)> _runs = [];
         private float[] _data = new float[ObjectWords * 64];
         private bool[] _dirty = new bool[64];
 
@@ -23,8 +24,10 @@ internal sealed partial class FrameBuilder
         /// <summary>True when the capacity grew since the last <see cref="TakeDirtyRuns"/> (the GPU buffer is recreated).</summary>
         internal bool Grew { get; private set; }
 
-        internal int Slot(object key)
+        /// <summary>Slot of an owner (a node or a water surface) and, for nodes, one of its primitives.</summary>
+        internal int Slot(object owner, object? part = null)
         {
+            var key = new SlotKey(owner, part);
             if (_ids.TryGetValue(key, out var slot))
             {
                 _stamp[slot] = _frame;
@@ -60,7 +63,7 @@ internal sealed partial class FrameBuilder
         /// <summary>Frees the slots nobody asked for in the current frame, so later keys reuse them.</summary>
         internal void Sweep()
         {
-            List<object>? gone = null;
+            List<SlotKey>? gone = null;
             foreach (var (key, slot) in _ids)
                 if (_stamp[slot] != _frame) (gone ??= []).Add(key);
             if (gone is null) return;
@@ -73,12 +76,13 @@ internal sealed partial class FrameBuilder
 
         internal void MarkAll() => Array.Fill(_dirty, true, 0, Count);
 
-        /// <summary>Dirty slots as (start, count) runs, clearing the flags.</summary>
+        /// <summary>Dirty slots as (start, count) runs, clearing the flags. The list is reused by the next call.</summary>
         internal List<(int Start, int Count)> TakeDirtyRuns()
         {
             if (Grew) MarkAll();
             Grew = false;
-            var runs = new List<(int, int)>();
+            var runs = _runs;
+            runs.Clear();
             for (var i = 0; i < Count;)
             {
                 if (!_dirty[i]) { i++; continue; }

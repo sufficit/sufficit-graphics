@@ -116,6 +116,8 @@ internal sealed partial class FrameBuilder
     /// <summary>Orthographic light projection fitted around the shadow casters in the current pose.</summary>
     internal Matrix4x4 ShadowMatrix(Vector3 direction, out float radius)
     {
+        Sync();
+        _synced = false;
         UpdateWorld();
         Collect(Matrix4x4.Identity, [], out var bounds);
         return ShadowMatrix(direction, bounds, out radius);
