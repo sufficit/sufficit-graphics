@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, WGSL and validation errors, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -54,6 +54,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 | `await renderer.StatsAsync()` → `WebGpuStats` | `Adapter`, `Fps`, `Draws`, `Instances` (after culling), `FrameBytes` (packet size), `UpdatedObjects` (slots re-sent), `CSharpMs` (C# frame build), `EncodeMs` (JS upload and encode) | Poll about once a second, not every frame. |
 | Viewer status line | The same numbers, plus `IBL ready` when the requested HDR is in use | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready` and `[1-9] draws`. |
 | `node tools/bench/gpu-bench.mjs <wwwroot> --gpu real\|swiftshader [--uncapped] [--seconds N] [--shots dir]` | A Markdown table of fps and C#/JS ms per scenario (forest, lake, night, helmet, many lights) | Run `npm ci --prefix tests/visual` first. Check `uptime`, because a load above about 20 (a Render Fidelity run, for example) invalidates the numbers. |
+| `node tools/bench/gpu-capture.mjs <wwwroot> <out> [--gpu real\|swiftshader]` | One PNG per visual scenario, copied from the canvas texture on the GPU, and its difference from the golden | Use it where page screenshots of the canvas are black (servers without a display). |
 | `tests/Sufficit.Graphics.Tests/FrameBenchmarkTests.cs` | C# build time, allocations and packet size per frame, without a GPU | `dotnet test -c Release --filter FrameBenchmark` |
 | `PacketReader` (tests) | Decodes a frame packet section by section | Use it to assert what C# sent: counts, header words, globals. |
 
@@ -64,6 +65,9 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   68 lights, 16 ms for 260 lights. AOT builds are faster.
 - **Throughput on the AMD RDNA 2 integrated GPU, 1280×720.** Clustered lighting with 260 lights runs at 26–28 fps.
   The same scenes run at about 1 fps on SwiftShader, so never judge performance on SwiftShader.
+- **Throughput on a discrete NVIDIA RTX 3050, 1280×720 (AOT, `a6c2ed0`).** Every scenario holds 60 fps; without the
+  frame limit: forest 163, night 164, 260 lights 499, DamagedHelmet 289. The forest is bound by C# (5.9 ms), not the
+  GPU. Details in `docs/PLAN-MARKET-EVALUATION.md`.
 
 ## 3. Debugging
 
@@ -73,8 +77,11 @@ Work from the outside in.
    - Read `OnUnavailable`: `WebGpuAvailability.Reason` is `InsecureContext` (serve over HTTPS or localhost),
      `NotSupported`, `NoAdapter` (driver, blocklist or flag) or `Failed` (see `Detail`).
    - `WebGpuRenderer.ProbeAsync(js)` checks the same thing without creating a renderer.
-   - On the maintainer's Linux Chrome there is no adapter by default. Use the headless flags below, or
-     `--enable-features=Vulkan --use-angle=vulkan` for the real GPU.
+   - On the maintainer's Linux Chrome there is no adapter by default. Use the headless flags below, or the real-GPU
+     flags of `tools/bench/gpu-bench.mjs`: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=native
+     --use-angle=vulkan --disable-vulkan-surface --ignore-gpu-blocklist`.
+   - **Read the adapter before trusting a number.** On NVIDIA, without `--use-vulkan=native`, WebGPU gets SwiftShader
+     while the page still reports 60 fps.
 2. **Look at the browser console.** The executor logs:
    - WGSL compilation messages (from `getCompilationInfo`), e.g. `WGSL water error 244:62 ...`;
    - `WebGPU device lost: ...`;
@@ -121,3 +128,5 @@ Work from the outside in.
 | The lake had no water | `smoothstep(0.5, 0.0, x)`: WGSL rejects reversed constant edges. |
 | A black frame in tiny canvases | Bloom asked for 6 mips below 64 px. |
 | Saturated colours off against Cycles | The tone curve: Cycles is not linear. The fidelity preset uses ACES at 1/0.6. |
+| A "real GPU" benchmark on NVIDIA reported `google swiftshader` | Chrome needs `--use-vulkan=native` to give WebGPU the Vulkan adapter; ANGLE alone only moves compositing to the GPU. |
+| A black canvas in every screenshot on the GPU server, with correct numbers | No DRM render node for the NVIDIA driver: the compositor cannot read the canvas. A clear to red read back red on the GPU. Capture with `gpu-capture.mjs`. |
