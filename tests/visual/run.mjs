@@ -2,7 +2,7 @@
 //          headless Chrome (SwiftShader WebGPU), compares each canvas with tests/visual/goldens/<name>.png and fails on
 //          regressions. Writes actual and diff images plus a Markdown summary.
 // Usage: node run.mjs <publish/wwwroot> [--update] [--out <dir>]   (CHROME=<path> overrides /usr/bin/google-chrome)
-// Last modified: 2026-11-29
+// Last modified: 2026-11-29 (page clip capture)
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
@@ -49,7 +49,11 @@ for (const scenario of scenarios) {
   await page.waitForFunction(() => /fps/.test(document.querySelector(".status")?.textContent ?? ""), null, { timeout: 240000 });
   await page.waitForTimeout(4000);
   const status = (await page.textContent(".status")) ?? "";
-  const shot = PNG.sync.read(await page.locator("canvas").screenshot());
+  // Clip the page instead of an element screenshot: slow CI frames (SwiftShader) never satisfy the stability wait.
+  const box = await page.locator("canvas").boundingBox();
+  const [left, top] = [Math.floor(box.x), Math.floor(box.y)];
+  const clip = { x: left, y: top, width: Math.ceil(box.x + box.width) - left, height: Math.ceil(box.y + box.height) - top };
+  const shot = PNG.sync.read(await page.screenshot({ clip, timeout: 180000 }));
   await page.close();
   await writeFile(join(out, `${scenario.name}.png`), PNG.sync.write(shot));
   const goldenPath = join(here, "goldens", `${scenario.name}.png`);
