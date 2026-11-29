@@ -117,8 +117,12 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   instances, updated objects, packet size and the C#/JS time per frame.
 - Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--shots <dir>]` prints
   adapter, frames per second, draws and C#/JS milliseconds per scenario, and clicks the canvas to check picking. On
-  the maintainer's desktop the flags `--enable-features=Vulkan --use-angle=vulkan --ignore-gpu-blocklist` give a real
-  adapter (AMD RDNA 2 integrated) in headless Chrome.
+  the maintainer's desktop its flags give a real adapter (AMD RDNA 2 integrated) in headless Chrome.
+- Headless Chrome on NVIDIA: `--use-vulkan=native --disable-vulkan-surface` are required, or WebGPU silently gets the
+  SwiftShader adapter while the status line still shows 60 fps. Always read the adapter name in the result. Where the
+  machine has no DRM render node for the GPU, page screenshots of the canvas are black even though the GPU draws
+  correctly: capture with `node tools/bench/gpu-capture.mjs <wwwroot> <out dir>`, which copies the canvas texture on
+  the GPU and compares each scenario with its golden.
 - Visual regression: `tests/visual/fetch-models.sh <wwwroot>` then `node tests/visual/run.mjs <wwwroot>` (after
   `npm ci --prefix tests/visual`). The Pages workflow runs it and blocks the deploy on a regression. After an intended
   visual change, regenerate with `--update` and commit the new goldens with the change.

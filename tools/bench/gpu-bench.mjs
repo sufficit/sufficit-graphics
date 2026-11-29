@@ -48,7 +48,9 @@ const base = `http://127.0.0.1:${server.address().port}/`;
 
 const flags = gpu === "swiftshader"
   ? ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-webgpu-adapter=swiftshader", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
-  : ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-angle=vulkan", "--ignore-gpu-blocklist"];
+  // Native Vulkan must be asked for explicitly: without --use-vulkan=native Chrome draws through the GPU but hands
+  // WebGPU the SwiftShader adapter on NVIDIA. Headless has no window surface, hence --disable-vulkan-surface.
+  : ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=native", "--use-angle=vulkan", "--disable-vulkan-surface", "--ignore-gpu-blocklist"];
 // Without these the frame rate stops at the display refresh rate and only the C#/JS times are informative.
 if (args.includes("--uncapped")) flags.push("--disable-gpu-vsync", "--disable-frame-rate-limit");
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: flags });

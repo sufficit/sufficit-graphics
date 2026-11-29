@@ -131,10 +131,9 @@ Sufficit.Graphics is a **Blazor PBR visualisation component**: product viewers, 
 
 Listed in priority order; identifiers are stable, so they are not sequential. Each one records its evidence when done.
 
-- [ ] M1. Validate on a real GPU before adding features: frame rate and C#/JS times for `forest`, `lake`, `night`
-  and DamagedHelmet on at least one discrete and one integrated GPU.
-  - Partly done on 2026-11-29: one integrated GPU measured (see [Real GPU](#real-gpu-2026-11-29)). **Pending: a
-    discrete GPU**, and a second vendor.
+- [x] M1. Validated on real GPUs (2026-11-29): one integrated (AMD Granite Ridge, desktop) and one discrete (NVIDIA
+  RTX 3050, server), two vendors. Numbers and what they say are in [Real GPU](#real-gpu-2026-11-29). Not measured:
+  a phone or tablet.
 - [x] M2. Dynamic scenes (2026-11-29, `727746a`): nodes, meshes, materials and lights added, removed or replaced after
   `LoadAsync` are followed on the next frame with incremental uploads; materials edited in place are detected.
   - `FrameBuilder.Sync` hashes the identity of the structure each frame; `GpuResources.Include` and
@@ -247,8 +246,47 @@ What the numbers say:
 - With the frame rate limit removed the scenarios other than `night` ran at 81 to 130 fps, but that run shared the
   machine with other work, so those figures are indicative only.
 
-Not measured: a discrete GPU, another vendor, a phone or tablet. A later run on this machine was discarded because
-the load average was above 150 (another job was rendering in parallel).
+A later run on this machine was discarded because the load average was above 150 (another job was rendering in
+parallel).
+
+### Discrete GPU: NVIDIA RTX 3050
+
+Machine: `castrum-cloud` (Ryzen 9 5950X, RTX 3050 6 GB, driver 615.71.10), in a temporary unprivileged LXC container
+(CT 3299, Ubuntu 24.04) that received the GPU device nodes and a copy of the host's NVIDIA libraries. Headless Chrome
+158, adapter reported as `nvidia ampere`, WebAssembly AOT build of `a6c2ed0`, 1280x720. The GPU was shared with the
+production Whisper service, which was idle during the runs.
+
+| Scenario | fps at 60 Hz | fps without the limit | Draws | C# ms | JS ms |
+|---|---|---|---|---|---|
+| forest (2,000 trees) | 60 | 163 | 3 | 5.9 | 0.2 |
+| forest with wind | 60 | 160 | 3 | 5.9 | 0.1 |
+| lake | 60 | 502 | 30 | 0.1 | 0.8 |
+| night | 60 | 164 | 41 | 0.2 | 15.6 (waiting for the GPU) |
+| lights, 104 and 260 moving lights | 60 | 548 and 499 | 49 | 0.1 | 1.0 |
+| live (scene edited every 250 ms) | 60 | 339 | 53 | 0.1 | 1.0 |
+| DamagedHelmet | 60 | 289 | 5 | 0.1 | 1.2 |
+
+- Every scenario holds 60 fps, including `night`, which the integrated GPU could not (23 to 25 fps). Without the limit
+  `night` runs at 164 fps, so the fog and shadow cost is a GPU matter and a discrete card absorbs it.
+- The forest is limited by C# (5.9 ms per frame, 163 fps), not by the GPU: the same per-node cost seen on the desktop.
+- Picking works on both adapters (same node and distance).
+- KTX2: StainedGlassLamp loads with 19 BC7 textures and no console errors.
+- Image check: frames copied from the canvas texture on the GPU (`tools/bench/gpu-capture.mjs`) differ from the
+  SwiftShader goldens by a mean of 1.17 (forest), 1.23 (night) and 1.37 (DamagedHelmet) levels of 255, with about 1% of
+  pixels off by more than 24. The integrated AMD GPU gives the same figures (1.19, 1.21, 1.34), so the renderer draws
+  the same image on the three adapters; most of that small difference is a one-row offset between the two capture
+  methods.
+
+Two things learned about headless Chrome, now in `AGENTS.md` and in the tools:
+
+- Without `--use-vulkan=native` Chrome composites on the NVIDIA GPU but gives WebGPU the SwiftShader adapter. The first
+  run on this machine measured SwiftShader by mistake and was discarded.
+- On this server the page screenshot of a WebGPU canvas is black (no DRM render node for the NVIDIA driver), although
+  the GPU draws correctly: a clear to red reads back as red from a GPU buffer and as black from a canvas copy. Frames
+  must be captured on the GPU there.
+
+The container is stopped and is to be destroyed (`pct destroy 3299 --purge` on `castrum-cloud`); the host was not
+changed.
 
 ## Decisions
 
