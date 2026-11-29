@@ -11,6 +11,16 @@ const bytes = (u8) => (u8.byteOffset % 4 === 0 ? u8 : u8.slice());
 
 export function isSupported() { return !!navigator.gpu; }
 
+// Facts only: C# decides what they mean and what to tell the user (WebGpuAvailability).
+export async function probe() {
+  const result = { api: !!navigator.gpu, secure: globalThis.isSecureContext === true, adapter: false,
+    platform: navigator.userAgentData?.platform ?? navigator.platform ?? "", userAgent: navigator.userAgent ?? "", error: null };
+  if (!result.api) return result;
+  try { result.adapter = !!(await navigator.gpu.requestAdapter({ powerPreference: "high-performance" })); }
+  catch (e) { result.error = String(e?.message ?? e); }
+  return result;
+}
+
 class Executor {
   constructor(device, adapterInfo, canvas, context, format, options, callbacks) {
     Object.assign(this, { device, canvas, context, format, options, callbacks });

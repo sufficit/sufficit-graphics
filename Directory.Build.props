@@ -14,7 +14,7 @@
     <RepositoryUrl>https://github.com/sufficit/sufficit-graphics</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageTags>3d;graphics;scene-graph;gltf;glb;obj;pbr;animation;skinning;physics;babylonjs;blazor;webgpu;webassembly;viewer;picking</PackageTags>
+    <PackageTags>3d;graphics;scene-graph;gltf;glb;obj;pbr;animation;skinning;physics;blazor;webgpu;webassembly;viewer;picking</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>

@@ -1,7 +1,7 @@
 # Agent instructions: Sufficit.Graphics
 
-Public MIT library on NuGet (`Sufficit.Graphics*`): a C# 3D scene model, glTF/OBJ, character physics, and two
-browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). First consumer:
+Public MIT library on NuGet (`Sufficit.Graphics*`): a C# 3D scene model, glTF/OBJ, character physics, and a WebGPU
+renderer for Blazor. First consumer:
 [Ultima](https://github.com/sufficit/sufficit-game-ultima).
 
 ## Scope
@@ -12,7 +12,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - A feature enters this repository only if a visualiser would also use it. Game-only needs (ragdolls, stepping,
   retargeting) live in Ultima or in a separate package. Ultima is the test bed, not the scope.
 - Rain, water, wind and volumetric fog are frozen: keep them working, do not extend them.
-- The Babylon.js backend is frozen and will be removed: no new features there.
+- There is one renderer. The Babylon.js backend was removed on 2026-11-29; a browser without WebGPU gets the message
+  built by `WebGpuAvailability` (wording decided in C#, facts from the executor's `probe()`), never a second backend.
 - Levels of detail, clustered lighting, GPU culling and render bundles wait for a real-GPU measurement that asks
   for them (`tools/bench/gpu-bench.mjs`).
 
@@ -99,7 +100,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   flags: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
   validation errors.
-- Viewer query options: `renderer=babylon`, `demo=live|forest|lake|night`, `model=<url>`, `clip=`, `preset=fidelity`,
+- Viewer query options: `demo=live|forest|lake|night`, `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
   and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, packet size and the C#/JS time per frame.
@@ -115,8 +116,9 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   `tools/fidelity/render.mjs` is our renderer for the Khronos generator (command protocol; black and white captures
   give the transparent background), `render-all.mjs` runs every scenario in parallel, and `tools/fidelity/score.mjs`
   scores goldens with the generator's metric. Latest results: [docs/FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md).
-- On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, and the viewer falls back to
-  Babylon.js. Real-GPU validation uses the benchmark tool above, which starts Chrome with a Vulkan adapter.
+- On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, so the viewer shows the "no usable
+  graphics adapter" panel there. Real-GPU validation uses the benchmark tool above, which starts Chrome with a Vulkan
+  adapter.
 
 ## Where things are
 

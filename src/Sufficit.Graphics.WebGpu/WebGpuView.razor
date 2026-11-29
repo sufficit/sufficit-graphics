@@ -2,14 +2,29 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 
-<canvas @ref="_canvas" class="@Class" style="@Style" tabindex="0"></canvas>
+@if (_unavailable is null)
+{
+    <canvas @ref="_canvas" class="@Class" style="@Style" tabindex="0"></canvas>
+}
+else if (Unavailable is not null)
+{
+    @Unavailable(_unavailable)
+}
+else
+{
+    <div class="@Class" role="alert" style="@Style;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;padding:1.5rem;box-sizing:border-box;text-align:center;font:14px/1.5 system-ui,sans-serif;color:#d7dbe2;background:#14171c">
+        <strong style="font-size:16px">@_unavailable.Message</strong>
+        <span style="max-width:34rem">@_unavailable.Hint</span>
+    </div>
+}
 
 @code {
     private ElementReference _canvas;
     private WebGpuRenderer? _renderer;
     private Scene? _loaded;
+    private WebGpuAvailability? _unavailable;
 
-    /// <summary>Scene to display; a new instance reloads the GPU resources.</summary>
+    /// <summary>Scene to display. It stays live: later changes are drawn on the next frame. A new instance reloads the GPU resources.</summary>
     [Parameter] public Scene? Scene { get; set; }
     /// <summary>Options, read on first render.</summary>
     [Parameter] public WebGpuViewOptions? Options { get; set; }
@@ -21,9 +36,16 @@
     [Parameter] public EventCallback<WebGpuRenderer> OnReady { get; set; }
     /// <summary>Raised when the user clicks the canvas, with the node, primitive and point that were hit (if any).</summary>
     [Parameter] public EventCallback<PointerPick> OnPick { get; set; }
-    /// <summary>Raised when WebGPU cannot start (unsupported browser or adapter).</summary>
+    /// <summary>Raised when WebGPU cannot start (unsupported browser or adapter), with the message shown to the user.</summary>
     [Parameter] public EventCallback<string> OnError { get; set; }
-    /// <summary>CSS class of the canvas.</summary>
+    /// <summary>Raised when WebGPU cannot start, with the reason, the message and a hint for the user.</summary>
+    [Parameter] public EventCallback<WebGpuAvailability> OnUnavailable { get; set; }
+    /// <summary>
+    /// Content shown in place of the canvas when WebGPU cannot be used. Without it the view shows the message and the
+    /// hint of <see cref="WebGpuAvailability"/> in a plain panel. There is no fallback renderer.
+    /// </summary>
+    [Parameter] public RenderFragment<WebGpuAvailability>? Unavailable { get; set; }
+    /// <summary>CSS class of the canvas (and of the panel shown when WebGPU is unavailable).</summary>
     [Parameter] public string? Class { get; set; }
     /// <summary>Inline style of the canvas.</summary>
     [Parameter] public string Style { get; set; } = "width:100%;height:100%;display:block;outline:none;touch-action:none";
@@ -31,13 +53,28 @@
     /// <summary>Renderer, available after first render.</summary>
     public WebGpuRenderer? Renderer => _renderer;
 
+    /// <summary>Why WebGPU could not start, or null while it is running or still starting.</summary>
+    public WebGpuAvailability? Availability => _unavailable;
+
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
-            try { _renderer = await WebGpuRenderer.CreateAsync(JS, _canvas, Options, seconds => OnFrame?.Invoke(seconds) ?? ValueTask.CompletedTask); }
-            catch (JSException e) { await OnError.InvokeAsync(e.Message); return; }
+            var availability = await WebGpuRenderer.ProbeAsync(JS);
+            if (availability.Available)
+            {
+                try { _renderer = await WebGpuRenderer.CreateAsync(JS, _canvas, Options, seconds => OnFrame?.Invoke(seconds) ?? ValueTask.CompletedTask); }
+                catch (JSException e) { availability = WebGpuAvailability.StartFailed(e.Message); }
+            }
+            if (_renderer is null)
+            {
+                _unavailable = availability;
+                StateHasChanged();
+                await OnUnavailable.InvokeAsync(availability);
+                await OnError.InvokeAsync(availability.Message);
+                return;
+            }
             // The ray is cast only when the page listens for picks.
             if (OnPick.HasDelegate) _renderer.Picked += pick => _ = InvokeAsync(() => OnPick.InvokeAsync(pick));
             await OnReady.InvokeAsync(_renderer);

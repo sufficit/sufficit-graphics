@@ -73,7 +73,7 @@ for (const scenario of scenarios) {
   }
   if (shots) await page.screenshot({ path: join(shots, `${scenario.query.replace(/[^a-z0-9]+/gi, "-")}.png`) });
   await page.close();
-  const adapter = status.match(/WebGPU \(([^)]*)\)/)?.[1] ?? (status.includes("Babylon") || !status.includes("WebGPU") ? "no WebGPU adapter" : "?");
+  const adapter = status.match(/WebGPU \(([^)]*)\)/)?.[1] ?? (!status.includes("WebGPU (") ? "no WebGPU adapter" : "?");
   if (errors.length || adapter === "no WebGPU adapter") failed = true;
   rows.push(`| ${scenario.name} | ${adapter} | ${number(status, /fps (\d+)/)} | ${number(status, /(\d+) draws/)} | ${number(status, /(\d+) instances/)} | ` +
     `${number(status, /C# ([\d.]+) ms/)} | ${number(status, /JS ([\d.]+) ms/)} | ${picked}${errors.length ? ` errors: ${errors.slice(0, 2).join("; ")}` : ""} |`);

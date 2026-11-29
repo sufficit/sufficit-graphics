@@ -12,7 +12,6 @@
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Sufficit.Graphics.Babylon/Sufficit.Graphics.Babylon.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu/Sufficit.Graphics.WebGpu.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />

@@ -39,14 +39,7 @@
         }
     </header>
     <main class="view">
-        @if (_webGpu)
-        {
-            <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnError="WebGpuUnavailable" OnPick="Picked" />
-        }
-        else
-        {
-            <BabylonView Scene="_scene" OnFrame="Frame" Options="_options" OnReady="Ready" />
-        }
+        <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" />
     </main>
     <footer class="status">
         @if (_error is not null) { <span class="error">@_error</span> }
@@ -56,19 +49,16 @@
 
 @code {
     private static readonly BalanceProfile[] Profiles = [BalanceProfile.Normal, BalanceProfile.Drunk, BalanceProfile.Focused, BalanceProfile.Fatigued];
-    private readonly BabylonViewOptions _options = new() { PreserveDrawingBuffer = true };
     private readonly AnimationPlayer _player = new();
     private readonly Random _random = new(3);
     private Scene? _scene;
     private BalanceDemo? _demo;
-    private BabylonRenderer? _renderer;
     private WebGpuRenderer? _gpu;
-    private bool _webGpu;
     private readonly WebGpuViewOptions _gpuOptions = new();
     private Dictionary<string, string> _query = [];
     private bool _environmentPending;
     private bool FrameOnLoad => !_query.ContainsKey("radius");
-    private string? _status, _error, _notice, _picked;
+    private string? _status, _error, _picked;
 
     // Click to pick: the ray is cast in C# against the scene.
     private void Picked(PointerPick pick)
@@ -97,8 +87,6 @@
     {
         var query = new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
-        // The own WebGPU renderer is the default; ?renderer=babylon forces the compatibility backend.
-        _webGpu = query.GetValueOrDefault("renderer") != "babylon";
         _query = query;
         _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
         if (query.GetValueOrDefault("demo") == "night")
@@ -160,8 +148,6 @@
         }
         ShowDemo();
     }
-
-    private void Ready(BabylonRenderer renderer) => _renderer = renderer;
 
     // Weather from the query: wind=<m/s>, winddir=<degrees>, rain=<0..1>, fog=<density>.
     private static void ApplyWeather(Scene scene, Dictionary<string, string> query)
@@ -242,12 +228,12 @@
         }
     }
 
-    // Browsers without a WebGPU adapter (for example Linux GPUs not yet enabled) fall back to Babylon.js.
-    private void WebGpuUnavailable(string reason)
+    // No fallback renderer: the view explains what is missing and the status line repeats it.
+    private void WebGpuUnavailable(WebGpuAvailability availability)
     {
-        _webGpu = false;
         _gpu = null;
-        _notice = $"WebGPU unavailable ({reason.Split('.')[0]}); using Babylon.js";
+        _error = $"{availability.Message} {availability.Hint}";
+        StateHasChanged();
     }
 
     private void ShowDemo()
@@ -309,12 +295,6 @@
         return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{ready}");
     }
 
-    private static async Task<(double, string)> BabylonStats(BabylonRenderer babylon)
-    {
-        var s = await babylon.StatsAsync();
-        return (s.Fps, babylon.EngineName ?? "Babylon.js");
-    }
-
     private async ValueTask Frame(double seconds)
     {
         if (_live is not null) { _live.Update(seconds); _status = $"live: {_live.Added} shapes added, {_live.Scene.Nodes.Count - 1} alive"; }
@@ -322,16 +302,14 @@
         else if (_scene is { Animations.Count: > 0 }) _player.Update((float)seconds);
 
         _statusClock += seconds;
-        if (_statusClock > .5 && (_renderer is not null || _gpu is not null))
+        if (_statusClock > .5 && _gpu is not null)
         {
             _statusClock = 0;
-            var (fps, engine) = _gpu is not null
-                ? await GpuStats(_gpu)
-                : await BabylonStats(_renderer!);
+            var (fps, engine) = await GpuStats(_gpu);
             var prefix = _demo is not null
                 ? $"Balance: {_demo.State} · profile {_demo.Profile.Name} · margin {_demo.Margin * 100:0.0} cm · lean {_demo.Lean.Length() * 57.3:0.0}°"
                 : _status?.Split(" · fps")[0];
-            _status = $"{prefix} · fps {fps:0} · {engine}{(_notice is null ? "" : " · " + _notice)}{(_picked is null ? "" : " · " + _picked)}";
+            _status = $"{prefix} · fps {fps:0} · {engine}{(_picked is null ? "" : " · " + _picked)}";
             StateHasChanged();
         }
     }

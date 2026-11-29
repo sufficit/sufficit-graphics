@@ -23,8 +23,10 @@ own. glTF is the asset format.
   edit a material in place: the next frame shows it and only what is new is uploaded.
 - **Picking.** `Scene.Raycast` in the core, and an `OnPick` event on `<WebGpuView>` with the
   node, the primitive and the point under the pointer.
-- **Babylon.js backend for Blazor (frozen).** A fallback for browsers without a WebGPU adapter.
-  It receives no new features and will be removed.
+- **No fallback renderer.** When the browser has no WebGPU, `<WebGpuView>` shows why and what the
+  user can do (HTTPS, a newer browser, a flag or driver), or your own content through the
+  `Unavailable` template. The Babylon.js backend was removed on 2026-11-29; its package
+  (`Sufficit.Graphics.Babylon`, up to 1.0.x) is no longer published.
 
 [Live viewer](https://sufficit.github.io/sufficit-graphics/) ·
 [Plan](docs/PLAN-GRAPHICS.md) ·
@@ -41,7 +43,6 @@ own. glTF is the asset format.
 | `Sufficit.Graphics.Formats.Obj` | `ObjReader` (OBJ and MTL) |
 | `Sufficit.Graphics.Physics` | `BalanceController`, `DampedPendulum`, `SegmentMassTable`, `SupportPolygon` |
 | `Sufficit.Graphics.WebGpu` | `<WebGpuView>` component and `WebGpuRenderer` (own renderer, WebGPU) |
-| `Sufficit.Graphics.Babylon` | `<BabylonView>` component and `BabylonRenderer` (Babylon.js backend) |
 | `Sufficit.Graphics.Cli` | `sufficit-graphics inspect` and `convert` (.NET tool) |
 
 ## glTF coverage
@@ -102,11 +103,14 @@ Click to pick, and change the scene while it is displayed:
 }
 ```
 
-Blazor with the Babylon.js backend (Babylon.js must be on the page, for example
-`<script src="https://cdn.babylonjs.com/v9.38.0/babylon.js"></script>`):
+When WebGPU is missing, replace the default panel with your own content:
 
 ```razor
-<BabylonView Scene="scene" OnFrame="dt => { player.Update((float)dt); return ValueTask.CompletedTask; }" />
+<WebGpuView Scene="scene">
+    <Unavailable Context="gpu">
+        <p>@gpu.Message @gpu.Hint</p>   @* gpu.Reason: InsecureContext, NotSupported, NoAdapter or Failed *@
+    </Unavailable>
+</WebGpuView>
 ```
 
 Balance with event-driven profiles:
@@ -129,10 +133,8 @@ dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
 
 ## Renderers
 
-The [viewer](https://sufficit.github.io/sufficit-graphics/) uses the native WebGPU renderer
-and falls back to Babylon.js when the browser has no WebGPU adapter; `?renderer=babylon`
-forces the compatibility backend. On the Khronos samples the two renderers differ
-by 1 to 3 levels out of 255 on average per channel without tone mapping.
+The [viewer](https://sufficit.github.io/sufficit-graphics/) uses the native WebGPU renderer; a
+browser without a WebGPU adapter gets an explanation instead of an image.
 
 Fidelity is measured, not claimed. Over the 85 scenarios of the Khronos glTF Render Fidelity suite,
 scored against the Blender Cycles path-traced goldens (RMS colour distance in dB, lower is closer),
@@ -143,24 +145,24 @@ missing features (a second UV set, sheen textures). Per-scenario numbers are in
 [renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md).
 
 Viewer query options: `demo=live` (a scene edited four times a second; click a shape to pick it), `demo=forest&count=N` (instancing and culling stress test), `demo=lake` (water, `calm=1` for
-a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `renderer=babylon`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
+a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
 `skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), `bg=r,g,b` (background, 0..1),
 `embed=1` (canvas only), `still=1` (rest pose), and `radius=` with `fov=` for a fixed (0, 0, radius) camera.
 
-| | `WebGpu` (own) | `Babylon` |
-|---|---|---|
-| Shaders and lighting | WGSL in C#, glTF reference BRDF | Babylon.js `PBRMaterial` |
-| Skinning | Joint matrices computed in C#, applied on the GPU | Babylon bones linked to C# nodes |
-| Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) | WebGL2 and WebGPU |
-| Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, SH9 diffuse, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox | Babylon environment (not wired by default) |
-| Output | Linear HDR target (MSAA), specular anti-aliasing, alpha-to-coverage, SSAO, bloom, output pass with PBR Neutral, AgX or ACES and the exact sRGB curve | Babylon image processing |
-| Lights | Up to 8 glTF punctual lights (candela/lux per spec), shadow map from the first directional light | Babylon lights (point/spot intensity treated as luminous power) |
-| Morph targets | Yes (GPU, weights per frame from C#) | Not yet |
-| Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam | No |
-| Light effects | Cascaded sun shadows (up to 4, texel-snapped), spot-light shadows, alpha-tested shadow casters, volumetric fog with light cones and point-light halos | Babylon volumetric light (separate) |
-| Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings | Babylon scene graph |
-| Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume` (factors), `unlit`, `emissive_strength` | Babylon PBR |
-| Missing | Textures of the KHR material extensions, KTX2, point-light shadows, second UV set, render bundles, GPU culling | Morph targets |
+| | WebGPU renderer |
+|---|---|
+| Shaders and lighting | WGSL in C#, glTF reference BRDF |
+| Skinning | Joint matrices computed in C#, applied on the GPU |
+| Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) |
+| Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, SH9 diffuse, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox |
+| Output | Linear HDR target (MSAA), specular anti-aliasing, alpha-to-coverage, SSAO, bloom, output pass with PBR Neutral, AgX or ACES and the exact sRGB curve |
+| Lights | Up to 8 glTF punctual lights (candela/lux per spec), shadow map from the first directional light |
+| Morph targets | Yes (GPU, weights per frame from C#) |
+| Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam |
+| Light effects | Cascaded sun shadows (up to 4, texel-snapped), spot-light shadows, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
+| Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
+| Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume` (factors), `unlit`, `emissive_strength` |
+| Missing | Textures of the KHR material extensions, KTX2, second UV set, render bundles, GPU culling |
 
 ## Conventions
 
