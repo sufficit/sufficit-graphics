@@ -57,9 +57,11 @@ The reader supports:
 - Extensions: `KHR_lights_punctual`, `KHR_texture_transform`, `KHR_materials_unlit`,
   `KHR_materials_emissive_strength`, `EXT_texture_webp`, and `KHR_texture_basisu`
   (passed through to the backend).
+- `EXT_meshopt_compression`, decoded in C#: attribute, triangle and index streams with the
+  octahedral, quaternion and exponential filters (the output of `gltfpack -c` and `-cc`).
 
-Files that require an extension the reader does not support, such as Draco or meshopt, fail
-with a clear message.
+Files that require an extension the reader does not support, such as Draco, fail with a clear
+message.
 
 Validated against 24 Khronos glTF sample assets and 150 production assets. The production
 assets are Quaternius characters with 65 joints and 43 clips, Stylized Nature MegaKit

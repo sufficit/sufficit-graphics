@@ -225,10 +225,11 @@ public sealed partial class GltfReader
     private ReadOnlyMemory<byte> BufferView(int index, out int stride)
     {
         var view = Item("bufferViews", index);
+        stride = Int(view, "byteStride", 0);
+        if (Extension(view, GltfExtensions.MeshoptCompression) is { } meshopt) return DecodeMeshopt(index, view, meshopt);
         var buffer = Buffer(Required(view, "buffer").GetInt32());
         var offset = Int(view, "byteOffset", 0);
         var length = Required(view, "byteLength").GetInt32();
-        stride = Int(view, "byteStride", 0);
         if (offset < 0 || length < 0 || offset + length > buffer.Length) throw new GltfException($"bufferViews[{index}] exceeds its buffer.");
         return buffer.AsMemory(offset, length);
     }

@@ -30,10 +30,13 @@ public static class GltfExtensions
     /// <summary>Volume thickness and attenuation.</summary>
     public const string MaterialsVolume = "KHR_materials_volume";
 
+    /// <summary>Meshopt-compressed buffer views (attributes, triangles, index sequences and filters), decoded in C#.</summary>
+    public const string MeshoptCompression = "EXT_meshopt_compression";
+
     /// <summary>Extensions the reader can satisfy when listed in <c>extensionsRequired</c>.</summary>
     public static IReadOnlySet<string> Supported { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         LightsPunctual, TextureTransform, MaterialsUnlit, EmissiveStrength, MeshQuantization, TextureWebp, TextureBasisu,
-        MaterialsIor, MaterialsSpecular, MaterialsClearcoat, MaterialsSheen, MaterialsTransmission, MaterialsVolume
+        MaterialsIor, MaterialsSpecular, MaterialsClearcoat, MaterialsSheen, MaterialsTransmission, MaterialsVolume, MeshoptCompression
     };
 }
