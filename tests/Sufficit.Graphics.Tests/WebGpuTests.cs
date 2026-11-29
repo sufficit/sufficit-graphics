@@ -141,7 +141,7 @@ public class WebGpuTests
         var resources = new GpuResources(scene);
         Assert.Equal(2, resources.Textures.Count);
         Assert.Equal([true, false], resources.Textures.Select(t => t.Srgb));
-        Assert.Equal([0, 1, -1, -1, 0], resources.Materials[1].Textures);
+        Assert.Equal([0, 1, -1, -1, 0, -1, -1, -1, -1, -1], resources.Materials[1].Textures);
         Assert.Equal(MaterialBlock.Floats * 4, resources.Materials[1].Uniform.Length);
     }
 

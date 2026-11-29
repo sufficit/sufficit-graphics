@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Sufficit.Graphics.Assets;
 
 /// <summary>Metallic-roughness PBR material, the glTF 2.0 core model.</summary>
-public sealed class Material
+public sealed partial class Material
 {
     /// <summary>Optional name.</summary>
     public string? Name { get; set; }

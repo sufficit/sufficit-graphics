@@ -92,16 +92,30 @@ internal sealed partial class GpuResources
 
     private int AddMaterial(Material? material)
     {
-        var slots = MaterialBlock.Slots(material);
-        var textures = new int[slots.Length];
-        for (var i = 0; i < slots.Length; i++)
-        {
-            // Base colour and emissive are sRGB; data maps are linear.
-            textures[i] = slots[i] is { } reference && !reference.Texture.Image.Data.IsEmpty ? TextureId(reference.Texture, i is 0 or 4) : -1;
-        }
+        var textures = new int[TextureBindings];
+        FillTextureIds(material, textures);
         Materials.Add(new MaterialUpload(MaterialBlock.Build(material), textures));
         _materialSources.Add(material);
         return Materials.Count - 1;
+    }
+
+    /// <summary>Texture bindings per material: the core slots, then the extension units.</summary>
+    internal const int TextureBindings = MaterialBlock.CoreSlots + MaterialBlock.UnitCount;
+
+    // Texture ids per binding (-1 for none): core slots in order (base colour and emissive are sRGB), then the units.
+    private void FillTextureIds(Material? material, Span<int> ids)
+    {
+        ids.Fill(-1);
+        if (material is null) return;
+        for (var slot = 0; slot < MaterialBlock.CoreSlots; slot++)
+            if (MaterialBlock.Slot(material, slot) is { } reference && !reference.Texture.Image.Data.IsEmpty)
+                ids[slot] = TextureId(reference.Texture, MaterialBlock.CoreSrgb(slot));
+        Span<int> slotUnit = stackalloc int[MaterialBlock.SlotCount];
+        Span<int> unitSlot = stackalloc int[MaterialBlock.UnitCount];
+        Span<int> unitNeed = stackalloc int[MaterialBlock.UnitCount];
+        var units = MaterialBlock.AssignUnits(material, slotUnit, unitSlot, unitNeed);
+        for (var u = 0; u < units; u++)
+            ids[MaterialBlock.CoreSlots + u] = TextureId(MaterialBlock.Slot(material, unitSlot[u])!.Texture, unitNeed[u] == 1);
     }
 
     private int TextureId(Texture texture, bool srgb)

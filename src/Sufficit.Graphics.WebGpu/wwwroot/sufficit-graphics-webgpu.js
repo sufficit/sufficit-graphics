@@ -61,7 +61,9 @@ class Executor {
     const tex = (binding) => ({ binding, visibility: GPUShaderStage.FRAGMENT, texture: {} });
     this.layout1 = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
-      { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} }, tex(2), tex(3), tex(4), tex(5), tex(6)] });
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} }, tex(2), tex(3), tex(4), tex(5), tex(6),
+      // Extension texture units and their samplers (C# assigns the material's extension maps to them).
+      ...[7, 8, 9, 10, 11].map(tex), ...[12, 13, 14, 15, 16].map((binding) => ({ binding, visibility: GPUShaderStage.FRAGMENT, sampler: {} }))] });
     this.pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.layout0, this.layout1] });
     // Shadow passes share the globals; each pass reads its light projection at a dynamic offset in group 2.
     this.layout2 = device.createBindGroupLayout({ entries: [
@@ -217,7 +219,9 @@ class Executor {
     const sampler = textureIds[0] >= 0 ? this.textures[textureIds[0]].sampler : this.defaultSampler;
     this.materials[id] = this.device.createBindGroup({ layout: this.layout1, entries: [
       { binding: 0, resource: { buffer } }, { binding: 1, resource: sampler },
-      ...[0, 1, 2, 3, 4].map((slot) => ({ binding: slot + 2, resource: view(slot) }))] });
+      ...[0, 1, 2, 3, 4].map((slot) => ({ binding: slot + 2, resource: view(slot) })),
+      ...[5, 6, 7, 8, 9].map((slot) => ({ binding: slot + 2, resource: view(slot) })),
+      ...[5, 6, 7, 8, 9].map((slot) => ({ binding: slot + 7, resource: textureIds[slot] >= 0 ? this.textures[textureIds[slot]].sampler : this.defaultSampler }))] });
   }
 
   createMesh(id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount) {

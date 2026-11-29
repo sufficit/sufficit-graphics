@@ -80,9 +80,8 @@ public sealed partial class GltfWriter
     private void CollectMaterial(Material material)
     {
         Register(_ids, _materials, material);
-        foreach (var reference in new[] { material.BaseColorTexture, material.MetallicRoughnessTexture, material.NormalTexture, material.OcclusionTexture, material.EmissiveTexture })
+        foreach (var reference in material.TextureReferences())
         {
-            if (reference is null) continue;
             Register(_ids, _textures, reference.Texture);
             Register(_ids, _images, reference.Texture.Image);
             Register(_ids, _samplers, reference.Texture.Sampler);
@@ -234,7 +233,6 @@ public sealed partial class GltfWriter
         stream.Write(data.GetBuffer(), 0, (int)data.Length);
     }
 
-    private static IEnumerable<TextureReference?> Slots(Material m) =>
-        [m.BaseColorTexture, m.MetallicRoughnessTexture, m.NormalTexture, m.OcclusionTexture, m.EmissiveTexture];
+    private static IEnumerable<TextureReference?> Slots(Material m) => m.TextureReferences();
 
 }

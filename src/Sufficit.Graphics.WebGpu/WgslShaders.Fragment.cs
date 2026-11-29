@@ -76,11 +76,23 @@ internal static partial class WgslShaders
           let nSample = textureSample(normalTex, samp, uvNormal).xyz * 2.0 - 1.0;
           let occSample = textureSample(occTex, samp, slotUv(3u, in.uv)).r;
           let emSample = textureSample(emisTex, samp, slotUv(4u, in.uv)).rgb;
+          let transmissionSample = extSample(5u, in.uv).r;
+          let thicknessSample = extSample(6u, in.uv).g;
+          let specularSample = extSample(7u, in.uv).a;
+          let specularColorSample = extSample(8u, in.uv).rgb;
+          let coatSample = extSample(9u, in.uv).r;
+          let coatRoughnessSample = extSample(10u, in.uv).g;
+          let coatNormalSample = extSample(11u, in.uv).xyz * 2.0 - 1.0;
+          let sheenColorSample = extSample(12u, in.uv).rgb;
+          let sheenRoughnessSample = extSample(13u, in.uv).a;
           var n = normalize(in.normal);
           if (!front) { n = -n; }
           let tbn = tangentFrame(n, in.world, uvNormal, in.tangent, front);
           let mapped = normalize(tbn * normalize(vec3f(nSample.xy * m.pbr.z, nSample.z)));
           let geometric = n;
+          // The clear coat has its own normal map; without one it follows the geometry, not the base normal map.
+          var coatN = geometric;
+          if (hasExt(11u)) { coatN = normalize(tbn * normalize(vec3f(coatNormalSample.xy * m.coatNormal.x, coatNormalSample.z))); }
           // Screen-space variation of the geometric normal, for specular anti-aliasing (uniform control flow here).
           let dndx = dpdx(geometric);
           let dndy = dpdy(geometric);
@@ -119,19 +131,21 @@ internal static partial class WgslShaders
 
           // KHR_materials_ior / specular: dielectric F0 and F90; metals keep their base colour as F0.
           let ior = m.clearcoat.z;
-          let specularFactor = m.clearcoat.w;
-          let dielectric = min(vec3f(pow((ior - 1.0) / (ior + 1.0), 2.0)) * m.specular.rgb, vec3f(1.0)) * specularFactor;
+          let specularFactor = m.clearcoat.w * specularSample;
+          let dielectric = min(vec3f(pow((ior - 1.0) / (ior + 1.0), 2.0)) * m.specular.rgb * specularColorSample, vec3f(1.0)) * specularFactor;
           let f0 = mix(dielectric, base.rgb, metallic);
           let f90 = mix(specularFactor, 1.0, metallic);
           let diffuseColor = base.rgb * (1.0 - metallic);
-          let sheenScale = 1.0 - max(m.sheen.r, max(m.sheen.g, m.sheen.b)) * 0.157;
-          let coat = m.clearcoat.x;
-          let coatRoughness = clamp(m.clearcoat.y, 0.04, 1.0);
+          let sheenColor = m.sheen.rgb * sheenColorSample;
+          let sheenRoughness = m.sheen.w * sheenRoughnessSample;
+          let sheenScale = 1.0 - max(sheenColor.r, max(sheenColor.g, sheenColor.b)) * 0.157;
+          let coat = m.clearcoat.x * coatSample;
+          let coatRoughness = clamp(m.clearcoat.y * coatRoughnessSample, 0.04, 1.0);
 
           var color = base.rgb;
           if (m.flags.z < 0.5) {
             let v = normalize(g.cameraPos.xyz - in.world);
-            let coatFresnel = coat * fresnel(vec3f(0.04), 1.0, dot(geometric, v)).x;
+            let coatFresnel = coat * fresnel(vec3f(0.04), 1.0, dot(coatN, v)).x;
             var direct = vec3f(0.0);
             let count = u32(g.params.z);
             for (var i = 0u; i < count; i++) {
@@ -154,16 +168,16 @@ internal static partial class WgslShaders
                 radiance *= attenuation;
               }
               let visibility = lightShadow(i, in.world, geometric, true);
-              var layered = brdf(n, v, l, diffuseColor, f0, f90, roughness) * sheenScale + sheenLobe(n, v, l, m.sheen.rgb, m.sheen.w);
-              layered = layered * (1.0 - coatFresnel) + vec3f(coat * 0.04 * ggxSpecular(geometric, v, l, coatRoughness));
+              var layered = brdf(n, v, l, diffuseColor, f0, f90, roughness) * sheenScale + sheenLobe(n, v, l, sheenColor, sheenRoughness);
+              layered = layered * (1.0 - coatFresnel) + vec3f(coat * 0.04 * ggxSpecular(coatN, v, l, coatRoughness));
               direct += layered * radiance * visibility;
             }
             var ambient: vec3f;
             if (g.ibl.z > 0.5) {
               ambient = ambientIbl(n, v, diffuseColor, f0, f90, roughness) * sheenScale;
               let irradiance = irradianceSH(rotateY(n, -g.ibl.w)) * g.ibl.x;
-              ambient += m.sheen.rgb * irradiance * 0.3;
-              let coatReflection = textureSampleLevel(specularEnv, envSampler, rotateY(reflect(-v, geometric), -g.ibl.w), coatRoughness * g.ibl.y).rgb;
+              ambient += sheenColor * irradiance * 0.3;
+              let coatReflection = textureSampleLevel(specularEnv, envSampler, rotateY(reflect(-v, coatN), -g.ibl.w), coatRoughness * g.ibl.y).rgb;
               ambient = ambient * (1.0 - coatFresnel) + coatReflection * coatFresnel * g.ibl.x;
             } else {
               let hemi = mix(g.groundColor.rgb, g.skyColor.rgb, n.y * 0.5 + 0.5);
@@ -172,12 +186,12 @@ internal static partial class WgslShaders
             if (m.has.w > 0.5) { ambient = ambient * mix(1.0, occSample, m.pbr.w); }
             color = direct + ambient;
             // KHR_materials_transmission / volume: replace the diffuse share by the refracted opaque scene.
-            let transmission = m.specular.w;
+            let transmission = m.specular.w * transmissionSample;
             if (transmission > 0.0) {
-              let throughSurface = transmitted(in.world, n, v, ior, m.has2.z * in.scale, base.rgb, m.volume);
+              let throughSurface = transmitted(in.world, n, v, ior, m.has2.z * thicknessSample * in.scale, base.rgb, m.volume);
               let reflectance = fresnel(f0, f90, dot(n, v));
+              // Transmission replaces the blend of the surface itself; a blended material's alpha still cuts holes.
               color = mix(color, throughSurface * (1.0 - reflectance) + color * reflectance, transmission * (1.0 - metallic));
-              base.a = 1.0;
             }
           }
           color = color + emissive;
