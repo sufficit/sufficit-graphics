@@ -8,7 +8,7 @@ Scope since 2026-11-29: a Blazor PBR visualisation component, not a game engine.
 scope; rain, water, wind and volumetric fog are frozen; the Babylon.js backend is frozen and will be retired. The
 decision, the admission rule and the follow-up checkpoints (M1 to M14: real-GPU numbers, live scenes, picking,
 synchronous frames, meshopt) are in [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md). Checkpoints below that
-only a game needs (C12, the physics follow-ups) stay open as records and are not scheduled here.
+only a game needs (the physics follow-ups; C12 is done) stay open as records and are not scheduled here.
 Published as a separate MIT repository so it can be shared publicly.
 
 ## Packages
@@ -34,7 +34,7 @@ Published as a separate MIT repository so it can be shared publicly.
 - [x] C9. Public repository created and pushed.
 - [x] C10. Research of similar projects and improvement opportunities (`docs/RESEARCH-SIMILAR-PROJECTS.md`).
 - [x] C11. NuGet publication through Trusted Publishing (policy `sufficit-graphics`, owner `sufficit`, workflow `ci.yml`, pattern `Sufficit.Graphics*`; repository variables `NUGET_USER`, `NUGET_PUBLISH=true`).
-- [ ] C12. Ultima consumes `Sufficit.Graphics.Physics` instead of its internal copies.
+- [x] C12. Ultima consumes `Sufficit.Graphics.Physics` instead of its internal copies. Ultima `237a1be` references `1.*` (resolved 1.0.32): `PlayerSegmentMass`, `PlayerBalance` and `PlayerLimbPendulums` are adapters over `SegmentMassTable.DeLeva`, `CenterOfMass`, `BalanceController`, `SupportPolygon`, `DampedPendulum` and `FixedStepper`; the ankle swing keeps its foot model on `FixedStepper`. RulesSmoke replays golden values recorded from the old code (3 centre-of-mass poses, 9 balance runs including a fall on the same frame, 240 pendulum and 180 ankle frames); they match within 2.4e-7. The browser balance scenario passed on production in worker and main-thread modes. Library fix `57d7934` (1.0.30): the controller no longer accumulates time while fallen or not upright, and its clock uses the double step. Details: [Ultima activity](https://github.com/sufficit/sufficit-game-ultima/blob/main/docs/activities/202611291922-graphics-physics-package.md).
 - [x] C13a. Own WebGPU renderer in the browser (`Sufficit.Graphics.WebGpu`): WGSL PBR, GPU skinning, alpha mask/blend with sorting, mipmaps, MSAA 4x, orbit camera in C#.
 - [x] C13b. WebGPU lights, shadows and morph targets: up to 8 glTF punctual lights, a directional shadow map (2048, PCF 3x3, light projection fitted in C#), GPU morph targets, Khronos PBR Neutral tone mapping. The viewer defaults to WebGPU and falls back to Babylon.js.
 - [ ] C13d. WebGPU renderer completion: image-based lighting, KTX2, point/spot shadows, second UV set, alpha-masked shadow casters.
