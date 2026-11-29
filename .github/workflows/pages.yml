@@ -26,7 +26,7 @@ jobs:
       - name: Install wasm-tools
         run: dotnet workload install wasm-tools
       - name: Publish viewer
-        run: dotnet publish samples/Sufficit.Graphics.Viewer -c Release -o publish
+        run: dotnet publish samples/Sufficit.Graphics.Viewer -c Release -o publish -p:ViewerAot=true
       - name: Prepare site
         run: |
           sed -i 's#<base href="/" />#<base href="/sufficit-graphics/" />#' publish/wwwroot/index.html

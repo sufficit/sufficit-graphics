@@ -43,7 +43,9 @@ Published as a separate MIT repository so it can be shared publicly.
   - Delta packets: persistent object slots, only changed slots re-sent as runs, and every pass draws through one
     instance-index list, so shadow and mirror passes no longer duplicate objects. The executor asks for a full
     resend after a dropped packet or a new buffer.
-  - The published viewer is compiled ahead of time with WASM AOT.
+  - The published viewer is compiled ahead of time with WASM AOT, opt-in with `-p:ViewerAot=true` (the Pages
+    workflow passes it). `global.json` pins the .NET 10 SDK: GitHub runners now ship SDK 11, which asked for the
+    `wasm-tools-net10` workload and failed CI.
   - Render bundles and GPU culling are deferred on measurements: the JS executor takes 0.1 ms per frame, so the
     bottleneck is no longer there.
 - [ ] C16. Nature and light effects (requested 2026-11-28):
