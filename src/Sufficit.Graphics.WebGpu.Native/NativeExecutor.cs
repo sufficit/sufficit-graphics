@@ -83,7 +83,13 @@ internal sealed partial class NativeExecutor : IDisposable
                 UniformEntry(0, ShaderStage.Fragment), SamplerEntry(1, SamplerBindingType.Filtering),
                 TextureEntry(2, TextureSampleType.Float, TextureViewDimension.D2), TextureEntry(3, TextureSampleType.Float, TextureViewDimension.D2),
                 TextureEntry(4, TextureSampleType.Float, TextureViewDimension.D2), TextureEntry(5, TextureSampleType.Float, TextureViewDimension.D2),
-                TextureEntry(6, TextureSampleType.Float, TextureViewDimension.D2)]
+                TextureEntry(6, TextureSampleType.Float, TextureViewDimension.D2),
+                // Extension texture units and their samplers (C# assigns the material's extension maps to them).
+                TextureEntry(7, TextureSampleType.Float, TextureViewDimension.D2), TextureEntry(8, TextureSampleType.Float, TextureViewDimension.D2),
+                TextureEntry(9, TextureSampleType.Float, TextureViewDimension.D2), TextureEntry(10, TextureSampleType.Float, TextureViewDimension.D2),
+                TextureEntry(11, TextureSampleType.Float, TextureViewDimension.D2),
+                SamplerEntry(12, SamplerBindingType.Filtering), SamplerEntry(13, SamplerBindingType.Filtering), SamplerEntry(14, SamplerBindingType.Filtering),
+                SamplerEntry(15, SamplerBindingType.Filtering), SamplerEntry(16, SamplerBindingType.Filtering)]
         });
         _pipelineLayout = device.CreatePipelineLayout(new PipelineLayoutDescriptor { BindGroupLayouts = [_layout0, _layout1] });
         // Shadow passes share the globals; each pass reads its light projection at a dynamic offset in group 2.

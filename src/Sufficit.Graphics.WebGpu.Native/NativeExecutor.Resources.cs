@@ -17,11 +17,16 @@ internal sealed partial class NativeExecutor
     internal void CreateTexture(int id, ReadOnlySpan<byte> data, string mime, bool srgb, int wrapS, int wrapT, bool nearest)
     {
         ImageResult image;
-        try { image = ImageResult.FromMemory(data.ToArray(), ColorComponents.RedGreenBlueAlpha); }
+        try
+        {
+            // KTX2 needs the Basis transcoder, which only the browser executor loads so far (C13c7).
+            if (mime == "image/ktx2") throw new NotSupportedException("KTX2 is not transcoded by the native executor yet");
+            image = ImageResult.FromMemory(data.ToArray(), ColorComponents.RedGreenBlueAlpha);
+        }
         catch (Exception e)
         {
-            // The browser decodes more formats (WebP); keep drawing with a white texel instead of failing the scene.
-            _messages.Add($"Texture {id} ({mime}) could not be decoded: {e.Message}");
+            // One unreadable texture must not stop the scene (WebP, KTX2): it is drawn white and the reason is recorded.
+            _messages.Add($"Texture {id} ({mime}) could not be created: {e.Message}");
             image = new ImageResult { Width = 1, Height = 1, Data = [255, 255, 255, 255], Comp = ColorComponents.RedGreenBlueAlpha };
         }
         var (width, height) = ((uint)image.Width, (uint)image.Height);
@@ -71,17 +76,23 @@ internal sealed partial class NativeExecutor
         _queue.Submit(encoder.Finish());
     }
 
-    /// <summary>Material uniform plus five texture slots (base, metal-rough, normal, occlusion, emissive); -1 uses a default.</summary>
+    /// <summary>
+    /// Material uniform plus ten texture slots: base, metal-rough, normal, occlusion, emissive, then five extension units
+    /// with their own samplers (C# assigns the extension maps); -1 uses a default.
+    /// </summary>
     internal void CreateMaterial(int id, ReadOnlySpan<byte> uniform, IReadOnlyList<int> textureIds)
     {
         var buffer = CreateBuffer((ulong)uniform.Length, BufferUsage.Uniform | BufferUsage.CopyDst);
         _queue.WriteBuffer(buffer, 0, uniform);
         TextureView View(int slot) => textureIds[slot] >= 0 && _textures[textureIds[slot]] is { } t ? t.View : slot == 2 ? _flatNormal : _white;
-        var sampler = textureIds[0] >= 0 && _textures[textureIds[0]] is { } baseTexture ? baseTexture.Sampler : _defaultSampler;
+        Sampler Sampler(int slot) => textureIds[slot] >= 0 && _textures[textureIds[slot]] is { } t ? t.Sampler : _defaultSampler;
+        var sampler = Sampler(0);
         Put(_materials, id, _device.CreateBindGroup(new BindGroupDescriptor
         {
             Layout = _layout1,
-            Entries = [Entry(0, buffer), Entry(1, sampler), Entry(2, View(0)), Entry(3, View(1)), Entry(4, View(2)), Entry(5, View(3)), Entry(6, View(4))]
+            Entries = [Entry(0, buffer), Entry(1, sampler), Entry(2, View(0)), Entry(3, View(1)), Entry(4, View(2)), Entry(5, View(3)), Entry(6, View(4)),
+                Entry(7, View(5)), Entry(8, View(6)), Entry(9, View(7)), Entry(10, View(8)), Entry(11, View(9)),
+                Entry(12, Sampler(5)), Entry(13, Sampler(6)), Entry(14, Sampler(7)), Entry(15, Sampler(8)), Entry(16, Sampler(9))]
         }));
     }
 
