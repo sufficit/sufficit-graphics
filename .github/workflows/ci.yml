@@ -18,6 +18,11 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
+      # Dawn (Sufficit.Graphics.WebGpu.Native) needs libc++ on Linux; Mesa's lavapipe gives it a CPU Vulkan adapter, so the
+      # native GPU tests run here. Without them those tests pass without rendering.
+      - name: Native WebGPU runtime (libc++ and lavapipe)
+        continue-on-error: true
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libc++1 mesa-vulkan-drivers
       - name: Test (includes the one-class-per-file and 400-line rules)
         run: dotnet test Sufficit.Graphics.slnx -c Release
       - name: Pack

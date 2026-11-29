@@ -38,7 +38,25 @@ Published as a separate MIT repository so it can be shared publicly.
 - [x] C13a. Own WebGPU renderer in the browser (`Sufficit.Graphics.WebGpu`): WGSL PBR, GPU skinning, alpha mask/blend with sorting, mipmaps, MSAA 4x, orbit camera in C#.
 - [x] C13b. WebGPU lights, shadows and morph targets: up to 8 glTF punctual lights, a directional shadow map (2048, PCF 3x3, light projection fitted in C#), GPU morph targets, Khronos PBR Neutral tone mapping. The viewer defaults to WebGPU and falls back to Babylon.js.
 - [ ] C13d. WebGPU renderer completion: image-based lighting, KTX2, point/spot shadows, second UV set, alpha-masked shadow casters.
-- [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet.
+- [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet (`Sufficit.Graphics.WebGpu.Native`).
+  - [x] C13c1. Binding decision: WebGPUSharp 0.5.8 over Dawn (see Decisions and the C13c evidence).
+  - [x] C13c2. Native executor: a C# port of the JS executor, function by function, replaying the same packet with the
+    same WGSL. Every pass is ported: cascaded and point-light shadows with masked casters, the planar mirror, water,
+    the opaque copy for transmission, rain, the 6-level bloom, and the output pass (tone mapping, SSAO, fog and
+    volumetrics). It also ports the IBL projection and GGX prefilter, mipmaps and alpha-to-coverage. Shared C#
+    instead of copies: `EnvironmentUpload` (IBL preparation) and `WebGpuRenderer.DrawnScene` (scene plus ground).
+  - [x] C13c3. `NativeRenderer` (offscreen, synchronous) and `sufficit-graphics render`: glTF or a viewer demo
+    (`demo:forest|night|lake`) to PNG, with the viewer's camera and lighting options and `--compare`.
+  - [x] C13c4. Parity with the browser on the visual-regression scenarios and tests that run without a GPU.
+  - [ ] C13c5. Windowed presentation: a surface and swap chain (Silk.NET windowing or SDL), a frame loop, orbit input
+    and animation playback. The executor already renders a frame per call, so only the target changes.
+  - [ ] C13c6. Validate on Windows (Direct3D 12) and macOS (Metal). Only Linux Vulkan was run (RADV and lavapipe).
+  - [ ] C13c7. Native texture decoding beyond PNG, JPEG, BMP and TGA: WebP (the browser decodes it; StbImageSharp does
+    not) and KTX2 with C13d.
+  - [ ] C13c8. Report upstream that WebGPUSharp 0.5.8 never delivers Dawn's uncaptured-error callback (error scopes
+    work). Move to a released fix when one exists.
+  - [ ] C13c9. Give the viewer canvas an integer CSS height (it is 441 pixels in 440.81 CSS pixels), so browser
+    captures stop resampling. Then regenerate the goldens and compare native against them directly.
 - [ ] C14. FBX and USD import through offline conversion to glTF.
 - [x] C15a. R1 + R2: image-based lighting and HDR pipeline.
   - `EnvironmentMap`: Radiance `.hdr` decoder, SH9 diffuse irradiance and the procedural neutral studio, all in C#.
@@ -273,6 +291,54 @@ Published as a separate MIT repository so it can be shared publicly.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer
   channels are skipped. KTX2 textures are passed through without a transcoder.
+- C13c (2026-11-29, Linux, AMD Radeon iGPU through RADV/Vulkan, and Mesa lavapipe on the CPU):
+  - Binding survey:
+    - WebGPUSharp 0.5.8: MIT, Dawn BSD-3, net10.0. Dawn ships in the package for win, osx and linux, x64 and arm64.
+      Its API mirrors the JS API, and releases came every one to two months in 2026 (latest 2026-10-16).
+    - Silk.NET.WebGPU 2.23: MIT, but it binds a pre-1.0 `webgpu.h` (wgpu-native) through raw pointers. It was last
+      released 2026-01, and its 3.0 rewrite is pending.
+    - Evergine.Bindings.WebGPU ships no desktop binaries in its package; WgpuSharp is alpha.
+    - Dawn is also Chrome's implementation: the same WGSL compiler (Tint) and validation as the browser. Every C#
+      WGSL module compiled with no message.
+    - Risks: a 0.x binding with one maintainer (only `NativeExecutor` touches it), and Linux needs libc++
+      (`apt install libc++1`; the renderer says so when Dawn does not load).
+  - Parity, as mean channel difference (0 to 255) and the share of pixels off by more than 24 levels; the visual-test
+    tolerance is 2.5 and 2%. Browser references: the goldens (Chrome, SwiftShader WebGPU) and a capture of the same
+    published viewer in headless Chrome on the same AMD GPU (`--enable-unsafe-webgpu --enable-features=Vulkan
+    --use-angle=vulkan --ignore-gpu-blocklist --headless=new`).
+    - The captures are not the raw canvas. The viewer's canvas is 640x441 pixels in a box 440.81 CSS pixels tall at
+      y = 46.59, so Chrome resamples it vertically. The 640x442 clip also holds one row of page chrome above and below.
+    - Rendering natively at 640x441 and applying the same bilinear resample:
+
+      | Scenario | vs golden (SwiftShader) | vs Chrome on the same GPU |
+      |---|---|---|
+      | damaged-helmet (fidelity preset, camera (0, 0, 3), 45°) | 0.44, 0.20% | 0.33, 0.14% |
+      | clearcoat-car-paint | 0.12, 0.09% | 0.10, 0.08% |
+      | forest (100 trees, cascades, SSAO, bloom) | 0.38, 0.31% | 0.29, 0.29% |
+      | night-fog (spot cones, point-light shadows, fog, bloom) | 0.23, 0.13% | 0.22, 0.11% |
+      | alpha-cutout (masked and blended panels, ground) | 1.51, 0.99% | 1.16, 0.70% |
+
+    - Without the resample (native 640x440 against the golden's canvas rows, what the unit test checks): 0.87 and
+      0.77% on the helmet, 3.49 and 4.79% on the cutout, whose marble backboard holds most of the high frequencies.
+    - Chrome on the GPU differs from the SwiftShader goldens by 0.04 to 0.19 (cutout 0.96), and RADV from lavapipe by
+      0.20 natively, so the browser executor, the native executor and the rasterizers agree. The residue concentrates
+      on silhouettes and alpha-to-coverage edges.
+    - Side note for M1: in that headless Chrome, WebGPU ran on the AMD iGPU (adapter "amd rdna-2"). The viewer drew the
+      forest-100 at 50 fps, the night demo at 53 fps (C# 3.1 ms, JS 3.0 ms), and the models at 58 to 60 fps.
+  - Timings (Debug CLI, RADV): adapter 0.2 to 0.4 s; loading DamagedHelmet takes 2.3 s (JPEG decoding, mipmaps and the
+    IBL prefilter); the first frame plus readback takes 29 ms. Lavapipe takes 2 to 3.6 s per frame.
+  - Bugs found by the port:
+    - The bloom chain asked for 6 mips on targets under 64 pixels. The texture was invalid and the frame black, in
+      both executors; both now clamp the chain to the size.
+    - Dawn's uncaptured-error callback never reaches managed code through WebGPUSharp, so `NativeRenderer` wraps
+      uploads and frames in error scopes and lists what they catch in `Messages`.
+  - Tests: 295 pass in Debug and Release. The 10 new ones:
+    - Without a GPU: `PacketLayout` covers every packet exactly and agrees with the test `PacketReader`; enum mapping;
+      the PNG round trip; the visual-test metric.
+    - With a GPU (they pass without rendering when Dawn or an adapter is missing): a lit box; every pass at 4x and 1x
+      MSAA with resizes down to 48x40; switching the environment off and on; DamagedHelmet against the golden
+      (`SUFFICIT_GRAPHICS_MODELS`; mean 0.87 and 0.77%, tolerance 1.5 and 1.5%). All pass on RADV and on lavapipe.
+  - CI installs libc++ and lavapipe (best effort), so the GPU tests render there on the CPU.
 
 ## Decisions
 
@@ -285,3 +351,7 @@ Published as a separate MIT repository so it can be shared publicly.
 - Right-handed, +Y up, metres, like glTF. The Babylon backend enables
   `useRightHandedSystem`.
 - Default gravity 9.8 m/s², configurable per simulation.
+- 2026-11-29 (C13c): the desktop backend replays the browser packet through WebGPUSharp over Dawn, not a second
+  renderer. `FrameBuilder`, `GpuResources`, the WGSL and the IBL preparation are shared, and the native executor is a
+  port of the JS one, kept in step with it (AGENTS.md). The native project reads WebGpu internals through
+  `InternalsVisibleTo`; extracting a browser-free core assembly can wait until a third executor exists.

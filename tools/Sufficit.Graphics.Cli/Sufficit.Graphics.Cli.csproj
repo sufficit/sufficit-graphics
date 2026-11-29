@@ -5,11 +5,18 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>sufficit-graphics</ToolCommandName>
     <PackageId>Sufficit.Graphics.Cli</PackageId>
-    <Description>Command-line tool for Sufficit.Graphics: inspect glTF/GLB/OBJ assets and convert them to GLB.</Description>
+    <Description>Command-line tool for Sufficit.Graphics: inspect glTF/GLB/OBJ assets, convert them to GLB and render them offscreen to PNG with native WebGPU.</Description>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu.Native/Sufficit.Graphics.WebGpu.Native.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The viewer's demo scenes are plain C#: the render command draws them (demo:forest, demo:night, demo:lake) for parity checks against the visual goldens. -->
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/ForestDemo.cs" Link="Demos/ForestDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/NightDemo.cs" Link="Demos/NightDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/LakeDemo.cs" Link="Demos/LakeDemo.cs" />
   </ItemGroup>
 </Project>

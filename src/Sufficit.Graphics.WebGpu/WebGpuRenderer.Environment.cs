@@ -5,8 +5,6 @@ namespace Sufficit.Graphics.WebGpu;
 
 public sealed partial class WebGpuRenderer
 {
-    private const int BaseCubeSize = 512, SpecularCubeSize = 256, SpecularMipLevels = 7, PrefilterSamples = 96, LutSize = 32;
-    private static readonly Lazy<byte[]> Lut = new(() => BrdfLut.ToHalf(BrdfLut.Generate(LutSize, 256), 2, 4, 0));
     private EnvironmentMap? _uploadedEnvironment, _appliedEnvironment;
 
     /// <summary>
@@ -30,16 +28,13 @@ public sealed partial class WebGpuRenderer
             await _handle.InvokeVoidAsync("clearEnvironment");
             return;
         }
-        var source = environment;
-        while (source.Width > 1024) source = source.Downsample();
-        var sh = source.Width > 256 ? source.Downsample().IrradianceSH9() : source.IrradianceSH9();
-        var roughness = Enumerable.Range(0, SpecularMipLevels).Select(level => (float)level / (SpecularMipLevels - 1)).ToArray();
-        await _handle.InvokeVoidAsync("createEnvironment", source.Width, source.Height, BrdfLut.ToHalf(source.Rgb, 3, 4),
-            BaseCubeSize, SpecularCubeSize, roughness, PrefilterSamples, LutSize, Lut.Value);
+        var upload = EnvironmentUpload.Prepare(environment);
+        await _handle.InvokeVoidAsync("createEnvironment", upload.Width, upload.Height, upload.Equirect,
+            upload.BaseSize, upload.SpecularSize, upload.Roughness, upload.Samples, upload.LutSize, upload.Lut);
         // A newer environment may have been requested while this one uploaded; its SH must win.
         if (!ReferenceEquals(_uploadedEnvironment, environment)) return;
-        Lighting.EnvironmentSH = sh;
+        Lighting.EnvironmentSH = upload.Irradiance;
         _appliedEnvironment = environment;
-        Lighting.EnvironmentMipLevels = SpecularMipLevels;
+        Lighting.EnvironmentMipLevels = upload.Roughness.Length;
     }
 }

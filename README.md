@@ -43,7 +43,8 @@ own. glTF is the asset format.
 | `Sufficit.Graphics.Formats.Obj` | `ObjReader` (OBJ and MTL) |
 | `Sufficit.Graphics.Physics` | `BalanceController`, `DampedPendulum`, `SegmentMassTable`, `SupportPolygon` |
 | `Sufficit.Graphics.WebGpu` | `<WebGpuView>` component and `WebGpuRenderer` (own renderer, WebGPU) |
-| `Sufficit.Graphics.Cli` | `sufficit-graphics inspect` and `convert` (.NET tool) |
+| `Sufficit.Graphics.WebGpu.Native` | `NativeRenderer`: the same renderer on the desktop (Dawn over Vulkan, Metal or Direct3D 12), offscreen to an image |
+| `Sufficit.Graphics.Cli` | `sufficit-graphics inspect`, `convert` and `render` (.NET tool) |
 
 ## glTF coverage
 
@@ -113,6 +114,17 @@ When WebGPU is missing, replace the default panel with your own content:
 </WebGpuView>
 ```
 
+Desktop, offscreen, with the same frame packet and WGSL replayed through native WebGPU (Dawn). On Linux, Dawn needs
+libc++ (`apt install libc++1`):
+
+```csharp
+using Sufficit.Graphics.WebGpu.Native;
+
+using var renderer = NativeRenderer.Create();
+renderer.Load(GltfReader.Load("DamagedHelmet.glb"));
+renderer.Render(1280, 720).SavePng("helmet.png");
+```
+
 Balance with event-driven profiles:
 
 ```csharp
@@ -129,6 +141,8 @@ Command line:
 ```bash
 dotnet run --project tools/Sufficit.Graphics.Cli -- inspect path/to/assets
 dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
+dotnet run --project tools/Sufficit.Graphics.Cli -- render model.glb out.png --preset fidelity --radius 3 --fov 45
+dotnet run --project tools/Sufficit.Graphics.Cli -- render demo:night out.png --radius 18 --fov 50 --elev 12 --compare golden.png
 ```
 
 ## Renderers

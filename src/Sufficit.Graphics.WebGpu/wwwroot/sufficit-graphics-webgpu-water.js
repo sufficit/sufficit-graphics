@@ -110,7 +110,9 @@ export function initBloom(x, options) {
 
 export function resizeBloom(x, w, h) {
   x.bloom?.destroy();
-  x.bloom = x.device.createTexture({ size: [Math.max(1, w >> 1), Math.max(1, h >> 1)], format: HDR, mipLevelCount: 6,
+  // Six levels, fewer when the half-resolution target is too small for them (a canvas under 64 pixels).
+  const [bw, bh] = [Math.max(1, w >> 1), Math.max(1, h >> 1)];
+  x.bloom = x.device.createTexture({ size: [bw, bh], format: HDR, mipLevelCount: Math.min(6, Math.floor(Math.log2(Math.max(bw, bh))) + 1),
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
 }
 

@@ -85,10 +85,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         (_frame, _resources) = (null, null);
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await SetEnvironmentAsync(Lighting.Environment);
         await _handle.InvokeVoidAsync("clear");
-        var bounds = scene.ComputeBounds();
-        var drawn = new Scene { Name = scene.Name };
-        drawn.Nodes.AddRange(scene.Nodes);
-        if (_options.Ground && !bounds.IsEmpty) drawn.Nodes.Add(Ground(bounds));
+        var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
         var resources = new GpuResources(drawn, scene.Water);
         var frame = new FrameBuilder(drawn, resources, scene);
@@ -121,6 +118,19 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         }
         catch (JSDisconnectedException) { }
         _callbacks.Dispose();
+    }
+
+    /// <summary>
+    /// The scene as drawn: the source roots followed by the renderer's helpers (the ground plane). Shared by every
+    /// backend so they draw the same content.
+    /// </summary>
+    internal static Scene DrawnScene(Scene scene, bool ground, out BoundingBox bounds)
+    {
+        bounds = scene.ComputeBounds();
+        var drawn = new Scene { Name = scene.Name };
+        drawn.Nodes.AddRange(scene.Nodes);
+        if (ground && !bounds.IsEmpty) drawn.Nodes.Add(Ground(bounds));
+        return drawn;
     }
 
     private static Node Ground(BoundingBox bounds)

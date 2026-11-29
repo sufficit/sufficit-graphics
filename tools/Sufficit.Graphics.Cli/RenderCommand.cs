@@ -1,0 +1,107 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Numerics;
+using Sufficit.Graphics;
+using Sufficit.Graphics.Assets;
+using Sufficit.Graphics.WebGpu;
+using Sufficit.Graphics.WebGpu.Native;
+
+/// <summary>
+/// <c>render</c>: draws a model offscreen with the native WebGPU executor and writes a PNG. The options mirror the
+/// viewer's query options (preset, radius, fov, elev, azim, tx/ty/tz, env, tonemap, exposure, envint, skybox, bg), so a
+/// capture can be compared with the browser one.
+/// </summary>
+internal static class RenderCommand
+{
+    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake> <output.png> [--width 640] [--height 442] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
+        + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
+        + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--compare golden.png]";
+
+    internal static int Run(string[] args, Func<string, Scene> load)
+    {
+        if (args.Length < 3) { Console.Error.WriteLine("Usage: sufficit-graphics " + Usage); return 2; }
+        var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 3; i < args.Length; i++)
+        {
+            if (!args[i].StartsWith("--", StringComparison.Ordinal)) continue;
+            var key = args[i][2..];
+            options[key] = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[++i] : "1";
+        }
+        float? Number(string key) => options.TryGetValue(key, out var text) ? float.Parse(text, CultureInfo.InvariantCulture) : null;
+        var fidelity = options.GetValueOrDefault("preset") == "fidelity";
+        var clock = Stopwatch.StartNew();
+        if (!NativeRenderer.TryCreate(out var created, out var reason, new NativeRendererOptions
+        {
+            Ground = !fidelity, SampleCount = (int)(Number("samples") ?? 4)
+        }))
+        {
+            Console.Error.WriteLine($"No native GPU: {reason}");
+            return 3;
+        }
+        using var renderer = created!;
+        Console.WriteLine($"adapter: {renderer.Adapter} ({clock.ElapsedMilliseconds} ms)");
+        var lighting = renderer.Lighting;
+        if (fidelity) lighting.UseFidelityPreset();
+        lighting.ToneMapping = options.GetValueOrDefault("tonemap") switch
+        {
+            "none" => ToneMapping.None,
+            "agx" => ToneMapping.AgX,
+            "aces" => ToneMapping.Aces,
+            _ => lighting.ToneMapping
+        };
+        lighting.ShowEnvironment = options.ContainsKey("skybox");
+        if (options.GetValueOrDefault("bg")?.Split(',') is [var red, var green, var blue])
+            lighting.Background = new Vector3(float.Parse(red, CultureInfo.InvariantCulture), float.Parse(green, CultureInfo.InvariantCulture),
+                float.Parse(blue, CultureInfo.InvariantCulture));
+        if (Number("envint") is { } intensity) lighting.EnvironmentIntensity = intensity;
+        if (Number("exposure") is { } exposure) lighting.Exposure = exposure;
+        if (Number("envrot") is { } rotation) lighting.EnvironmentRotation = rotation * MathF.PI / 180;
+        if (options.GetValueOrDefault("env") is { Length: > 0 } env)
+            lighting.Environment = env == "none" ? null : EnvironmentMap.FromRadianceHdr(File.ReadAllBytes(env));
+        var scene = Demo(args[1], Number, lighting) ?? load(args[1]);
+        // Weather as in the viewer: wind=<m/s>, rain=<0..1>, fog=<density>.
+        if (Number("wind") is { } wind) scene.Weather.Wind.Speed = wind;
+        if (Number("rain") is { } rain) (scene.Weather.Rain, scene.Weather.Wetness) = (rain, Math.Min(1, rain * 1.5f));
+        if (Number("fog") is { } fog) scene.Weather.FogDensity = fog;
+        renderer.Load(scene, frameCamera: Number("radius") is null);
+        if (Number("radius") is { } radius) PlaceCamera(renderer.Camera, radius, Number);
+        var (width, height) = ((int)(Number("width") ?? 640), (int)(Number("height") ?? 442));
+        var loaded = clock.ElapsedMilliseconds;
+        var image = renderer.Render(width, height);
+        var frameMs = clock.ElapsedMilliseconds - loaded;
+        image.SavePng(args[2]);
+        Console.WriteLine($"{args[1]} -> {args[2]}: {width}x{height}, {renderer.Draws} draws, load {loaded} ms, first frame {frameMs} ms");
+        foreach (var message in renderer.Messages) Console.WriteLine($"  {message}");
+        if (options.GetValueOrDefault("compare") is { Length: > 0 } golden)
+        {
+            var result = image.Compare(RenderedImage.Load(golden));
+            Console.WriteLine(FormattableString.Invariant($"compare {golden}: mean {result.MeanDifference:0.00}, {result.OffShare * 100:0.00}% of pixels off by more than {result.Threshold}"));
+        }
+        return renderer.Messages.Any(m => m.Contains("Error", StringComparison.OrdinalIgnoreCase) || m.Contains("lost", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
+    }
+
+    // The viewer's demo scenes (demo=forest|night|lake), with the viewer's defaults (count 2000, night envint 0.03).
+    private static Scene? Demo(string name, Func<string, float?> number, SceneLighting lighting)
+    {
+        switch (name)
+        {
+            case "demo:forest": return Sufficit.Graphics.Viewer.ForestDemo.Create((int)(number("count") ?? 2000));
+            case "demo:lake": return Sufficit.Graphics.Viewer.LakeDemo.Create(number("calm") is > 0);
+            case "demo:night":
+                if (number("envint") is null) lighting.EnvironmentIntensity = .03f;
+                return Sufficit.Graphics.Viewer.NightDemo.Create();
+            default: return null;
+        }
+    }
+
+    // Fidelity-style camera, as in the viewer: (0, 0, radius) around (tx, ty, tz), optional elevation and azimuth in degrees.
+    private static void PlaceCamera(OrbitCamera camera, float radius, Func<string, float?> number)
+    {
+        radius = Math.Max(radius, .001f);
+        (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (new Vector3(number("tx") ?? 0, number("ty") ?? 0, number("tz") ?? 0), radius, MathF.PI / 2, MathF.PI / 2);
+        (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, Math.Max(radius * 100, 100), radius * .05f, radius * 40);
+        if (number("fov") is { } fov) camera.FieldOfView = fov * MathF.PI / 180;
+        if (number("elev") is { } elevation) camera.Beta = MathF.PI / 2 - elevation * MathF.PI / 180;
+        if (number("azim") is { } azimuth) camera.Alpha = MathF.PI / 2 - azimuth * MathF.PI / 180;
+    }
+}

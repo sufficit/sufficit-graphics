@@ -1,0 +1,143 @@
+using WebGpuSharp;
+using Buffer = WebGpuSharp.Buffer;
+
+namespace Sufficit.Graphics.WebGpu.Native;
+
+/// <summary>
+/// Native counterpart of <c>sufficit-graphics-webgpu.js</c>: creates GPU objects by id and replays the frame packet
+/// built by <see cref="FrameBuilder"/>. It decides nothing; every layout constant is read from the packet header, and
+/// the structure follows the JavaScript executor function by function so both backends replay identical packets.
+/// </summary>
+internal sealed partial class NativeExecutor : IDisposable
+{
+    internal const TextureFormat Hdr = TextureFormat.RGBA16Float;
+
+    /// <summary>Format of the offscreen output (the output pass already writes display-encoded values).</summary>
+    internal const TextureFormat OutputFormat = TextureFormat.RGBA8Unorm;
+
+    private readonly Device _device;
+    private readonly Queue _queue;
+    private readonly int _samples;
+    private readonly uint _shadowSize;
+    private readonly TextureFormat _depthFormat;
+    private readonly CompareFunction _depthCompare;
+    private readonly ShaderModule _module, _mipModule, _outputModule;
+    private readonly BindGroupLayout _layout0, _layout1, _layout2;
+    private readonly PipelineLayout _pipelineLayout, _shadowPipelineLayout;
+    private readonly RenderPipeline _outputPipeline;
+    private readonly RenderPipeline[] _shadowPipelines;
+    private readonly Sampler _envSampler, _shadowSampler, _defaultSampler;
+    private readonly Texture _shadowStandIn;
+    private readonly TextureView _white, _flatNormal;
+    private readonly List<string> _messages;
+    private Buffer _globalsBuffer, _morphBuffer;
+    private Texture _envCube, _envLut;
+    private Texture? _shadowMap, _pointShadowMap;
+    private Buffer? _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer;
+    private BindGroup? _bindGroup0, _bindGroup0Shadow, _bindGroup0Reflection, _shadowPassGroup;
+    private BindGroup[]? _outputGroup;
+    private bool _needFull;
+
+    internal NativeExecutor(Device device, int sampleCount, int shadowMapSize, List<string> messages)
+    {
+        (_device, _queue, _messages) = (device, device.GetQueue(), messages);
+        _samples = sampleCount == 1 ? 1 : 4;
+        _shadowSize = (uint)Math.Max(16, shadowMapSize);
+        (_depthFormat, _depthCompare) = (GpuEnums.TextureFormatOf(FrameBuilder.DepthFormat), GpuEnums.CompareOf(FrameBuilder.DepthCompare));
+        _module = Compile("scene", WgslShaders.Scene);
+        _mipModule = Compile("mipmap", WgslShaders.Mipmap);
+        _globalsBuffer = CreateBuffer(4096, BufferUsage.Uniform | BufferUsage.CopyDst);
+        _layout0 = device.CreateBindGroupLayout(new BindGroupLayoutDescriptor
+        {
+            Entries = [
+                UniformEntry(0, ShaderStage.Vertex | ShaderStage.Fragment),
+                StorageEntry(1), StorageEntry(2), StorageEntry(3), StorageEntry(4),
+                TextureEntry(5, TextureSampleType.Depth, TextureViewDimension.D2Array),
+                SamplerEntry(6, SamplerBindingType.Comparison),
+                TextureEntry(7, TextureSampleType.Float, TextureViewDimension.Cube),
+                SamplerEntry(8, SamplerBindingType.Filtering),
+                TextureEntry(9, TextureSampleType.Float, TextureViewDimension.D2), StorageEntry(10),
+                TextureEntry(11, TextureSampleType.Float, TextureViewDimension.D2),
+                TextureEntry(12, TextureSampleType.Depth, TextureViewDimension.D2Array)]
+        });
+        _envSampler = CreateSampler(FilterMode.Linear, AddressMode.ClampToEdge, AddressMode.ClampToEdge);
+        _envCube = CreateTexture(1, 1, 6, Hdr, TextureUsage.TextureBinding);
+        _envLut = CreateTexture(1, 1, 1, Hdr, TextureUsage.TextureBinding);
+        _outputModule = Compile("output", WgslShaders.Output(_samples > 1));
+        _outputPipeline = device.CreateRenderPipelineSync(new RenderPipelineDescriptor
+        {
+            Layout = null,
+            Vertex = new() { Module = _outputModule, EntryPoint = "vsOutput" },
+            Fragment = new FragmentState { Module = _outputModule, EntryPoint = "fsOutput", Targets = [new() { Format = OutputFormat }] }
+        });
+        // The shadow pass cannot sample the map it renders into: it binds a 1x1 stand-in instead.
+        _shadowStandIn = CreateTexture(1, 1, 1, TextureFormat.Depth16Unorm, TextureUsage.RenderAttachment | TextureUsage.TextureBinding);
+        var shadowSampler = new SamplerDescriptor { Compare = CompareFunction.Less, MagFilter = FilterMode.Linear, MinFilter = FilterMode.Linear };
+        _shadowSampler = device.CreateSampler(ref shadowSampler)!;
+        _morphBuffer = CreateBuffer(16, BufferUsage.Storage | BufferUsage.CopyDst);
+        _layout1 = device.CreateBindGroupLayout(new BindGroupLayoutDescriptor
+        {
+            Entries = [
+                UniformEntry(0, ShaderStage.Fragment), SamplerEntry(1, SamplerBindingType.Filtering),
+                TextureEntry(2, TextureSampleType.Float, TextureViewDimension.D2), TextureEntry(3, TextureSampleType.Float, TextureViewDimension.D2),
+                TextureEntry(4, TextureSampleType.Float, TextureViewDimension.D2), TextureEntry(5, TextureSampleType.Float, TextureViewDimension.D2),
+                TextureEntry(6, TextureSampleType.Float, TextureViewDimension.D2)]
+        });
+        _pipelineLayout = device.CreatePipelineLayout(new PipelineLayoutDescriptor { BindGroupLayouts = [_layout0, _layout1] });
+        // Shadow passes share the globals; each pass reads its light projection at a dynamic offset in group 2.
+        _layout2 = device.CreateBindGroupLayout(new BindGroupLayoutDescriptor
+        {
+            Entries = [new BindGroupLayoutEntry
+            {
+                Binding = 0, Visibility = ShaderStage.Vertex,
+                Buffer = new BufferBindingLayout { Type = BufferBindingType.Uniform, HasDynamicOffset = true, MinBindingSize = 64 }
+            }]
+        });
+        _shadowPipelineLayout = device.CreatePipelineLayout(new PipelineLayoutDescriptor { BindGroupLayouts = [_layout0, _layout1, _layout2] });
+        _white = Solid(255, 255, 255, 255);
+        _flatNormal = Solid(128, 128, 255, 255);
+        _defaultSampler = CreateSampler(FilterMode.Linear, AddressMode.Repeat, AddressMode.Repeat);
+        InitWater();
+        InitBloom();
+        _shadowPipelines = [ShadowPipeline("vsShadow", null), ShadowPipeline("vsShadowMasked", "fsShadowMasked")];
+    }
+
+    /// <summary>Draw calls of the last frame (main, shadow, mirror and water).</summary>
+    internal int Draws { get; private set; }
+
+    /// <summary>The executor lost its object slots (a new buffer): the next packet must carry all of them.</summary>
+    internal bool NeedFull => _needFull;
+
+    private RenderPipeline ShadowPipeline(string vertex, string? fragment) => _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
+    {
+        Layout = _shadowPipelineLayout,
+        Vertex = new() { Module = _module, EntryPoint = vertex, Buffers = VertexLayout() },
+        Fragment = fragment is null ? null : new FragmentState { Module = _module, EntryPoint = fragment, Targets = [] },
+        Primitive = new() { Topology = WebGpuSharp.PrimitiveTopology.TriangleList, CullMode = CullMode.None },
+        DepthStencil = new DepthStencilState { Format = TextureFormat.Depth16Unorm, DepthWriteEnabled = OptionalBool.True, DepthCompare = CompareFunction.Less }
+    });
+
+    private ShaderModule Compile(string name, string code)
+    {
+        var module = _device.CreateShaderModuleWGSL(new ShaderModuleWGSLDescriptor { Code = code });
+        var messages = _messages;
+        module.GetCompilationInfoSync((_, info) =>
+        {
+            foreach (var message in info)
+                messages.Add($"WGSL {name} {message.Type} {message.LineNum}:{message.LinePos} {System.Text.Encoding.UTF8.GetString(message.Message)}");
+        });
+        return module;
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        // The device belongs to the renderer; the executor releases what it created for the scene and the frame.
+        Clear();
+        _target?.Destroy();
+        _target = null;
+        foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _shadowStandIn }) texture?.Destroy();
+        foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals })
+            buffer?.Destroy();
+    }
+}

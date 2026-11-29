@@ -47,8 +47,11 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   (`wwwroot/*.js`) only creates GPU objects by id and replays the frame packet.
 - **The packet is self-describing.** The header carries every section size (header, globals, object, draw and
   shadow-draw sizes, counts, flags). JS must never hard-code a layout constant. A mismatch broke rendering twice.
-  When adding a section, add a header word, update `PacketReader` in the tests and document the word in
-  `FrameBuilder.Build`.
+  When adding a section, add a header word, update `PacketReader` in the tests and `PacketLayout` in the native
+  executor, and document the word in `FrameBuilder.Build`.
+- **Two executors, one packet.** `src/Sufficit.Graphics.WebGpu.Native/NativeExecutor*.cs` ports the JS executor function
+  by function (same names, same order). Any change to `wwwroot/*.js` (a pass, a binding, a pipeline state) is mirrored
+  there in the same commit; decisions stay in the shared C# (`FrameBuilder`, `GpuResources`, `EnvironmentUpload`).
 - **Persistent object slots.** Objects are sent as deltas: only changed slots, in runs. The executor asks for
   `full` after a dropped packet or a new buffer. Keep entries deterministic so unchanged frames send nothing.
 - **The scene is live.** `FrameBuilder.Sync` hashes the identity of nodes, meshes, primitives, materials, skins and
@@ -116,6 +119,12 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   `tools/fidelity/render.mjs` is our renderer for the Khronos generator (command protocol; black and white captures
   give the transparent background), `render-all.mjs` runs every scenario in parallel, and `tools/fidelity/score.mjs`
   scores goldens with the generator's metric. Latest results: [docs/FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md).
+- Native: `dotnet run --project tools/Sufficit.Graphics.Cli -- render <model.glb|demo:forest|demo:night|demo:lake> out.png`
+  with the viewer's options (`--preset fidelity --radius 3 --fov 45`, `--compare <golden.png>` prints the visual-test
+  metric). Dawn needs libc++ on Linux (`apt install libc++1`); `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`
+  forces Mesa's CPU lavapipe. `NativeRenderer.Messages` lists WGSL and validation errors (error scopes; Dawn's
+  uncaptured-error callback does not reach managed code). GPU tests pass without rendering when there is no adapter;
+  `SUFFICIT_GRAPHICS_MODELS=<dir with DamagedHelmet.glb>` enables the parity test against the browser golden.
 - On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, so the viewer shows the "no usable
   graphics adapter" panel there. Real-GPU validation uses the benchmark tool above, which starts Chrome with a Vulkan
   adapter.
@@ -128,3 +137,5 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - `src/Sufficit.Graphics.WebGpu/FrameBuilder*.cs` builds the frame packet. `WgslShaders*.cs` holds the shaders.
   `wwwroot/sufficit-graphics-webgpu*.js` is the executor.
 - `samples/Sufficit.Graphics.Viewer` holds the demos and the query options.
+- `src/Sufficit.Graphics.WebGpu.Native` holds the desktop executor (WebGPUSharp over Dawn) and `NativeRenderer`;
+  `tools/Sufficit.Graphics.Cli/RenderCommand.cs` is the offscreen `render` command.

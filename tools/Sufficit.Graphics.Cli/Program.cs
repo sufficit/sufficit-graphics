@@ -1,6 +1,7 @@
 // Purpose: Inspect 3D assets and convert them to GLB with Sufficit.Graphics.
 // Usage: sufficit-graphics inspect <file|directory>...   |   sufficit-graphics convert <input> <output.glb>
-// Last modified: 2026-11-28
+//        sufficit-graphics render <model> <output.png> [options]   (native WebGPU, offscreen; see RenderCommand.Usage)
+// Last modified: 2026-11-29
 using System.Diagnostics;
 using Sufficit.Graphics;
 using Sufficit.Graphics.Formats.Gltf;
@@ -23,6 +24,8 @@ if (args.Length >= 2 && args[0] == "convert")
     Console.WriteLine($"{args[1]} -> {output}: {check.CountTriangles()} triangles, {check.Materials.Count} materials, {new FileInfo(output).Length / 1024.0:0.0} KiB");
     return 0;
 }
+
+if (args.Length >= 1 && args[0] == "render") return RenderCommand.Run(args, Load);
 
 if (args.Length >= 2 && args[0] == "inspect")
 {
@@ -57,5 +60,5 @@ if (args.Length >= 2 && args[0] == "inspect")
     return failed == 0 ? 0 : 1;
 }
 
-Console.Error.WriteLine("Usage: sufficit-graphics inspect <file|directory>... | convert <input> [output.glb]");
+Console.Error.WriteLine("Usage: sufficit-graphics inspect <file|directory>... | convert <input> [output.glb] | " + RenderCommand.Usage);
 return 2;

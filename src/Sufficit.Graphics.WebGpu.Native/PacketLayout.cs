@@ -1,0 +1,112 @@
+namespace Sufficit.Graphics.WebGpu.Native;
+
+/// <summary>
+/// Section sizes and byte offsets of a frame packet, read only from its self-describing header (see
+/// <see cref="FrameBuilder"/>). Same arithmetic as <c>execute()</c> in the browser executor; no layout constant is
+/// hard-coded here.
+/// </summary>
+internal readonly record struct PacketLayout
+{
+    /// <summary>Reads the header of <paramref name="words"/>.</summary>
+    internal PacketLayout(ReadOnlySpan<uint> words)
+    {
+        if (words.Length < 27 || words[0] < 27 || words.Length < words[0])
+            throw new ArgumentException("The packet is shorter than its header.", nameof(words));
+        (Header, Draws, Objects, Joints, Weights, ShadowDraws, Globals, InstancesDrawn) =
+            ((int)words[0], (int)words[1], (int)words[2], (int)words[3], (int)words[4], (int)words[5], (int)words[6], (int)words[7]);
+        (ObjectSize, DrawSize, ShadowDrawSize, ReflectionDraws, Waters, WaterSize, OpaqueDraws, Mirrored) =
+            ((int)words[8], (int)words[9], (int)words[10], (int)words[11], (int)words[12], (int)words[13], (int)words[14], words[15] != 0);
+        (RainDrops, Runs, Capacity, Instances, OpaqueCopy, Cascades, BloomMips, PointFaces) =
+            (words[16], (int)words[17], (int)words[18], (int)words[19], words[20] == 1, (int)words[21], (int)words[22], (int)words[23]);
+        (PointFaceSize, PointLayers, CascadeLayers) = (words[24], words[25], words[26]);
+        PassOffset = (Header + Globals * (Mirrored ? 2 : 1)) * 4;
+        ObjectOffset = PassOffset + Passes * 64;
+        JointOffset = ObjectOffset + (Runs * 2 + Objects * ObjectSize) * 4;
+        WeightOffset = JointOffset + Joints * 64;
+        InstanceOffset = WeightOffset + Weights * 4;
+        DrawOffset = InstanceOffset + Instances * 4;
+        ShadowOffset = DrawOffset + Draws * DrawSize * 4;
+        ReflectionOffset = ShadowOffset + (Passes + ShadowDraws * ShadowDrawSize) * 4;
+        WaterOffset = ReflectionOffset + ReflectionDraws * DrawSize * 4;
+        Length = WaterOffset + Waters * WaterSize * 4;
+    }
+
+    /// <summary>Header and globals sizes in words.</summary>
+    internal int Header { get; }
+    /// <inheritdoc cref="Header" />
+    internal int Globals { get; }
+    /// <summary>Main draws (opaque first, then blended), updated object slots, joints, morph weights and shadow draws.</summary>
+    internal int Draws { get; }
+    /// <inheritdoc cref="Draws" />
+    internal int Objects { get; }
+    /// <inheritdoc cref="Draws" />
+    internal int Joints { get; }
+    /// <inheritdoc cref="Draws" />
+    internal int Weights { get; }
+    /// <inheritdoc cref="Draws" />
+    internal int ShadowDraws { get; }
+    /// <summary>Instances drawn after culling (statistics).</summary>
+    internal int InstancesDrawn { get; }
+    /// <summary>Entry sizes in words: object slot, draw, shadow draw and water block.</summary>
+    internal int ObjectSize { get; }
+    /// <inheritdoc cref="ObjectSize" />
+    internal int DrawSize { get; }
+    /// <inheritdoc cref="ObjectSize" />
+    internal int ShadowDrawSize { get; }
+    /// <inheritdoc cref="ObjectSize" />
+    internal int WaterSize { get; }
+    /// <summary>Mirror pass draws, water surfaces and the opaque share of the main draws.</summary>
+    internal int ReflectionDraws { get; }
+    /// <inheritdoc cref="ReflectionDraws" />
+    internal int Waters { get; }
+    /// <inheritdoc cref="ReflectionDraws" />
+    internal int OpaqueDraws { get; }
+    /// <summary>A second globals block for the mirror pass follows the first.</summary>
+    internal bool Mirrored { get; }
+    /// <summary>Rain streaks to draw.</summary>
+    internal uint RainDrops { get; }
+    /// <summary>Object update runs, slot capacity and instance indices.</summary>
+    internal int Runs { get; }
+    /// <inheritdoc cref="Runs" />
+    internal int Capacity { get; }
+    /// <inheritdoc cref="Runs" />
+    internal int Instances { get; }
+    /// <summary>Transmissive materials need a copy of the opaque scene (the main pass is split around it).</summary>
+    internal bool OpaqueCopy { get; }
+    /// <summary>Cascade (or spot) shadow passes, bloom mips and point-light face passes.</summary>
+    internal int Cascades { get; }
+    /// <inheritdoc cref="Cascades" />
+    internal int BloomMips { get; }
+    /// <inheritdoc cref="Cascades" />
+    internal int PointFaces { get; }
+    /// <summary>Point-shadow face size, point-shadow layers and cascade layers to allocate.</summary>
+    internal uint PointFaceSize { get; }
+    /// <inheritdoc cref="PointFaceSize" />
+    internal uint PointLayers { get; }
+    /// <inheritdoc cref="PointFaceSize" />
+    internal uint CascadeLayers { get; }
+    /// <summary>Every shadow pass: cascades first, then point-light faces.</summary>
+    internal int Passes => Cascades + PointFaces;
+    /// <summary>The main pass is split around a copy of the opaque scene (water or transmission).</summary>
+    internal bool Split => Waters > 0 || OpaqueCopy;
+    /// <summary>Byte offsets of each section.</summary>
+    internal int PassOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int ObjectOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int JointOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int WeightOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int InstanceOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int DrawOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int ShadowOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int ReflectionOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int WaterOffset { get; }
+    /// <summary>Total bytes described by the header (equals the packet size).</summary>
+    internal int Length { get; }
+}
