@@ -25,7 +25,9 @@ public class GlobalsLayoutTests
         Assert.Equal(740, GlobalsLayout.SpotShadowParams);
         Assert.Equal(744, GlobalsLayout.SpotShadows);
         Assert.Equal(872, GlobalsLayout.LocalShadowBias);
-        Assert.Equal(876, GlobalsLayout.Words);
+        Assert.Equal(876, GlobalsLayout.ClusterParams);
+        Assert.Equal(880, GlobalsLayout.ClusterDepth);
+        Assert.Equal(884, GlobalsLayout.Words);
         Assert.Equal(GlobalsLayout.Words, FrameBuilder.GlobalWords);
     }
 

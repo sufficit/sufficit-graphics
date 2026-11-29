@@ -41,6 +41,23 @@ internal sealed class PacketReader
         return new(w[o], w[o + 1], w[o + 2], w[o + 3], w[o + 4], w[o + 5], w[o + 6], w[o + 7],
             w[o + 8], w[o + 9], w[o + 10], w[o + 11], w[o + 12], w[o + 13], w[o + 14], w[o + 15]);
     }
+    /// <summary>Start of the local light section (after the water blocks): header [30] lights of [31] words.</summary>
+    internal int LocalLightsOffset => ShadowCountsOffset + ShadowPasses + Header(5) * FrameBuilder.ShadowDrawWords
+        + Header(11) * FrameBuilder.DrawWords + Header(12) * Header(13);
+
+    /// <summary>Offset of local light <paramref name="index"/> (present when the section was sent).</summary>
+    internal int LocalLight(int index) => LocalLightsOffset + index * Header(31);
+
+    /// <summary>Start of the cluster section: header [32] words, grid then light lists.</summary>
+    internal int ClustersOffset => LocalLightsOffset + Header(30) * Header(31);
+
+    /// <summary>Cluster grid word (list offset &lt;&lt; 8 | count) and the lights it lists.</summary>
+    internal (uint Word, uint[] Lights) Cluster(int index)
+    {
+        var word = U(ClustersOffset + index);
+        return (word, Enumerable.Range(0, (int)(word & 255)).Select(k => U(ClustersOffset + (int)(word >> 8) + k)).ToArray());
+    }
+
     internal Dictionary<int, int> Updated { get; } = [];
     internal uint[] Instances { get; }
     internal int WeightsOffset { get; }

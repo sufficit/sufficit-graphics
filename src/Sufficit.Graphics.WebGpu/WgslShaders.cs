@@ -49,6 +49,10 @@ internal static partial class WgslShaders
         @group(0) @binding(12) var pointShadowMap: texture_depth_2d_array;
         // Spot-light shadows: one layer per light, in the order of spotShadows.
         @group(0) @binding(13) var spotShadowMap: texture_depth_2d_array;
+        // Local (point and spot) lights and their clusters, built in C# (LightClusters): one word per cluster (list offset
+        // << 8 | count), then the lists of indices into localLights.
+        @group(0) @binding(14) var<storage, read> localLights: array<Light>;
+        @group(0) @binding(15) var<storage, read> clusters: array<u32>;
 
         struct VIn {
           @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec4f, // TEXCOORD_0 in xy, TEXCOORD_1 in zw
@@ -218,15 +222,48 @@ internal static partial class WgslShaders
           vec2f(0.4432, -0.9751), vec2f(0.5374, -0.4737), vec2f(-0.2650, -0.4189), vec2f(0.7920, 0.1909),
           vec2f(-0.2419, 0.9971), vec2f(-0.8141, 0.9144), vec2f(0.1998, 0.7864), vec2f(0.1438, -0.1410));
 
-        // Shadow visibility of light i at a point: the cascades for the shadow light, the spot map or the cube otherwise.
-        // fine: filtered lookup for surfaces; fog marching takes one tap per step for local lights.
-        fn lightShadow(i: u32, world: vec3f, n: vec3f, fine: bool) -> f32 {
-          let light = g.lights[i];
-          if (i32(i) == i32(g.params.w)) { return shadow(world, n); }
-          return localShadow(light, world, n, fine);
+        // Local lights reaching a point: (first, count, listed). A listed range indexes the cluster lists; otherwise (the
+        // mirror pass, whose view has no clusters) it covers the whole local light array.
+        fn localRange(world: vec3f) -> vec3u {
+          let total = u32(g.clusterParams.w);
+          if (total == 0u) { return vec3u(0u); }
+          if (g.clusterDepth.z < 0.5) { return vec3u(0u, total, 0u); }
+          let clip = g.viewProj * vec4f(world, 1.0);
+          if (clip.w <= 0.0) { return vec3u(0u); }
+          let tiles = g.clusterParams.xy;
+          let cell = clamp(floor((clip.xy / clip.w * 0.5 + 0.5) * tiles), vec2f(0.0), tiles - 1.0);
+          let slice = floor(log(max(clip.w, g.clusterDepth.x) / g.clusterDepth.x) * g.clusterDepth.y);
+          if (slice >= g.clusterParams.z) { return vec3u(0u); }
+          let word = clusters[u32(cell.x) + u32(tiles.x) * (u32(cell.y) + u32(tiles.y) * u32(slice))];
+          return vec3u(word >> 8u, word & 255u, 1u);
         }
 
-        // Shadow visibility of a point or spot light (its slots are in cone.y and cone.z).
+        fn localLight(range: vec3u, k: u32) -> Light {
+          if (range.z == 1u) { return localLights[clusters[range.x + k]]; }
+          return localLights[range.x + k];
+        }
+
+        // Direction to a light and its radiance at a point ([0], [1]): inverse-square falloff (never closer than
+        // sqrt(nearest)), the glTF range window and the spot cone.
+        fn incident(light: Light, p: vec3f, nearest: f32) -> array<vec3f, 2> {
+          if (light.position.w == 0.0) { return array<vec3f, 2>(-light.direction.xyz, light.color.rgb); }
+          let toLight = light.position.xyz - p;
+          let dist = length(toLight);
+          let l = toLight / max(dist, 1e-4);
+          var attenuation = 1.0 / max(dist * dist, nearest);
+          if (light.direction.w > 0.0) { attenuation *= pow(clamp(1.0 - pow(dist / light.direction.w, 4.0), 0.0, 1.0), 2.0); }
+          if (light.position.w == 2.0) { attenuation *= smoothstep(light.cone.x, light.color.w, dot(light.direction.xyz, -l)); }
+          return array<vec3f, 2>(l, light.color.rgb * attenuation);
+        }
+
+        // Shadow visibility of directional light i at a point: the cascades for the shadow light, else none.
+        fn lightShadow(i: u32, world: vec3f, n: vec3f) -> f32 {
+          if (i32(i) == i32(g.params.w)) { return shadow(world, n); }
+          return 1.0;
+        }
+
+        // Shadow visibility of a point or spot light (its slots are in cone.y and cone.z). fine: filtered lookup for
+        // surfaces; fog marching takes one tap per step.
         fn localShadow(light: Light, world: vec3f, n: vec3f, fine: bool) -> f32 {
           if (light.position.w == 1.0 && light.cone.y > 0.5) { return pointShadow(u32(light.cone.y + 0.5) - 1u, light.position.xyz, world, n, fine); }
           if (light.position.w == 2.0 && light.cone.z > 0.5) { return spotShadow(u32(light.cone.z + 0.5) - 1u, light, world, n, fine); }

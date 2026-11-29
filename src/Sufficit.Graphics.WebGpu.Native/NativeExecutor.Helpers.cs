@@ -11,6 +11,9 @@ internal sealed partial class NativeExecutor
     private static BindGroupLayoutEntry StorageEntry(uint binding) =>
         new() { Binding = binding, Visibility = ShaderStage.Vertex, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
 
+    private static BindGroupLayoutEntry FragmentStorageEntry(uint binding) =>
+        new() { Binding = binding, Visibility = ShaderStage.Fragment, Buffer = new BufferBindingLayout { Type = BufferBindingType.ReadOnlyStorage } };
+
     private static BindGroupLayoutEntry TextureEntry(uint binding, TextureSampleType type, TextureViewDimension dimension, bool multisampled = false) =>
         new()
         {

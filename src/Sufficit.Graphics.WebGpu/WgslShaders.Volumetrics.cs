@@ -2,7 +2,7 @@ namespace Sufficit.Graphics.WebGpu;
 
 internal static partial class WgslShaders
 {
-    // Height fog with single scattering from every light: Henyey-Greenstein phase, inverse-square and cone falloff,
+    // Height fog with single scattering from the directional lights and the clustered local lights: Henyey-Greenstein phase, inverse-square and cone falloff,
     // shadow-map visibility for the shadow light and the point lights with cube shadows. Returns in-scattered radiance (rgb) and transmittance (a).
     private const string Volumetrics = """
         fn fogDensity(y: f32) -> f32 { return g.fog.w * exp(-max(y, 0.0) / max(g.fogParams.y, 0.1)); }
@@ -12,23 +12,9 @@ internal static partial class WgslShaders
           return (1.0 - k2) / (4.0 * 3.14159265 * pow(1.0 + k2 - 2.0 * k * cosTheta, 1.5));
         }
 
-        fn lightAt(i: u32, p: vec3f, view: vec3f) -> vec3f {
-          let light = g.lights[i];
-          var l: vec3f;
-          var radiance = light.color.rgb;
-          if (light.position.w == 0.0) {
-            l = -light.direction.xyz;
-          } else {
-            let toLight = light.position.xyz - p;
-            let dist = length(toLight);
-            l = toLight / max(dist, 1e-4);
-            var attenuation = 1.0 / max(dist * dist, 0.25);
-            if (light.direction.w > 0.0) { attenuation *= pow(clamp(1.0 - pow(dist / light.direction.w, 4.0), 0.0, 1.0), 2.0); }
-            if (light.position.w == 2.0) { attenuation *= smoothstep(light.cone.x, light.color.w, dot(light.direction.xyz, -l)); }
-            radiance *= attenuation;
-          }
-          let visibility = lightShadow(i, p, vec3f(0.0), false);
-          return radiance * visibility * phaseHG(dot(view, -l), g.fogParams.x);
+        fn lightAt(light: Light, visibility: f32, p: vec3f, view: vec3f) -> vec3f {
+          let incoming = incident(light, p, 0.25);
+          return incoming[1] * visibility * phaseHG(dot(view, -incoming[0]), g.fogParams.x);
         }
 
         fn volumetrics(origin: vec3f, rayEnd: vec3f, pixel: vec2f) -> vec4f {
@@ -48,7 +34,12 @@ internal static partial class WgslShaders
             let sigma = fogDensity(p.y);
             if (sigma <= 1e-6) { continue; }
             var scattered = ambient * 0.25;
-            for (var i = 0u; i < count; i++) { scattered += lightAt(i, p, view); }
+            for (var i = 0u; i < count; i++) { scattered += lightAt(g.lights[i], lightShadow(i, p, vec3f(0.0)), p, view); }
+            let range = localRange(p);
+            for (var k = 0u; k < range.y; k++) {
+              let light = localLight(range, k);
+              scattered += lightAt(light, localShadow(light, p, vec3f(0.0), false), p, view);
+            }
             let stepTransmittance = exp(-sigma * dl);
             // Energy-conserving integration of in-scattering over the step (Hillaire 2015).
             light += transmittance * scattered * (1.0 - stepTransmittance);

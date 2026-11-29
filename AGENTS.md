@@ -14,8 +14,9 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - Rain, water, wind and volumetric fog are frozen: keep them working, do not extend them.
 - There is one renderer. The Babylon.js backend was removed on 2026-11-29; a browser without WebGPU gets the message
   built by `WebGpuAvailability` (wording decided in C#, facts from the executor's `probe()`), never a second backend.
-- Levels of detail, clustered lighting, GPU culling and render bundles wait for a real-GPU measurement that asks
-  for them (`tools/bench/gpu-bench.mjs`).
+- Levels of detail, GPU culling and render bundles wait for a real-GPU measurement that asks for them
+  (`tools/bench/gpu-bench.mjs`). Clustered lighting was requested by the maintainer and measured in C15k (260 lights on
+  the integrated GPU: 26 to 28 fps clustered, 5 fps looping over every light).
 
 ## Working agreement
 
@@ -48,7 +49,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 ## Architecture rules
 
 - **C# decides, JavaScript executes.** Everything that needs a decision lives in C#: WGSL sources, culling, batching,
-  sorting, cascades, light and shadow matrices, environment preparation, packet layout. The JS executor
+  sorting, cascades, light and shadow matrices, light clusters, environment preparation, packet layout. The JS executor
   (`wwwroot/*.js`) only creates GPU objects by id and replays the frame packet.
 - **The packet is self-describing.** The header carries every section size (header, globals, object, draw and
   shadow-draw sizes, counts, flags). JS must never hard-code a layout constant. A mismatch broke rendering twice.
@@ -110,7 +111,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   flags: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
   validation errors.
-- Viewer query options: `demo=live|forest|lake|night`, `model=<url>`, `clip=`, `preset=fidelity`,
+- Viewer query options: `demo=live|forest|lake|night|lights` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
   and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, packet size and the C#/JS time per frame.

@@ -5,7 +5,7 @@
 // Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--seconds N] [--shots <dir>]
 //        (CHROME=<path> overrides /usr/bin/google-chrome; playwright-core is taken from tests/visual/node_modules,
 //        so run `npm ci --prefix tests/visual` first; DamagedHelmet needs tests/visual/fetch-models.sh <wwwroot>)
-// Last modified: 2026-11-29
+// Last modified: 2026-11-29 (many-lights scenarios)
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -27,6 +27,8 @@ const scenarios = [
   { name: "forest with wind", query: "demo=forest&count=2000" },
   { name: "lake", query: "demo=lake" },
   { name: "night", query: "demo=night" },
+  { name: "lights (104 moving lights, clustered)", query: "demo=lights" },
+  { name: "lights (260 moving lights, clustered)", query: "demo=lights&count=256" },
   { name: "live (scene edited every 250 ms)", query: "demo=live", click: true },
   { name: "DamagedHelmet", query: "model=models/DamagedHelmet.glb", model: "models/DamagedHelmet.glb", click: true }];
 

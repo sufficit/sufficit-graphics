@@ -33,6 +33,21 @@ internal static partial class WgslShaders
           return mat3x3f(t * scale, -b * scale, n);
         }
 
+        // Shading inputs of a surface point, shared by every light.
+        struct Surface {
+          n: vec3f, coatN: vec3f, v: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32, lobe: Lobe,
+          sheenColor: vec3f, sheenRoughness: f32, sheenScale: f32, coatFresnel: f32, coat: f32, coatRoughness: f32,
+        };
+
+        // Light reflected towards the viewer from one light ([0] direction to the light, [1] incident radiance).
+        fn shade(s: Surface, light: array<vec3f, 2>, visibility: f32) -> vec3f {
+          let l = light[0];
+          var layered = brdf(s.n, s.v, l, s.diffuseColor, s.f0, s.f90, s.roughness, s.lobe) * s.sheenScale
+            + sheenLobe(s.n, s.v, l, s.sheenColor, s.sheenRoughness);
+          layered = layered * (1.0 - s.coatFresnel) + vec3f(s.coat * 0.04 * ggxSpecular(s.coatN, s.v, l, s.coatRoughness));
+          return layered * light[1] * visibility;
+        }
+
         @fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
           // Each slot has its own UV set and transform. Sample everything before any branch: derivatives need uniform
           // control flow.
@@ -134,30 +149,17 @@ internal static partial class WgslShaders
               lobe.irid = vec4f(iridescence(1.0, m.iridescence.y, clamp(dot(n, v), 1e-4, 1.0), thickness, f0), film);
             }
             var direct = vec3f(0.0);
+            let surface = Surface(n, coatN, v, diffuseColor, f0, f90, roughness, lobe, sheenColor, sheenRoughness, sheenScale, coatFresnel, coat,
+              coatRoughness);
+            // Directional lights from the globals, then the local lights of this point's cluster.
             let count = u32(g.params.z);
             for (var i = 0u; i < count; i++) {
-              let light = g.lights[i];
-              var l: vec3f;
-              var radiance = light.color.rgb;
-              if (light.position.w == 0.0) {
-                l = -light.direction.xyz;
-              } else {
-                let toLight = light.position.xyz - in.world;
-                let dist = length(toLight);
-                l = toLight / max(dist, 1e-4);
-                var attenuation = 1.0 / max(dist * dist, 1e-4);
-                if (light.direction.w > 0.0) {
-                  attenuation *= pow(clamp(1.0 - pow(dist / light.direction.w, 4.0), 0.0, 1.0), 2.0);
-                }
-                if (light.position.w == 2.0) {
-                  attenuation *= smoothstep(light.cone.x, light.color.w, dot(light.direction.xyz, -l));
-                }
-                radiance *= attenuation;
-              }
-              let visibility = lightShadow(i, in.world, geometric, true);
-              var layered = brdf(n, v, l, diffuseColor, f0, f90, roughness, lobe) * sheenScale + sheenLobe(n, v, l, sheenColor, sheenRoughness);
-              layered = layered * (1.0 - coatFresnel) + vec3f(coat * 0.04 * ggxSpecular(coatN, v, l, coatRoughness));
-              direct += layered * radiance * visibility;
+              direct += shade(surface, incident(g.lights[i], in.world, 1e-4), lightShadow(i, in.world, geometric));
+            }
+            let range = localRange(in.world);
+            for (var k = 0u; k < range.y; k++) {
+              let light = localLight(range, k);
+              direct += shade(surface, incident(light, in.world, 1e-4), localShadow(light, in.world, geometric, true));
             }
             var ambient: vec3f;
             if (g.ibl.z > 0.5) {

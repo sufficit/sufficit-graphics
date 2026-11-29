@@ -42,7 +42,10 @@ class Executor {
       { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: {} }, storage(10),
       { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: {} },
       { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } },
-      { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } }] });
+      { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } },
+      // Local lights and their clusters (C# builds both; see LightClusters).
+      { binding: 14, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } },
+      { binding: 15, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } }] });
     // Scene depth as decided by C# (reverse-Z: float depth, cleared to the far value, "greater" test).
     this.depthState = options.depth;
     this.envSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
@@ -364,6 +367,9 @@ class Executor {
     const weightOffset = jointOffset + joints * 64, instanceOffset = weightOffset + weightCount * 4;
     const drawOffset = instanceOffset + instanceCount * 4, shadowOffset = drawOffset + draws * DRAW * 4;
     const reflectionOffset = shadowOffset + (passes + shadowDraws * SHADOW_DRAW) * 4, waterOffset = reflectionOffset + reflectionDraws * DRAW * 4;
+    // Local lights and cluster words come last; a section of size 0 means "unchanged, keep the previous copy".
+    const [localLights, LIGHT, clusterWords] = [words[30], words[31], words[32]];
+    const lightOffset = waterOffset + waters * WATER * 4, clusterOffset = lightOffset + localLights * LIGHT * 4;
     const device = this.device;
     device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
     if (mirrored) device.queue.writeBuffer(this.reflectionGlobals, 0, packet, (HEADER + GLOBALS) * 4, GLOBALS * 4);
@@ -385,6 +391,9 @@ class Executor {
     }
     grew = grew | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64) | this.ensureStorage("weightBuffer", Math.max(1, weightCount) * 4)
       | this.ensureStorage("instanceBuffer", Math.max(1, instanceCount) * 4);
+    // The output pass (fog) also reads the light buffers: rebuild its bind group when they are replaced.
+    const lightsGrew = this.ensureStorage("localLightBuffer", Math.max(1, localLights) * LIGHT * 4) | this.ensureStorage("clusterBuffer", Math.max(1, clusterWords) * 4);
+    if (lightsGrew) { grew = true; this.outputGroup = null; }
     if (grew || !this.bindGroup0) {
       const entries = (globals, shadowView, pointView, spotView) => [
         { binding: 0, resource: { buffer: globals } }, { binding: 1, resource: { buffer: this.objectBuffer } },
@@ -392,7 +401,8 @@ class Executor {
         { binding: 4, resource: { buffer: this.weightBuffer } }, { binding: 5, resource: shadowView }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
         { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } },
-        { binding: 11, resource: this.sceneColor.createView() }, { binding: 12, resource: pointView }, { binding: 13, resource: spotView }];
+        { binding: 11, resource: this.sceneColor.createView() }, { binding: 12, resource: pointView }, { binding: 13, resource: spotView },
+        { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }];
       const shadowArray = this.shadowMap.createView({ dimension: "2d-array" });
       const pointArray = this.pointShadowMap.createView({ dimension: "2d-array" });
       const spotArray = this.spotShadowMap.createView({ dimension: "2d-array" });
@@ -409,6 +419,8 @@ class Executor {
     if (joints) device.queue.writeBuffer(this.jointBuffer, 0, packet, jointOffset, joints * 64);
     if (weightCount) device.queue.writeBuffer(this.weightBuffer, 0, packet, weightOffset, weightCount * 4);
     if (instanceCount) device.queue.writeBuffer(this.instanceBuffer, 0, packet, instanceOffset, instanceCount * 4);
+    if (localLights) device.queue.writeBuffer(this.localLightBuffer, 0, packet, lightOffset, localLights * LIGHT * 4);
+    if (clusterWords) device.queue.writeBuffer(this.clusterBuffer, 0, packet, clusterOffset, clusterWords * 4);
 
     const encoder = device.createCommandEncoder();
     // One depth pass per cascade into its layer of the cascade array, one per spot light into the spot array, then one per
@@ -450,7 +462,8 @@ class Executor {
         { binding: 5, resource: this.shadowMap.createView({ dimension: "2d-array" }) }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
         { binding: 12, resource: this.pointShadowMap.createView({ dimension: "2d-array" }) },
-        { binding: 13, resource: this.spotShadowMap.createView({ dimension: "2d-array" }) }] }),
+        { binding: 13, resource: this.spotShadowMap.createView({ dimension: "2d-array" }) },
+        { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
         { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];
     const output = encoder.beginRenderPass({ colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });

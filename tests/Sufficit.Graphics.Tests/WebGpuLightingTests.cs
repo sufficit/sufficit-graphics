@@ -35,14 +35,17 @@ public class WebGpuLightingTests
     {
         var scene = Box();
         scene.Add(new Node("lamp") { Translation = new(0, 3, 0), Light = new Light { Kind = LightKind.Spot, Intensity = 40, Range = 10, InnerConeAngle = .2f, OuterConeAngle = .5f } });
-        var w = Frame(scene);
-        Assert.Equal(1, w[G + 30]);
+        var p = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(new OrbitCamera(), 1, new SceneLighting()));
+        var w = p.Words;
+        Assert.Equal(0, w[G + 30]);  // no directional lights in the globals
+        Assert.Equal(1, w[G + GlobalsLayout.ClusterParams + 3]); // one clustered local light
+        Assert.Equal(1, p.Header(30));
         Assert.Equal(-1, w[G + 31]); // without directional lights there are no cascades
         Assert.Equal(0, w[G + 51]);
         Assert.Equal(1, w[G + GlobalsLayout.SpotShadowParams]); // the spot light has its own shadow map (its cone reaches the screen)
-        Assert.Equal(1, w[G + 52 + 14]);
+        Assert.Equal(1, w[p.LocalLight(0) + 14]);
         Assert.Equal(0, w[G + 20]);  // no hemisphere with scene lights
-        var light = G + 52;
+        var light = p.LocalLight(0);
         Assert.Equal(new Vector3(0, 3, 0), new Vector3(w[light], w[light + 1], w[light + 2]));
         Assert.Equal(2, w[light + 3]);
         Assert.Equal(10, w[light + 7]);

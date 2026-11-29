@@ -10,7 +10,7 @@ internal sealed partial class FrameBuilder
     private ShadowSetup PrepareShadow(SceneLighting lighting, List<Node> lights, BoundingBox casters, OrbitCamera camera, float aspect)
     {
         if (!lighting.Shadows) return ShadowSetup.Disabled(-1);
-        if (lights.Count == 0)
+        if (lights.Count == 0 && _localLights.Count == 0)
             return lighting.SunIntensity > 0 ? Cascades(0, Vector3.Normalize(lighting.SunDirection), camera, aspect, lighting, casters) : ShadowSetup.Disabled(-1);
         for (var i = 0; i < lights.Count; i++)
             if (lights[i].Light!.Kind == LightKind.Directional)
@@ -25,12 +25,14 @@ internal sealed partial class FrameBuilder
         Write(g.Slice(GlobalsLayout.ViewProj, 16), viewProj);
         Set(g, GlobalsLayout.CameraPos, new Vector4(cameraPosition, 1));
         var ibl = lighting.EnvironmentSH is not null;
-        var hemi = lights.Count == 0 && !ibl ? lighting.HemisphereIntensity : 0;
+        // Without scene lights: the default sun and the hemisphere (unless image-based lighting replaces it).
+        var unlit = lights.Count == 0 && _localLights.Count == 0;
+        var hemi = unlit && !ibl ? lighting.HemisphereIntensity : 0;
         Set(g, GlobalsLayout.SkyColor, new Vector4(lighting.SkyColor * hemi, (float)lighting.ToneMapping));
         Set(g, GlobalsLayout.GroundColor, new Vector4(lighting.GroundColor * hemi, 0));
 
         var count = 0;
-        if (lights.Count == 0 && lighting.SunIntensity > 0)
+        if (unlit && lighting.SunIntensity > 0)
         {
             WriteLight(g.Slice(GlobalsLayout.Lights, GlobalsLayout.Light), 0, Vector3.Zero, Vector3.Normalize(lighting.SunDirection), 0, lighting.SunColor * lighting.SunIntensity, 0, 0);
             count = 1;
@@ -40,10 +42,8 @@ internal sealed partial class FrameBuilder
             var light = lights[i].Light!;
             var world = World(lights[i]);
             var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
-            var spot = SpotSlot(spotShadows, i);
-            WriteLight(g.Slice(GlobalsLayout.Lights + count * GlobalsLayout.Light, GlobalsLayout.Light), (int)light.Kind, world.Translation, direction, light.Range ?? 0,
-                light.Color * light.Intensity, MathF.Cos(light.InnerConeAngle), MathF.Cos(light.OuterConeAngle),
-                PointSlot(pointShadows, i), spot, spot > 0 ? spotShadows[spot - 1].TexelPerMetre : 0);
+            WriteLight(g.Slice(GlobalsLayout.Lights + count * GlobalsLayout.Light, GlobalsLayout.Light), (int)light.Kind, world.Translation, direction, 0,
+                light.Color * light.Intensity, 0, 0);
             count++;
         }
         Set(g, GlobalsLayout.SpotShadowParams, new Vector4(spotShadows.Count, 0, 1f / Math.Max(16, lighting.SpotShadowMapSize), 0));
@@ -53,6 +53,7 @@ internal sealed partial class FrameBuilder
         for (var p = 0; p < pointShadows.Count; p++)
             for (var f = 0; f < 6; f++) Write(g.Slice(GlobalsLayout.PointShadows + (p * 6 + f) * 16, 16), pointShadows[p].Faces[f]);
         Set(g, GlobalsLayout.Params, new Vector4(lighting.Exposure, 1 / lighting.Gamma, count, shadow.LightIndex));
+        WriteClusterGlobals(g, clustered: true);
 
         // The shadow matrix of the pass is cascade 0 here; each cascade's globals copy overrides it.
         var enabled = shadow.Enabled && shadowsDrawn;

@@ -19,10 +19,10 @@ internal static class GlobalsLayout
         ("cameraPos", "vec4f", Vec4, ""),
         ("skyColor", "vec4f", Vec4, "hemispheric upper colour * intensity; w tone mapping (0 none, 1 Khronos PBR Neutral)"),
         ("groundColor", "vec4f", Vec4, "hemispheric lower colour * intensity"),
-        ("params", "vec4f", Vec4, "x exposure, y 1/gamma, z light count, w shadow light index"),
+        ("params", "vec4f", Vec4, "x exposure, y 1/gamma, z directional light count, w cascade shadow light index"),
         ("shadowViewProj", "mat4x4f", Mat4, "first cascade (shadow passes read their own matrix, group 2)"),
         ("shadowParams", "vec4f", Vec4, "x depth bias, y cascade count, z texel size, w enabled"),
-        ("lights", $"array<Light, {FrameBuilder.MaxLights}>", LightWords * FrameBuilder.MaxLights, ""),
+        ("lights", $"array<Light, {FrameBuilder.MaxLights}>", LightWords * FrameBuilder.MaxLights, "directional lights (point and spot lights are clustered)"),
         ("clear", "vec4f", Vec4, "display-space background colour"),
         ("ibl", "vec4f", Vec4, "x intensity, y specular mip count - 1, z enabled, w rotation around +Y"),
         ("sh", "array<vec4f, 9>", Vec4 * 9, "diffuse irradiance / π (SH9)"),
@@ -44,6 +44,8 @@ internal static class GlobalsLayout
         ("spotShadowParams", "vec4f", Vec4, "x shadowed spot lights, z texel (1 / map size)"),
         ("spotShadows", $"array<mat4x4f, {FrameBuilder.MaxSpotShadows}>", Mat4 * FrameBuilder.MaxSpotShadows, "one projection per shadowed spot light"),
         ("localShadowBias", "vec4f", Vec4, "point and spot lights, in texels: x depth bias, y slope bias, z normal offset, w filter radius"),
+        ("clusterParams", "vec4f", Vec4, "x tiles across, y tiles up, z depth slices, w local lights (see LightClusters)"),
+        ("clusterDepth", "vec4f", Vec4, "x near edge of the first slice (m), y slices per unit of ln(depth / near), z clustered view (0: loop over every local light)"),
     ];
 
     /// <summary>Offsets in 32-bit words from the start of the block.</summary>
@@ -54,7 +56,7 @@ internal static class GlobalsLayout
         Fog = Offset("fog"), FogParams = Offset("fogParams"), ClipPlane = Offset("clipPlane"), Cascades = Offset("cascades"),
         CascadeInfo = Offset("cascadeInfo"), Ao = Offset("ao"), Bloom = Offset("bloom"), PointShadowParams = Offset("pointShadowParams"),
         PointShadows = Offset("pointShadows"), SpotShadowParams = Offset("spotShadowParams"), SpotShadows = Offset("spotShadows"),
-        LocalShadowBias = Offset("localShadowBias");
+        LocalShadowBias = Offset("localShadowBias"), ClusterParams = Offset("clusterParams"), ClusterDepth = Offset("clusterDepth");
 
     /// <summary>Size of one light in words (see the WGSL <c>Light</c> struct).</summary>
     internal const int Light = LightWords;

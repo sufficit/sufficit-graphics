@@ -10,7 +10,7 @@ internal readonly record struct PacketLayout
     /// <summary>Reads the header of <paramref name="words"/>.</summary>
     internal PacketLayout(ReadOnlySpan<uint> words)
     {
-        if (words.Length < 30 || words[0] < 30 || words.Length < words[0])
+        if (words.Length < 33 || words[0] < 33 || words.Length < words[0])
             throw new ArgumentException("The packet is shorter than its header.", nameof(words));
         (Header, Draws, Objects, Joints, Weights, ShadowDraws, Globals, InstancesDrawn) =
             ((int)words[0], (int)words[1], (int)words[2], (int)words[3], (int)words[4], (int)words[5], (int)words[6], (int)words[7]);
@@ -20,6 +20,7 @@ internal readonly record struct PacketLayout
             (words[16], (int)words[17], (int)words[18], (int)words[19], words[20] == 1, (int)words[21], (int)words[22], (int)words[23]);
         (PointFaceSize, PointLayers, CascadeLayers) = (words[24], words[25], words[26]);
         (Spots, SpotSize, SpotLayers) = ((int)words[27], words[28], words[29]);
+        (LocalLights, LightSize, ClusterWords) = ((int)words[30], (int)words[31], (int)words[32]);
         PassOffset = (Header + Globals * (Mirrored ? 2 : 1)) * 4;
         ObjectOffset = PassOffset + Passes * 64;
         JointOffset = ObjectOffset + (Runs * 2 + Objects * ObjectSize) * 4;
@@ -29,8 +30,18 @@ internal readonly record struct PacketLayout
         ShadowOffset = DrawOffset + Draws * DrawSize * 4;
         ReflectionOffset = ShadowOffset + (Passes + ShadowDraws * ShadowDrawSize) * 4;
         WaterOffset = ReflectionOffset + ReflectionDraws * DrawSize * 4;
-        Length = WaterOffset + Waters * WaterSize * 4;
+        // Local lights and cluster words come last; a section of size 0 means "unchanged, keep the previous copy".
+        LightOffset = WaterOffset + Waters * WaterSize * 4;
+        ClusterOffset = LightOffset + LocalLights * LightSize * 4;
+        Length = ClusterOffset + ClusterWords * 4;
     }
+
+    /// <summary>Local (point and spot) lights carried by this packet (0: unchanged).</summary>
+    internal int LocalLights { get; }
+    /// <summary>Words per local light.</summary>
+    internal int LightSize { get; }
+    /// <summary>Cluster words (grid, then light lists) carried by this packet (0: unchanged).</summary>
+    internal int ClusterWords { get; }
 
     /// <summary>Header and globals sizes in words.</summary>
     internal int Header { get; }
@@ -114,6 +125,10 @@ internal readonly record struct PacketLayout
     internal int ReflectionOffset { get; }
     /// <inheritdoc cref="PassOffset" />
     internal int WaterOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int LightOffset { get; }
+    /// <inheritdoc cref="PassOffset" />
+    internal int ClusterOffset { get; }
     /// <summary>Total bytes described by the header (equals the packet size).</summary>
     internal int Length { get; }
 }

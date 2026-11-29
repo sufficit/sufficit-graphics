@@ -69,6 +69,7 @@
     }
 
     private LiveDemo? _live;
+    private LightsDemo? _lights;
     private double _statusClock;
     private int _clipIndex;
 
@@ -96,6 +97,17 @@
             _scene = NightDemo.Create();
             _status = "night";
             query.TryAdd("envint", "0.03");
+            _query = query;
+            ApplyWeather(_scene, query);
+            return;
+        }
+        if (query.GetValueOrDefault("demo") == "lights")
+        {
+            _demo = null;
+            _lights = new LightsDemo(int.TryParse(query.GetValueOrDefault("count"), out var lamps) ? lamps : 96);
+            _scene = _lights.Scene;
+            _status = $"lights: {_lights.Lights} lights";
+            query.TryAdd("envint", "0.05");
             _query = query;
             ApplyWeather(_scene, query);
             return;
@@ -299,6 +311,7 @@
     private async ValueTask Frame(double seconds)
     {
         if (_live is not null) { _live.Update(seconds); _status = $"live: {_live.Added} shapes added, {_live.Scene.Nodes.Count - 1} alive"; }
+        if (_lights is not null && !_query.ContainsKey("still")) _lights.Update(seconds);
         if (_demo is not null) _demo.Update(seconds);
         else if (_scene is { Animations.Count: > 0 }) _player.Update((float)seconds);
 

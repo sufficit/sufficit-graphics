@@ -34,7 +34,7 @@ internal sealed partial class NativeExecutor : IDisposable
     private Buffer _globalsBuffer, _morphBuffer;
     private Texture _envCube, _envLut;
     private Texture? _shadowMap, _pointShadowMap, _spotShadowMap;
-    private Buffer? _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer;
+    private Buffer? _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _localLightBuffer, _clusterBuffer;
     private BindGroup? _bindGroup0, _bindGroup0Shadow, _bindGroup0Reflection, _shadowPassGroup;
     private BindGroup[]? _outputGroup;
     private bool _needFull;
@@ -60,7 +60,9 @@ internal sealed partial class NativeExecutor : IDisposable
                 TextureEntry(9, TextureSampleType.Float, TextureViewDimension.D2), StorageEntry(10),
                 TextureEntry(11, TextureSampleType.Float, TextureViewDimension.D2),
                 TextureEntry(12, TextureSampleType.Depth, TextureViewDimension.D2Array),
-                TextureEntry(13, TextureSampleType.Depth, TextureViewDimension.D2Array)]
+                TextureEntry(13, TextureSampleType.Depth, TextureViewDimension.D2Array),
+                // Local lights and their clusters (C# builds both; see LightClusters).
+                FragmentStorageEntry(14), FragmentStorageEntry(15)]
         });
         _envSampler = CreateSampler(FilterMode.Linear, AddressMode.ClampToEdge, AddressMode.ClampToEdge);
         _envCube = CreateTexture(1, 1, 6, Hdr, TextureUsage.TextureBinding);
@@ -149,7 +151,8 @@ internal sealed partial class NativeExecutor : IDisposable
         _target?.Destroy();
         _target = null;
         foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _spotShadowMap, _shadowStandIn }) texture?.Destroy();
-        foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals })
+        foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals,
+            _localLightBuffer, _clusterBuffer })
             buffer?.Destroy();
     }
 }

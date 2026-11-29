@@ -27,6 +27,8 @@ public class NativePacketTests
             Assert.Equal(reader.WeightsOffset * 4, layout.WeightOffset);
             Assert.Equal(reader.ShadowPasses, layout.Passes);
             Assert.Equal(reader.ShadowCountsOffset * 4, layout.ShadowOffset);
+            Assert.Equal(reader.LocalLightsOffset * 4, layout.LightOffset);
+            Assert.Equal(reader.ClustersOffset * 4, layout.ClusterOffset);
         }
     }
 
@@ -45,6 +47,7 @@ public class NativePacketTests
         Assert.True(layout.Draws > layout.OpaqueDraws);   // blended and transmissive draws follow the opaque ones
         Assert.Equal(6, layout.PointFaces);               // one shadowed lantern
         Assert.Equal(1, layout.Spots);                    // and one shadowed spot light
+        Assert.True(layout.LocalLights >= 2 && layout.LightSize == 16 && layout.ClusterWords > 0);   // clustered local lights
         Assert.Equal(layout.Cascades + 7, layout.Passes);
         Assert.True(layout.Cascades > 0);
         Assert.True(layout.RainDrops > 0);

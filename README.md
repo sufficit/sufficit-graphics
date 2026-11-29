@@ -199,10 +199,10 @@ a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain
 | Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) |
 | Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, SH9 diffuse, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox |
 | Output | Linear HDR target (MSAA), specular anti-aliasing, alpha-to-coverage, SSAO, bloom, output pass with PBR Neutral, AgX or ACES and the exact sRGB curve |
-| Lights | Up to 8 glTF punctual lights (candela/lux per spec), shadow map from the first directional light |
+| Lights | glTF punctual lights (candela/lux per spec): up to 8 directional lights, and up to 4,096 point and spot lights with clustered forward shading (16x9x24 clusters built in C#) |
 | Morph targets | Yes (GPU, weights per frame from C#) |
 | Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam |
-| Light effects | Cascaded sun shadows (up to 4, texel-snapped), spot-light shadows, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
+| Light effects | Cascaded sun shadows (up to 4, texel-snapped), shadows for the strongest spot (up to 8) and point lights (up to 4, cube maps) with Poisson filtering, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
 | Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
 | Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume` (factors), `unlit`, `emissive_strength` |
 | Missing | Textures of the KHR material extensions, second UV set, render bundles, GPU culling |

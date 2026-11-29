@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Sufficit.Graphics.Geometry;
 
 namespace Sufficit.Graphics.WebGpu;
@@ -7,6 +8,8 @@ internal sealed partial class FrameBuilder
 {
     /// <summary>Most point lights with cube shadows in one frame (six layers each).</summary>
     internal const int MaxPointShadows = 4;
+
+    private readonly List<PointShadow> _pointShadows = [], _pointShadowPool = [];
 
     // Faces are widened so that three texels on each side lie beyond 90°: the Poisson filter (1.5 texels, plus the bilinear
     // footprint) stays inside one face.
@@ -25,12 +28,15 @@ internal sealed partial class FrameBuilder
     /// (intensity over the squared distance to the camera), and builds the six face projections of each. Faces are
     /// three texels per side wider than 90° so the filter never reads past a face edge.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private List<PointShadow> PreparePointShadows(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
     {
-        var result = new List<PointShadow>();
+        var result = _pointShadows;
+        result.Clear();
         var budget = Math.Clamp(lighting.PointShadows, 0, MaxPointShadows);
         if (!lighting.Shadows || budget == 0) return result;
-        var candidates = new List<(int Index, Node Node, Vector3 Position, float Reach, float Score)>();
+        var candidates = _shadowCandidates;
+        candidates.Clear();
         for (var i = 0; i < lights.Count; i++)
         {
             var light = lights[i].Light!;
@@ -39,18 +45,24 @@ internal sealed partial class FrameBuilder
             var reach = PointReach(light);
             if (!cameraFrustum.Intersects(new BoundingBox(position - new Vector3(reach), position + new Vector3(reach)))) continue;
             var peak = Math.Max(light.Color.X, Math.Max(light.Color.Y, light.Color.Z)) * light.Intensity;
-            candidates.Add((i, lights[i], position, reach, peak / Math.Max(1, Vector3.DistanceSquared(position, eye))));
+            candidates.Add((i, peak / Math.Max(1, Vector3.DistanceSquared(position, eye))));
         }
-        candidates.Sort(static (a, b) => b.Score.CompareTo(a.Score));
+        // Strongest first; equal scores keep the light order, so the choice is deterministic.
+        candidates.Sort(static (a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Index - b.Index);
         var size = Math.Max(16, lighting.PointShadowMapSize);
         var fov = 2 * MathF.Atan(1 + PointFaceMargin / size);
-        foreach (var (index, node, position, reach, _) in candidates.Take(budget))
+        for (var c = 0; c < Math.Min(budget, candidates.Count); c++)
         {
+            var index = candidates[c].Index;
+            var position = World(lights[index]).Translation;
+            var reach = PointReach(lights[index].Light!);
             var projection = Matrix4x4.CreatePerspectiveFieldOfView(fov, 1, Math.Max(.02f, reach * .005f), reach);
-            var faces = new Matrix4x4[6];
+            if (_pointShadowPool.Count == result.Count) _pointShadowPool.Add(new PointShadow());
+            var shadow = _pointShadowPool[result.Count];
+            (shadow.LightIndex, shadow.Node) = (index, lights[index]);
             for (var f = 0; f < 6; f++)
-                faces[f] = Matrix4x4.CreateLookAt(position, position + CubeFaces[f].Forward, CubeFaces[f].Up) * projection;
-            result.Add(new PointShadow(index, node, position, faces));
+                shadow.Faces[f] = Matrix4x4.CreateLookAt(position, position + CubeFaces[f].Forward, CubeFaces[f].Up) * projection;
+            result.Add(shadow);
         }
         return result;
     }

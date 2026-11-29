@@ -38,14 +38,14 @@ public class WebGpuSpotShadowTests
         Assert.Equal(1024, p.Header(28));
         Assert.Equal(4, p.Header(29));                   // layer capacity is the default budget
         Assert.Equal(3, p.Words[G + GlobalsLayout.SpotShadowParams]);
-        var slots = Enumerable.Range(0, 3).Select(i => (int)p.Words[G + 52 + i * 16 + 14]).OrderBy(s => s).ToArray();
+        var slots = Enumerable.Range(0, 3).Select(i => (int)p.Words[p.LocalLight(i) + 14]).OrderBy(s => s).ToArray();
         Assert.Equal([1, 2, 3], slots);
         // Each spot pass looks down at its own crate and draws casters; its matrix is also in the globals.
         var counts = Enumerable.Range(0, p.ShadowPasses).Select(i => (int)p.U(p.ShadowCountsOffset + i)).ToArray();
         for (var s = 0; s < 3; s++)
         {
             Assert.True(counts[s] > 0);
-            var light = G + 52 + s * 16;
+            var light = p.LocalLight(s);
             var matrix = p.ShadowPassMatrix((int)p.Words[light + 14] - 1);
             var clip = Vector4.Transform(new Vector4(p.Words[light], .5f, p.Words[light + 2], 1), matrix);
             Assert.InRange(clip.X / clip.W, -.1f, .1f);
@@ -63,7 +63,7 @@ public class WebGpuSpotShadowTests
         var p = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(camera, 1, new SceneLighting { SpotShadows = 2 }));
         Assert.Equal(2, p.Header(27));
         Assert.Equal(2, p.Header(29));
-        var slots = Enumerable.Range(0, 4).Select(i => p.Words[G + 52 + i * 16 + 14]).ToArray();
+        var slots = Enumerable.Range(0, 4).Select(i => p.Words[p.LocalLight(i) + 14]).ToArray();
         Assert.Equal(0, slots[0]);                        // weakest
         Assert.Equal(1, slots[1]);                        // strongest on screen first
         Assert.Equal(2, slots[2]);
@@ -104,6 +104,6 @@ public class WebGpuSpotShadowTests
         // The spot's texel width per metre matches its projection: 2 tan(fov / 2) / size.
         var clip = Vector4.Transform(new Vector4(.1f, 4, 0, 1), p.ShadowPassMatrix(0));   // 1 m below the lamp, 10 cm aside
         var tan = .1f / new Vector2(clip.X / clip.W, clip.Y / clip.W).Length();
-        Assert.Equal(2 * tan / 1024, p.Words[G + 52 + 15], 5);
+        Assert.Equal(2 * tan / 1024, p.Words[p.LocalLight(0) + 15], 5);
     }
 }

@@ -94,7 +94,7 @@ public class WebGpuShadowTests
         Assert.Equal(512, p.Header(24));
         Assert.Equal(12, p.Header(25));                 // two budgeted lights by default
         Assert.Equal(1, p.Words[G + 352]);              // one shadowed point light
-        Assert.Equal(1, p.Words[G + 52 + 13]);          // the light points at cube slot 0
+        Assert.Equal(1, p.Words[p.LocalLight(0) + 13]); // the light points at cube slot 0
         // The crate at +X of the light lands inside the +X face (pass after the cascade and spot passes) and in front of it.
         var cascades = p.Header(21) + p.Header(27);
         var face = p.ShadowPassMatrix(cascades);
@@ -122,7 +122,7 @@ public class WebGpuShadowTests
         var camera = new OrbitCamera { Radius = 8, Beta = 1.2f, Far = 1000 };
         var p = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(camera, 1, new SceneLighting { PointShadows = 2 }));
         Assert.Equal(12, p.Header(23));
-        var slots = Enumerable.Range(0, 4).Select(i => p.Words[G + 52 + i * 16 + 13]).ToArray();
+        var slots = Enumerable.Range(0, 4).Select(i => p.Words[p.LocalLight(i) + 13]).ToArray();
         Assert.Equal(2, slots.Count(s => s > 0));
         Assert.Equal(0, slots[3]);                       // behind the camera, 400 m away: no cube shadow
         Assert.Equal(0, new PacketReader(new FrameBuilder(scene, new GpuResources(scene))

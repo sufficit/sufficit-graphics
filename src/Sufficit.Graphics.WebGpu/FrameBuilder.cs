@@ -14,7 +14,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 30, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
+    internal const int HeaderWords = 34, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
 
     /// <summary>Size of the globals block in words (see <see cref="GlobalsLayout"/>).</summary>
     internal static int GlobalWords => GlobalsLayout.Words;
@@ -90,12 +90,12 @@ internal sealed partial class FrameBuilder
         var (lights, joints, weights, instances, draws, shadowDraws, shadowCounts, passMatrices) =
             (_visibleLights, _joints, _weights, _instances, _draws, _shadowDraws, _shadowCounts, _passMatrices);
         lights.Clear(); joints.Clear(); weights.Clear(); instances.Clear(); draws.Clear(); shadowDraws.Clear(); shadowCounts.Clear(); passMatrices.Clear();
-        foreach (var light in _lights)
-            if (lights.Count < MaxLights && IsVisible(light)) lights.Add(light);
+        // Directional lights go to the globals; point and spot lights are clustered (and budgeted for shadows).
+        GatherLights(lights, _localLights);
         var items = Collect(view, joints, out var sceneBounds);
         var shadow = PrepareShadow(lighting, lights, sceneBounds, camera, aspect);
-        var spotShadows = PrepareSpotShadows(lighting, lights, cameraFrustum, camera.Position);
-        var pointShadows = PreparePointShadows(lighting, lights, cameraFrustum, camera.Position);
+        var spotShadows = PrepareSpotShadows(lighting, _localLights, cameraFrustum, camera.Position);
+        var pointShadows = PreparePointShadows(lighting, _localLights, cameraFrustum, camera.Position);
         WriteSlots(items, weights);
 
         // Opaque: cull, then batch equal draws into instanced draws.
@@ -140,6 +140,7 @@ internal sealed partial class FrameBuilder
                 shadowCounts.Add(AddShadowPass(items, matrix, point, instances, shadowDraws));
                 passMatrices.Add(matrix);
             }
+        var local = PrepareLocalLights(view, projection, camera, pointShadows, spotShadows, full);
         var water = CollectWater(cameraFrustum);
         var reflection = PrepareReflection(water, view, projection, camera.Position, items, instances);
         // After a structure change, slots of (node, primitive) pairs that are gone return to the free list.
@@ -153,7 +154,8 @@ internal sealed partial class FrameBuilder
         LastInstances = drawn;
         var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;
         var words = Packet(HeaderWords + GlobalWords + reflectionGlobals + passMatrices.Count * 16 + shadowCounts.Count + runs.Count * 2 + objectCount * ObjectWords + joints.Count * 16
-            + weights.Count + instances.Count + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words);
+            + weights.Count + instances.Count + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words
+            + local.Lights * GlobalsLayout.Light + local.ClusterWords);
         // Self-describing header: 0 header size, 1 draws, 2 updated objects, 3 joints, 4 weights, 5 shadow draws,
         // 6 globals size, 7 instances drawn, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws,
         // 12 water surfaces, 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present,
@@ -161,9 +163,11 @@ internal sealed partial class FrameBuilder
         // 21 cascade shadow passes, 22 bloom mip levels (0 disables bloom), 23 point-shadow face passes (six per light, after
         // the spot passes), 24 point-shadow face size in texels, 25 point-shadow layer capacity (six per budgeted light, at
         // least one), 26 cascade layer capacity, 27 spot-shadow passes (after the cascades), 28 spot-shadow map size in
-        // texels, 29 spot-shadow layer capacity (the budget, at least one). Every shadow pass has a 16-word matrix after the
-        // globals, a draw count after the main draws and its draws in the shadow draw list; pass i < [21] renders cascade
-        // layer i, the next [27] render spot layer i - [21], the others point-shadow layer i - [21] - [27].
+        // texels, 29 spot-shadow layer capacity (the budget, at least one), 30 local lights in this packet, 31 local light
+        // size, 32 cluster words in this packet (grid, then light lists; see LightClusters), 33 reserved. Every shadow pass
+        // has a 16-word matrix after the globals, a draw count after the main draws and its draws in the shadow draw list;
+        // pass i < [21] renders cascade layer i, the next [27] render spot layer i - [21], the others point-shadow layer
+        // i - [21] - [27]. The local lights and the clusters come last; each is sent only when it changed (0: keep the copy).
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
             (uint)(shadowDraws.Count / ShadowDrawWords), (uint)GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
@@ -171,7 +175,8 @@ internal sealed partial class FrameBuilder
             water.Count > 0 || transmissive ? 1u : 0u, (uint)cascadePasses, lighting.Bloom > 0 ? 6u : 0u,
             (uint)(shadowCounts.Count - cascadePasses - spotPasses), (uint)Math.Max(16, lighting.PointShadowMapSize),
             (uint)Math.Max(1, Math.Clamp(lighting.PointShadows, 0, MaxPointShadows) * 6), MaxCascades, (uint)spotPasses,
-            (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)Math.Max(1, Math.Clamp(lighting.SpotShadows, 0, MaxSpotShadows)));
+            (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)Math.Max(1, Math.Clamp(lighting.SpotShadows, 0, MaxSpotShadows)),
+            (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, 0);
         // The cascade shadow lookup is on when any cascade drew a caster.
         var shadowsDrawn = false;
         for (var pass = 0; pass < cascadePasses; pass++) shadowsDrawn |= shadowCounts[pass] > 0;
@@ -183,6 +188,7 @@ internal sealed partial class FrameBuilder
             WriteGlobals(mirrored, reflection.ViewProj, reflection.Eye, lighting, lights, shadow, shadowsDrawn, pointShadows, spotShadows);
             // Keep only what is above the water (a few centimetres of overlap hide the seam at the shore).
             Set(mirrored, GlobalsLayout.ClipPlane, new Vector4(0, 1, 0, -reflection.Level + .05f));
+            WriteClusterGlobals(mirrored, clustered: false);
             offset += GlobalWords;
         }
         // One light projection per shadow pass (the passes share the main globals).
@@ -208,46 +214,12 @@ internal sealed partial class FrameBuilder
             WaterBlock.Write(words.Slice(offset, WaterBlock.Words), surface, _resources.WaterMeshes[surface], objectIndex);
             offset += WaterBlock.Words;
         }
+        WriteLocalLights(words, offset, local);
         return new ArraySegment<byte>(_packet, 0, words.Length * sizeof(float));
     }
 
     /// <summary>Drops drawn for a rain intensity (0..1): up to 12,000 streaks around the camera.</summary>
     internal static uint RainDrops(float rain) => (uint)(Math.Clamp(rain, 0, 1) * 12000);
-
-    // Appends one shadow pass's casters (culled by its frustum, batched by masked material and mesh) and returns its draw count.
-    private uint AddShadowPass(List<Item> items, Matrix4x4 matrix, PointShadow? point, List<uint> instances, List<uint> shadowDraws)
-    {
-        var frustum = Frustum.FromMatrix(matrix);
-        var casters = _sorted;
-        casters.Clear();
-        foreach (var item in items)
-            if (!item.Blend && CastsShadow(item.Node, item.Primitive) && frustum.Intersects(item.Bounds) && (point is null || !IsFixture(item, point)))
-                casters.Add(item);
-        casters.Sort(static (a, b) => ShadowKey(a) != ShadowKey(b) ? ShadowKey(a) - ShadowKey(b) : a.Mesh - b.Mesh);
-        var before = shadowDraws.Count;
-        foreach (var (start, count) in Runs(casters, static (a, b) => ShadowKey(a) == ShadowKey(b) && a.Mesh == b.Mesh))
-        {
-            var first = AddInstances(casters, start, count, instances);
-            var masked = ShadowKey(casters[start]) >= 0;
-            AddDraw(shadowDraws, masked ? 1u : 0u, (uint)casters[start].Mesh, (uint)Math.Max(0, ShadowKey(casters[start])), first, (uint)count);
-        }
-        return (uint)((shadowDraws.Count - before) / ShadowDrawWords);
-    }
-
-    // Sorts the opaque items inside the frustum by (pipeline, material, mesh) and emits one instanced draw per run.
-    private void AddOpaqueBatches(List<Item> items, Frustum frustum, List<uint> instances, List<uint> draws)
-    {
-        var opaque = _sorted;
-        opaque.Clear();
-        foreach (var item in items) if (!item.Blend && frustum.Intersects(item.Bounds)) opaque.Add(item);
-        opaque.Sort(static (a, b) => a.Pipeline != b.Pipeline ? a.Pipeline - b.Pipeline : a.Material != b.Material ? a.Material - b.Material : a.Mesh - b.Mesh);
-        foreach (var (start, count) in Runs(opaque, static (a, b) => a.Pipeline == b.Pipeline && a.Material == b.Material && a.Mesh == b.Mesh))
-        {
-            var key = opaque[start];
-            var first = AddInstances(opaque, start, count, instances);
-            AddDraw(draws, (uint)key.Pipeline, (uint)key.Mesh, (uint)key.Material, first, (uint)count);
-        }
-    }
 
     // Hot per-frame loops: compile fully optimized up front (no tiering/OSR, see Collect).
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
