@@ -37,7 +37,10 @@ public sealed class SceneLighting
     public ToneMapping ToneMapping { get; set; } = ToneMapping.KhronosPbrNeutral;
     /// <summary>Display gamma.</summary>
     public float Gamma { get; set; } = 2.2f;
-    /// <summary>Cast shadows from the first directional light (or the default sun).</summary>
+    /// <summary>
+    /// Cast shadows: cascades from the first directional light (or the default sun), else the first spot light, plus
+    /// cube shadows for up to <see cref="PointShadows"/> point lights.
+    /// </summary>
     public bool Shadows { get; set; } = true;
     /// <summary>Bloom intensity added before tone mapping (0 disables the bloom passes).</summary>
     public float Bloom { get; set; } = .05f;
@@ -51,6 +54,18 @@ public sealed class SceneLighting
     public float AmbientOcclusionRadius { get; set; } = .6f;
     /// <summary>Cascades for directional-light shadows (1 to 4).</summary>
     public int ShadowCascades { get; set; } = 3;
+    /// <summary>
+    /// Width of the transition between two cascades, as a fraction of the nearer cascade's depth range (0 is a hard
+    /// switch). The last cascade fades out over the same fraction before <see cref="ShadowDistance"/>.
+    /// </summary>
+    public float ShadowCascadeBlend { get; set; } = .15f;
+    /// <summary>
+    /// Point lights that get cube shadows (0 to 4). The renderer picks the strongest ones on screen, by intensity over the
+    /// squared distance to the camera.
+    /// </summary>
+    public int PointShadows { get; set; } = 2;
+    /// <summary>Resolution of each point-light shadow face in texels.</summary>
+    public int PointShadowMapSize { get; set; } = 512;
     /// <summary>Distance from the camera covered by directional-light shadows, in metres.</summary>
     public float ShadowDistance { get; set; } = 80;
     /// <summary>Shadow map resolution in texels.</summary>

@@ -37,6 +37,19 @@ public sealed class OrbitCamera
     /// <summary>Projection for <paramref name="aspect"/> with depth in [0, 1].</summary>
     public Matrix4x4 Projection(float aspect) => Matrix4x4.CreatePerspectiveFieldOfView(FieldOfView, Math.Max(1e-3f, aspect), Near, Far);
 
+    /// <summary>
+    /// Reverse-Z projection for <paramref name="aspect"/>: the near plane maps to depth 1 and the far plane to 0. With a
+    /// floating-point depth buffer the precision stays nearly constant over distance (kilometre-scale worlds).
+    /// </summary>
+    public Matrix4x4 ReversedProjection(float aspect)
+    {
+        var p = Projection(aspect);
+        // z' = w - z: same clip volume (0 <= z' <= w), depth reversed.
+        p.M33 = Near / (Far - Near);
+        p.M43 = Far * Near / (Far - Near);
+        return p;
+    }
+
     /// <summary>Frames <paramref name="bounds"/> from the front, slightly above.</summary>
     public void Frame(BoundingBox bounds)
     {

@@ -32,12 +32,14 @@ internal sealed partial class FrameBuilder
         var matrix = view * Matrix4x4.CreatePerspectiveFieldOfView(fov, 1, Math.Max(.05f, reach * .002f), Math.Max(1, reach));
         // Texel for the normal offset: the cone width a third of the way into its reach.
         var texel = 2 * MathF.Tan(fov / 2) * reach / 3 / lighting.ShadowMapSize;
-        return new ShadowSetup(true, index, [matrix], [float.MaxValue], [texel], Perspective: true);
+        return new ShadowSetup(true, index, [matrix], [float.MaxValue], [texel], [0], Perspective: true);
     }
 
     // Globals layout (floats): 0 viewProj, 16 cameraPos, 20 sky (w: tone mapping), 24 ground, 28 params (exposure, 1/gamma, lights, shadow light),
     // 32 shadowViewProj, 48 shadowParams (bias, normal bias, texel, enabled), 52 lights[8] x 16, 180 clear, 184 ibl, 188 sh[9], 224 inverse viewProj.
-    private void WriteGlobals(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, List<Node> lights, ShadowSetup shadow, bool shadowsDrawn)
+    // 352 point-shadow params (count, bias, texel, normal offset per metre), 356 point-shadow face matrices (6 per light).
+    private void WriteGlobals(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, List<Node> lights, ShadowSetup shadow,
+        bool shadowsDrawn, List<PointShadow> pointShadows)
     {
         Write(g[..16], viewProj);
         Set(g, 16, new Vector4(cameraPosition, 1));
@@ -52,19 +54,23 @@ internal sealed partial class FrameBuilder
             WriteLight(g.Slice(52, 16), 0, Vector3.Zero, Vector3.Normalize(lighting.SunDirection), 0, lighting.SunColor * lighting.SunIntensity, 0, 0);
             count = 1;
         }
-        foreach (var node in lights)
+        for (var i = 0; i < lights.Count; i++)
         {
-            var light = node.Light!;
-            var world = World(node);
+            var light = lights[i].Light!;
+            var world = World(lights[i]);
             var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
             WriteLight(g.Slice(52 + count * 16, 16), (int)light.Kind, world.Translation, direction, light.Range ?? 0,
-                light.Color * light.Intensity, MathF.Cos(light.InnerConeAngle), MathF.Cos(light.OuterConeAngle));
+                light.Color * light.Intensity, MathF.Cos(light.InnerConeAngle), MathF.Cos(light.OuterConeAngle),
+                pointShadows.FindIndex(p => p.LightIndex == i) + 1);
             count++;
         }
+        Set(g, 352, new Vector4(pointShadows.Count, lighting.ShadowBias * .1f, 1f / Math.Max(16, lighting.PointShadowMapSize), PointNormalOffset(lighting)));
+        for (var p = 0; p < pointShadows.Count; p++)
+            for (var f = 0; f < 6; f++) Write(g.Slice(356 + (p * 6 + f) * 16, 16), pointShadows[p].Faces[f]);
         Set(g, 28, new Vector4(lighting.Exposure, 1 / lighting.Gamma, count, shadow.LightIndex));
 
         // 32 shadow matrix of the pass (cascade 0 here; each cascade's globals copy overrides it), 48 shadow params
-        // (bias, cascade count, texel, enabled), 264 cascade matrices, 328 cascade info (far split, normal offset).
+        // (bias, cascade count, texel, enabled), 264 cascade matrices, 328 cascade info (far split, normal offset, blend band).
         var enabled = shadow.Enabled && shadowsDrawn;
         var cascades = enabled ? shadow.Matrices.Length : 0;
         if (enabled) Write(g.Slice(32, 16), shadow.Matrices[0]);
@@ -78,7 +84,7 @@ internal sealed partial class FrameBuilder
         for (var i = 0; i < cascades; i++)
         {
             Write(g.Slice(264 + i * 16, 16), shadow.Matrices[i]);
-            Set(g, 328 + i * 4, new Vector4(shadow.Splits[i], lighting.ShadowNormalBias * shadow.TexelWorld[i], 0, 0));
+            Set(g, 328 + i * 4, new Vector4(shadow.Splits[i], lighting.ShadowNormalBias * shadow.TexelWorld[i], shadow.Bands[i], 0));
         }
 
         Set(g, 180, new Vector4(lighting.Background, lighting.ShowEnvironment ? 1 : 0));
@@ -97,12 +103,14 @@ internal sealed partial class FrameBuilder
         Set(g, 260, Vector4.Zero);
     }
 
-    private static void WriteLight(Span<float> d, int kind, Vector3 position, Vector3 direction, float range, Vector3 radiance, float innerCos, float outerCos)
+    // cone: x outer cosine, y point-shadow slot + 1 (0 when the light has no cube shadow).
+    private static void WriteLight(Span<float> d, int kind, Vector3 position, Vector3 direction, float range, Vector3 radiance, float innerCos, float outerCos,
+        int pointShadow = 0)
     {
         Set(d, 0, new Vector4(position, kind));
         Set(d, 4, new Vector4(direction, range));
         Set(d, 8, new Vector4(radiance, innerCos));
-        Set(d, 12, new Vector4(outerCos, 0, 0, 0));
+        Set(d, 12, new Vector4(outerCos, pointShadow, 0, 0));
     }
 
     /// <summary>Orthographic light projection fitted around the shadow casters in the current pose.</summary>

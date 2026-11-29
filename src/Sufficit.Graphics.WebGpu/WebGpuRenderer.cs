@@ -58,6 +58,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.SampleCount,
             options.Interactive,
             options.ShadowMapSize,
+            // C# decides the scene depth convention: reverse-Z in a float buffer.
+            Depth = new { Format = FrameBuilder.DepthFormat, Compare = FrameBuilder.DepthCompare, Clear = FrameBuilder.DepthClear },
             Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, Output = WgslShaders.Output(options.SampleCount > 1), WgslShaders.Equirect, WgslShaders.Prefilter,
                 Water = WgslShaders.Water(options.SampleCount > 1), WgslShaders.Rain, WgslShaders.Bloom }
         }, callbacks);

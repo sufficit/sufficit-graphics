@@ -10,7 +10,8 @@ internal sealed partial class FrameBuilder
     /// <summary>
     /// Cascaded shadow maps for a directional light: the camera frustum up to <see cref="SceneLighting.ShadowDistance"/>
     /// is split (practical split scheme, λ = 0.6); each slice gets an orthographic projection around its bounding sphere,
-    /// snapped to whole texels so the shadow does not shimmer while the camera moves.
+    /// snapped to whole texels so the shadow does not shimmer while the camera moves. Each split carries a blend band
+    /// (<see cref="SceneLighting.ShadowCascadeBlend"/>) so cascades cross-fade instead of switching on a visible line.
     /// </summary>
     private ShadowSetup Cascades(int index, Vector3 direction, OrbitCamera camera, float aspect, SceneLighting lighting, BoundingBox casters)
     {
@@ -32,6 +33,8 @@ internal sealed partial class FrameBuilder
         var matrices = new Matrix4x4[count];
         var splits = new float[count];
         var texels = new float[count];
+        var bands = new float[count];
+        var blend = Math.Clamp(lighting.ShadowCascadeBlend, 0, 1);
         var start = near;
         Span<Vector3> corners = stackalloc Vector3[8];
         for (var i = 0; i < count; i++)
@@ -61,9 +64,11 @@ internal sealed partial class FrameBuilder
             var view = Matrix4x4.CreateLookAt(center - direction * back, center, lightUp);
             matrices[i] = view * Matrix4x4.CreateOrthographic(radius * 2, radius * 2, .01f, back + radius);
             splits[i] = end;
+            // Transition band before the split, where the shader mixes this cascade with the next (or fades out).
+            bands[i] = blend * (end - start);
             texels[i] = texel;
             start = end;
         }
-        return new ShadowSetup(true, index, matrices, splits, texels);
+        return new ShadowSetup(true, index, matrices, splits, texels, bands);
     }
 }

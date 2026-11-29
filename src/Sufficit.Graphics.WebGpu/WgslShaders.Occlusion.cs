@@ -16,7 +16,7 @@ internal static partial class WgslShaders
         fn ambientOcclusion(pixel: vec2i, size: vec2f) -> f32 {
           if (g.ao.x <= 0.0) { return 1.0; }
           let center = worldAt(pixel, size);
-          if (center.w >= 1.0) { return 1.0; }
+          if (center.w <= 0.0) { return 1.0; } // reverse-Z: cleared depth (sky) is 0
           // Per axis, take the neighbour on the same surface (smaller depth step) so silhouettes do not bend the normal.
           let right = worldAt(pixel + vec2i(1, 0), size).xyz - center.xyz;
           let left = center.xyz - worldAt(pixel - vec2i(1, 0), size).xyz;

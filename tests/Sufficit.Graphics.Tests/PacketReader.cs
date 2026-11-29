@@ -9,7 +9,8 @@ internal sealed class PacketReader
     internal PacketReader(byte[] packet)
     {
         Words = MemoryMarshal.Cast<byte, float>(packet).ToArray();
-        var offset = (int)U(0) + (int)U(6) * (1 + (int)U(15) + (int)U(21)); // main, mirror and per-cascade globals
+        // Main and mirror globals, then one 16-word light projection per shadow pass (cascades, then point-light faces).
+        var offset = (int)U(0) + (int)U(6) * (1 + (int)U(15)) + 16 * ShadowPasses;
         for (var r = 0; r < U(17); r++)
         {
             var (start, count) = ((int)U(offset), (int)U(offset + 1));
@@ -25,6 +26,21 @@ internal sealed class PacketReader
     }
 
     internal float[] Words { get; }
+
+    /// <summary>Shadow passes: cascades (or the spot light) plus point-light faces.</summary>
+    internal int ShadowPasses => (int)U(21) + (int)U(23);
+
+    /// <summary>Start of the per-pass shadow draw counts (the shadow draws follow them).</summary>
+    internal int ShadowCountsOffset => DrawsOffset + Header(1) * FrameBuilder.DrawWords;
+
+    /// <summary>Light projection of shadow pass <paramref name="pass"/>, as written (row-vector convention).</summary>
+    internal System.Numerics.Matrix4x4 ShadowPassMatrix(int pass)
+    {
+        var o = (int)U(0) + (int)U(6) * (1 + (int)U(15)) + 16 * pass;
+        var w = Words;
+        return new(w[o], w[o + 1], w[o + 2], w[o + 3], w[o + 4], w[o + 5], w[o + 6], w[o + 7],
+            w[o + 8], w[o + 9], w[o + 10], w[o + 11], w[o + 12], w[o + 13], w[o + 14], w[o + 15]);
+    }
     internal Dictionary<int, int> Updated { get; } = [];
     internal uint[] Instances { get; }
     internal int WeightsOffset { get; }

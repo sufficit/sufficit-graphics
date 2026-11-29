@@ -148,7 +148,8 @@ internal static partial class WgslShaders
             // Skybox: environment radiance along the view ray, tone mapped like the scene.
             let size = vec2f(textureDimensions(hdr));
             let ndc = vec2f(in.pos.x / size.x * 2.0 - 1.0, 1.0 - in.pos.y / size.y * 2.0);
-            let far = g.inverseViewProj * vec4f(ndc, 1.0, 1.0);
+            // Reverse-Z: depth 0 is the far plane.
+            let far = g.inverseViewProj * vec4f(ndc, 0.0, 1.0);
             let dir = normalize(far.xyz / far.w - g.cameraPos.xyz);
             let c = cos(-g.ibl.w); let s = sin(-g.ibl.w);
             let r = vec3f(c * dir.x + s * dir.z, dir.y, -s * dir.x + c * dir.z);
@@ -165,7 +166,7 @@ internal static partial class WgslShaders
             let p = g.inverseViewProj * ndc;
             var rayEnd = p.xyz / p.w;
             let dir = normalize(rayEnd - g.cameraPos.xyz);
-            if (z >= 1.0 || texel.a <= 0.0) { rayEnd = g.cameraPos.xyz + dir * 150.0; }
+            if (z <= 0.0 || texel.a <= 0.0) { rayEnd = g.cameraPos.xyz + dir * 150.0; }
             let fogged = volumetrics(g.cameraPos.xyz, rayEnd, in.pos.xy);
             if (texel.a <= 0.0) {
               // Sky: fog over the (already display-encoded) background colour, approximated in linear light.

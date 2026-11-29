@@ -99,7 +99,7 @@ internal static partial class WgslShaders
           let ndc = vec4f(screen.x * 2.0 - 1.0, 1.0 - screen.y * 2.0, sceneZ, 1.0);
           let behind = g.inverseViewProj * ndc;
           var thickness = distance(behind.xyz / behind.w, in.world);
-          if (sceneZ >= 1.0) { thickness = 1000.0; }
+          if (sceneZ <= 0.0) { thickness = 1000.0; } // reverse-Z: nothing behind
           let uv = clamp(screen + n.xz * 0.04 * clamp(thickness, 0.0, 1.0), vec2f(0.001), vec2f(0.999));
           let refractedScene = textureSampleLevel(sceneColor, linearSampler, uv, 0.0).rgb;
           let transmittance = exp(-thickness / water.shallow.w);

@@ -41,7 +41,7 @@ public class WebGpuCascadeTests
         var camera = new OrbitCamera { Target = new(0, 1, -20), Radius = 10, Beta = 1.3f, Far = 1000 };
         var p = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(camera, 1.5f, new SceneLighting { ShadowCascades = 1 }));
         // Shadow section: cascade counts, then draws of [pipeline (1 masked), mesh, material, first, count].
-        var start = p.DrawsOffset + p.Header(1) * FrameBuilder.DrawWords + p.Header(21);
+        var start = p.ShadowCountsOffset + p.ShadowPasses;
         var draws = Enumerable.Range(0, p.Header(5)).Select(d => (Pipeline: p.U(start + d * 5), Material: p.U(start + d * 5 + 2))).ToArray();
         Assert.Contains(draws, d => d.Pipeline == 1 && d.Material > 0);
         Assert.Contains(draws, d => d.Pipeline == 0);

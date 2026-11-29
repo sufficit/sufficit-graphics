@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-28
+// Last modified: 2026-11-29
 
 import { initWater, createReflectionPipeline, resizeWater, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
 
@@ -30,7 +30,10 @@ class Executor {
       { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { viewDimension: "cube" } },
       { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
       { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: {} }, storage(10),
-      { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: {} }] });
+      { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+      { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } }] });
+    // Scene depth as decided by C# (reverse-Z: float depth, cleared to the far value, "greater" test).
+    this.depthState = options.depth;
     this.envSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
     this.envCube = device.createTexture({ size: [1, 1, 6], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
     this.envLut = device.createTexture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -38,8 +41,8 @@ class Executor {
     this.outputPipeline = device.createRenderPipeline({ layout: "auto", vertex: { module: this.outputModule, entryPoint: "vsOutput" },
       fragment: { module: this.outputModule, entryPoint: "fsOutput", targets: [{ format }] } });
     this.shadowSize = options.shadowMapSize || 2048;
-    // One layer per shadow cascade (16-bit depth keeps four 2048 layers at 32 MB).
-    this.shadowMap = device.createTexture({ size: [this.shadowSize, this.shadowSize, 4], format: "depth16unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    // Shadow arrays are sized from the packet header (cascade layers; point-light faces and layers): see shadowTargets().
+    this.shadowMap = null; this.pointShadowMap = null;
     // The shadow pass cannot sample the map it renders into: it binds a 1x1 stand-in instead.
     this.shadowStandIn = device.createTexture({ size: [1, 1, 1], format: "depth16unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     this.shadowSampler = device.createSampler({ compare: "less", magFilter: "linear", minFilter: "linear" });
@@ -49,6 +52,10 @@ class Executor {
       { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
       { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} }, tex(2), tex(3), tex(4), tex(5), tex(6)] });
     this.pipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.layout0, this.layout1] });
+    // Shadow passes share the globals; each pass reads its light projection at a dynamic offset in group 2.
+    this.layout2 = device.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: 64 } }] });
+    this.shadowPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.layout0, this.layout1, this.layout2] });
     const solid = (rgba) => { const t = device.createTexture({ size: [1, 1], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       device.queue.writeTexture({ texture: t }, new Uint8Array(rgba), { bytesPerRow: 4 }, [1, 1]); return t.createView(); };
     this.white = solid([255, 255, 255, 255]);
@@ -59,16 +66,16 @@ class Executor {
     initBloom(this, options);
     this.frameBuffers = [];
     this.shadowPipelines = [
-      device.createRenderPipeline({ layout: this.pipelineLayout,
+      device.createRenderPipeline({ layout: this.shadowPipelineLayout,
         vertex: { module: this.module, entryPoint: "vsShadow", buffers: this.vertexLayout() },
         primitive: { topology: "triangle-list", cullMode: "none" },
         depthStencil: { format: "depth16unorm", depthWriteEnabled: true, depthCompare: "less" } }),
-      device.createRenderPipeline({ layout: this.pipelineLayout,
+      device.createRenderPipeline({ layout: this.shadowPipelineLayout,
         vertex: { module: this.module, entryPoint: "vsShadowMasked", buffers: this.vertexLayout() },
         fragment: { module: this.module, entryPoint: "fsShadowMasked", targets: [] },
         primitive: { topology: "triangle-list", cullMode: "none" },
         depthStencil: { format: "depth16unorm", depthWriteEnabled: true, depthCompare: "less" } })];
-    this.cascadeGlobals = [0, 1, 2, 3].map(() => device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    this.shadowPassBuffer = null;
     this.stats = { draws: 0, fps: 0, frameBytes: 0 };
     this.input();
     this.loop();
@@ -94,7 +101,7 @@ class Executor {
     this.canvas.width = w; this.canvas.height = h;
     this.depth?.destroy(); this.msaa?.destroy(); this.hdr?.destroy();
     // Sampled by the water shader (thickness behind the surface) through a read-only depth attachment.
-    this.depth = this.device.createTexture({ size: [w, h], format: "depth24plus", sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    this.depth = this.device.createTexture({ size: [w, h], format: this.depthState.format, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     resizeWater(this, w, h);
     resizeBloom(this, w, h);
     // Scene renders linear HDR; the output pass tone maps into the canvas.
@@ -207,7 +214,7 @@ class Executor {
         color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } : undefined }] },
       primitive: { topology, cullMode: cull && topology === "triangle-list" ? "back" : "none", frontFace: "ccw",
         stripIndexFormat: topology === "line-strip" ? "uint32" : undefined },
-      depthStencil: { format: "depth24plus", depthWriteEnabled: !blend, depthCompare: "less" },
+      depthStencil: { format: this.depthState.format, depthWriteEnabled: !blend, depthCompare: this.depthState.compare },
       multisample: { count: this.samples, alphaToCoverageEnabled: coverage },
     });
   }
@@ -217,6 +224,44 @@ class Executor {
     this.globalsBuffer.destroy();
     this.globalsBuffer = this.device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.bindGroup0 = null; this.outputGroup = null;
+  }
+
+  // Shadow arrays sized from the header: cascade layers at the configured size, point-light faces at their own size.
+  shadowTargets(cascadeLayers, pointSize, pointLayers) {
+    const device = this.device;
+    const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+    if (!this.shadowMap || this.shadowMap.depthOrArrayLayers !== cascadeLayers) {
+      this.shadowMap?.destroy();
+      // 16-bit depth keeps four 2048 layers at 32 MB.
+      this.shadowMap = device.createTexture({ size: [this.shadowSize, this.shadowSize, cascadeLayers], format: "depth16unorm", usage });
+      this.bindGroup0 = null; this.outputGroup = null;
+    }
+    if (!this.pointShadowMap || this.pointShadowMap.width !== pointSize || this.pointShadowMap.depthOrArrayLayers !== pointLayers) {
+      this.pointShadowMap?.destroy();
+      this.pointShadowMap = device.createTexture({ size: [pointSize, pointSize, pointLayers], format: "depth16unorm", usage });
+      this.bindGroup0 = null; this.outputGroup = null;
+    }
+  }
+
+  // Draws one shadow pass's casters into a depth layer; masked casters cut their silhouette.
+  shadowPass(encoder, target, pass, words, o, count, SHADOW_DRAW) {
+    const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
+      view: target, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
+    shadowPass.setBindGroup(0, this.bindGroup0Shadow);
+    shadowPass.setBindGroup(1, this.materials[0]);
+    shadowPass.setBindGroup(2, this.shadowPassGroup, [pass * 256]);
+    let pipeline = -1;
+    for (let i = 0; i < count; i++, o += SHADOW_DRAW) {
+      const [p, m, mat, first, instances] = [words[o], words[o + 1], words[o + 2], words[o + 3], words[o + 4]];
+      if (p !== pipeline) { shadowPass.setPipeline(this.shadowPipelines[p]); pipeline = p; }
+      shadowPass.setBindGroup(1, this.materials[p ? mat : 0]);
+      const g = this.meshes[m];
+      g.vertex.forEach((b, slot) => shadowPass.setVertexBuffer(slot, b));
+      shadowPass.setIndexBuffer(g.index, "uint32");
+      shadowPass.drawIndexed(g.indexCount, instances, 0, 0, first);
+    }
+    shadowPass.end();
+    return o;
   }
 
   ensureStorage(name, size) {
@@ -247,17 +292,25 @@ class Executor {
     const [runs, capacity, instanceCount] = [words[17], words[18], words[19]];
     // Water and transmissive materials refract a copy of the opaque scene: split the main pass around the copy.
     const split = waters > 0 || words[20] === 1;
-    const cascades = words[21];
+    const cascades = words[21], pointFaces = words[23], passes = cascades + pointFaces;
+    this.shadowTargets(words[26], words[24], words[25]);
     this.ensureGlobals(GLOBALS * 4);
-    const objectOffset = (HEADER + GLOBALS * (1 + mirrored + cascades)) * 4, jointOffset = objectOffset + (runs * 2 + objects * OBJECT) * 4;
+    // After the globals: one 16-word light projection per shadow pass (cascades first, then point-light faces).
+    const passOffset = (HEADER + GLOBALS * (1 + mirrored)) * 4;
+    const objectOffset = passOffset + passes * 64, jointOffset = objectOffset + (runs * 2 + objects * OBJECT) * 4;
     const weightOffset = jointOffset + joints * 64, instanceOffset = weightOffset + weightCount * 4;
     const drawOffset = instanceOffset + instanceCount * 4, shadowOffset = drawOffset + draws * DRAW * 4;
-    const reflectionOffset = shadowOffset + (cascades + shadowDraws * SHADOW_DRAW) * 4, waterOffset = reflectionOffset + reflectionDraws * DRAW * 4;
+    const reflectionOffset = shadowOffset + (passes + shadowDraws * SHADOW_DRAW) * 4, waterOffset = reflectionOffset + reflectionDraws * DRAW * 4;
     const device = this.device;
     device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
     if (mirrored) device.queue.writeBuffer(this.reflectionGlobals, 0, packet, (HEADER + GLOBALS) * 4, GLOBALS * 4);
-    for (let i = 0; i < cascades; i++)
-      device.queue.writeBuffer(this.cascadeGlobals[i], 0, packet, (HEADER + GLOBALS * (1 + mirrored + i)) * 4, GLOBALS * 4);
+    // Pass matrices at 256-byte steps (dynamic uniform offset alignment).
+    if (!this.shadowPassBuffer || this.shadowPassBuffer.size < Math.max(1, passes) * 256) {
+      this.shadowPassBuffer?.destroy();
+      this.shadowPassBuffer = device.createBuffer({ size: Math.max(1, passes) * 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      this.shadowPassGroup = device.createBindGroup({ layout: this.layout2, entries: [{ binding: 0, resource: { buffer: this.shadowPassBuffer, size: 64 } }] });
+    }
+    for (let i = 0; i < passes; i++) device.queue.writeBuffer(this.shadowPassBuffer, i * 256, packet, passOffset + i * 64, 64);
     // The object buffer holds every slot; C# picks the capacity and resends all slots when it changes.
     const slotsBytes = capacity * OBJECT * 4;
     let grew = false;
@@ -270,18 +323,19 @@ class Executor {
     grew = grew | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64) | this.ensureStorage("weightBuffer", Math.max(1, weightCount) * 4)
       | this.ensureStorage("instanceBuffer", Math.max(1, instanceCount) * 4);
     if (grew || !this.bindGroup0) {
-      const entries = (globals, shadowView) => [
+      const entries = (globals, shadowView, pointView) => [
         { binding: 0, resource: { buffer: globals } }, { binding: 1, resource: { buffer: this.objectBuffer } },
         { binding: 2, resource: { buffer: this.jointBuffer } }, { binding: 3, resource: { buffer: this.morphBuffer } },
         { binding: 4, resource: { buffer: this.weightBuffer } }, { binding: 5, resource: shadowView }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
         { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } },
-        { binding: 11, resource: this.sceneColor.createView() }];
+        { binding: 11, resource: this.sceneColor.createView() }, { binding: 12, resource: pointView }];
       const shadowArray = this.shadowMap.createView({ dimension: "2d-array" });
+      const pointArray = this.pointShadowMap.createView({ dimension: "2d-array" });
       const standIn = this.shadowStandIn.createView({ dimension: "2d-array" });
-      this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, shadowArray) });
-      this.bindGroup0Cascades = this.cascadeGlobals.map((buffer) => device.createBindGroup({ layout: this.layout0, entries: entries(buffer, standIn) }));
-      this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, shadowArray) });
+      this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, shadowArray, pointArray) });
+      this.bindGroup0Shadow = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, standIn, standIn) });
+      this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, shadowArray, pointArray) });
     }
     for (let r = 0, o = objectOffset; r < runs; r++) {
       const start = new Uint32Array(packet.buffer, packet.byteOffset + o, 2);
@@ -293,23 +347,11 @@ class Executor {
     if (instanceCount) device.queue.writeBuffer(this.instanceBuffer, 0, packet, instanceOffset, instanceCount * 4);
 
     const encoder = device.createCommandEncoder();
-    // One depth pass per cascade, into its layer of the shadow array; masked casters cut their silhouette.
-    for (let c = 0, o = shadowOffset / 4 + cascades; c < cascades; c++) {
-      const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
-        view: this.shadowMap.createView({ dimension: "2d", baseArrayLayer: c, arrayLayerCount: 1 }), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
-      shadowPass.setBindGroup(0, this.bindGroup0Cascades[c]);
-      shadowPass.setBindGroup(1, this.materials[0]);
-      let pipeline = -1;
-      for (let i = 0; i < words[shadowOffset / 4 + c]; i++, o += SHADOW_DRAW) {
-        const [p, m, mat, first, count] = [words[o], words[o + 1], words[o + 2], words[o + 3], words[o + 4]];
-        if (p !== pipeline) { shadowPass.setPipeline(this.shadowPipelines[p]); pipeline = p; }
-        shadowPass.setBindGroup(1, this.materials[p ? mat : 0]);
-        const g = this.meshes[m];
-        g.vertex.forEach((b, slot) => shadowPass.setVertexBuffer(slot, b));
-        shadowPass.setIndexBuffer(g.index, "uint32");
-        shadowPass.drawIndexed(g.indexCount, count, 0, 0, first);
-      }
-      shadowPass.end();
+    // One depth pass per cascade into its layer of the cascade array, then one per point-light face into the cube array.
+    const layer = (texture, i) => texture.createView({ dimension: "2d", baseArrayLayer: i, arrayLayerCount: 1 });
+    for (let c = 0, o = shadowOffset / 4 + passes; c < passes; c++) {
+      const target = c < cascades ? layer(this.shadowMap, c) : layer(this.pointShadowMap, c - cascades);
+      o = this.shadowPass(encoder, target, c, words, o, words[shadowOffset / 4 + c], SHADOW_DRAW);
     }
     if (mirrored) reflectionPass(this, encoder, words, reflectionOffset / 4, reflectionDraws, DRAW);
 
@@ -320,7 +362,7 @@ class Executor {
       clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: load ? "load" : "clear", storeOp: this.msaa && !split ? "discard" : "store" });
     const pass = encoder.beginRenderPass({ colorAttachments: [colour(false)],
       // Depth is kept: the water and the output pass (fog) read it.
-      depthStencilAttachment: { view: this.depth.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
+      depthStencilAttachment: { view: this.depth.createView(), depthClearValue: this.depthState.clear, depthLoadOp: "clear", depthStoreOp: "store" } });
     pass.setBindGroup(0, this.bindGroup0);
     this.drawList(pass, words, drawOffset / 4, split ? opaqueDraws : draws, DRAW, this.pipelines);
     if (!split) drawRain(this, pass, words[16]);
@@ -339,7 +381,8 @@ class Executor {
     this.outputGroup ??= [
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
         { binding: 5, resource: this.shadowMap.createView({ dimension: "2d-array" }) }, { binding: 6, resource: this.shadowSampler },
-        { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler }] }),
+        { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
+        { binding: 12, resource: this.pointShadowMap.createView({ dimension: "2d-array" }) }] }),
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
         { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];
     const output = encoder.beginRenderPass({ colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });

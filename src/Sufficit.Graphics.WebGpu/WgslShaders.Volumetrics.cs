@@ -3,7 +3,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     // Height fog with single scattering from every light: Henyey-Greenstein phase, inverse-square and cone falloff,
-    // shadow-map visibility for the shadow light. Returns in-scattered radiance (rgb) and transmittance (a).
+    // shadow-map visibility for the shadow light and the point lights with cube shadows. Returns in-scattered radiance (rgb) and transmittance (a).
     private const string Volumetrics = """
         fn fogDensity(y: f32) -> f32 { return g.fog.w * exp(-max(y, 0.0) / max(g.fogParams.y, 0.1)); }
 
@@ -27,8 +27,7 @@ internal static partial class WgslShaders
             if (light.position.w == 2.0) { attenuation *= smoothstep(light.cone.x, light.color.w, dot(light.direction.xyz, -l)); }
             radiance *= attenuation;
           }
-          var visibility = 1.0;
-          if (i32(i) == i32(g.params.w)) { visibility = shadow(p, vec3f(0.0)); }
+          let visibility = lightShadow(i, p, vec3f(0.0));
           return radiance * visibility * phaseHG(dot(view, -l), g.fogParams.x);
         }
 

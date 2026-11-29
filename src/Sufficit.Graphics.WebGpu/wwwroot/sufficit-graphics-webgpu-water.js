@@ -1,6 +1,6 @@
 // Purpose: water and planar-reflection resources for the Sufficit.Graphics WebGPU executor (C# decides; this only builds GPU objects).
 // Usage: imported by sufficit-graphics-webgpu.js.
-// Last modified: 2026-11-28
+// Last modified: 2026-11-29
 
 const HDR = "rgba16float";
 
@@ -19,7 +19,7 @@ export function initWater(x, options) {
     vertex: { module, entryPoint: "vsWater", buffers: x.vertexLayout() },
     fragment: { module, entryPoint: "fsWater", targets: [{ format: HDR }] },
     primitive: { topology: "triangle-list", cullMode: "none" },
-    depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less" },
+    depthStencil: { format: x.depthState.format, depthWriteEnabled: false, depthCompare: x.depthState.compare },
     multisample: { count: x.samples } });
   x.waterSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
   x.waterBuffers = [];
@@ -33,7 +33,7 @@ export function initWater(x, options) {
     fragment: { module: rain, entryPoint: "fsRain", targets: [{ format: HDR,
       blend: { color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } }] },
     primitive: { topology: "triangle-list", cullMode: "none" },
-    depthStencil: { format: "depth24plus", depthWriteEnabled: false, depthCompare: "less" },
+    depthStencil: { format: x.depthState.format, depthWriteEnabled: false, depthCompare: x.depthState.compare },
     multisample: { count: x.samples } });
 }
 
@@ -53,7 +53,7 @@ export function createReflectionPipeline(x, id, blend, cull, topology) {
     fragment: { module: x.module, entryPoint: "fs", targets: [{ format: HDR }] },
     primitive: { topology, cullMode: cull && topology === "triangle-list" ? "back" : "none", frontFace: "cw",
       stripIndexFormat: topology === "line-strip" ? "uint32" : undefined },
-    depthStencil: { format: "depth24plus", depthWriteEnabled: !blend, depthCompare: "less" } });
+    depthStencil: { format: x.depthState.format, depthWriteEnabled: !blend, depthCompare: x.depthState.compare } });
 }
 
 export function resizeWater(x, w, h) {
@@ -62,13 +62,13 @@ export function resizeWater(x, w, h) {
   x.sceneColor = device.createTexture({ size: [w, h], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
   const rw = Math.max(1, Math.ceil(w / 2)), rh = Math.max(1, Math.ceil(h / 2));
   x.reflection = device.createTexture({ size: [rw, rh], format: HDR, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
-  x.reflectionDepth = device.createTexture({ size: [rw, rh], format: "depth24plus", usage: GPUTextureUsage.RENDER_ATTACHMENT });
+  x.reflectionDepth = device.createTexture({ size: [rw, rh], format: x.depthState.format, usage: GPUTextureUsage.RENDER_ATTACHMENT });
 }
 
 export function reflectionPass(x, encoder, words, from, count, DRAW) {
   const pass = encoder.beginRenderPass({
     colorAttachments: [{ view: x.reflection.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: "clear", storeOp: "store" }],
-    depthStencilAttachment: { view: x.reflectionDepth.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
+    depthStencilAttachment: { view: x.reflectionDepth.createView(), depthClearValue: x.depthState.clear, depthLoadOp: "clear", depthStoreOp: "discard" } });
   pass.setBindGroup(0, x.bindGroup0Reflection);
   x.drawList(pass, words, from, count, DRAW, x.reflectionPipelines);
   pass.end();

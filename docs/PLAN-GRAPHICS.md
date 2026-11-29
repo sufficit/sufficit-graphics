@@ -60,7 +60,23 @@ Published as a separate MIT repository so it can be shared publicly.
     orthographic projections snapped to texels, per-cascade caster culling and globals, and a 16-bit depth array.
   - Spot lights use one perspective layer.
   - Alpha-masked casters cut their silhouette in a second shadow pipeline.
-- [ ] C15g. R5 follow-ups: reverse-Z depth for kilometre-scale worlds, cascade blending, point-light (cube) shadows.
+- [x] C15g. R5 follow-ups.
+  - Reverse-Z: `OrbitCamera.ReversedProjection` (near at depth 1, far at 0, same clip volume, so C# frustum culling is
+    unchanged). The main depth is `depth32float`, cleared to 0 and tested with `greater`. C# sends format, compare and
+    clear to the executor at creation, and they are used by the main, water, rain and mirror pipelines. Fixed every
+    scene-depth consumer: SSAO and fog treat depth 0 as sky, the water's thickness test, and the skybox ray built from
+    the far plane (z = 0). Shadow maps keep conventional 16-bit depth.
+  - Cascade blending: `SceneLighting.ShadowCascadeBlend` (default 0.15 of each cascade's depth range) goes to
+    `cascadeInfo.z`. `shadow()` cross-fades into the next cascade inside the band, and the last cascade fades out
+    before `ShadowDistance`.
+  - Point-light shadows: `SceneLighting.PointShadows` (default 2, at most 4) picks the point lights whose reach is on
+    screen, strongest first (intensity over squared camera distance). C# builds six face projections, slightly wider than
+    90° so the 3x3 PCF stays inside a face. The faces are culled per face, and the light's own fixture (its node and parent)
+    does not cast. A second `depth16unorm` array (`PointShadowMapSize`, default 512) holds them. The shader picks the face by
+    the major axis. Lights carry their cube slot in `cone.y`, and the fog's in-scattering uses the same visibility.
+  - Packet: per-cascade globals copies were replaced by one 16-word matrix per shadow pass, read at a dynamic offset
+    (group 2). Header grew to 28 words: 23 point-face passes, 24 face size, 25 point layer capacity, 26 cascade layer
+    capacity. The executor sizes both shadow arrays from the header. Globals grew to 740 words.
 - [x] C15h. R4: image quality.
   - Geometric specular anti-aliasing (Tokuyoshi and Kaplanyan) from the screen-space normal variance.
   - Alpha-to-coverage for masked materials under MSAA: a pipeline override constant set by the executor, and a
@@ -207,6 +223,19 @@ Published as a separate MIT repository so it can be shared publicly.
   - Tests check splits, finer texels in near cascades and masked casters keeping their material.
   - The executor reads cascade counts from the packet (no layout constants).
   - 219 tests pass.
+- C15g (2026-11-29):
+  - 230 tests pass in Debug and Release. Five new tests cover the reversed projection (near 1, far 0, distinct depths
+    10 cm apart at 3 km), the frame using it, cascade blend bands, point-light faces with a skipped fixture, and the
+    budget (strongest two of four lights; a light behind the camera is skipped).
+  - Visual regression: forest 0.01, helmet 0.00, car paint 0.00, cutouts 0.01. Night-fog changed as intended (mean
+    0.66, 0.23% of pixels): the lantern now casts the central tree's shadow on the ground and a shadow shaft in the fog.
+    Its golden was updated, and the re-run gives 0.00.
+  - A close-up of the lantern without fog shows tree shadows pointing away from the flame, and the globe does not darken
+    its own light. A forest view at 40 m shows the far shadows fading out with no cascade seam. The lake with rain shows
+    the mirror, refraction and depth-tested rain intact.
+  - No WGSL or validation messages in the console.
+  - Limitations: only the first spot light casts shadows; point shadows use 16-bit depth and 3x3 PCF; reverse-Z keeps a
+    finite far plane for culling.
 - C15h (2026-11-29):
   - Ambient occlusion darkens trunk bases and the ground under crowns (9,111 pixels in the forest view, up to 51
     levels darker). Silhouette halos were removed by choosing the same-surface neighbour per axis.
