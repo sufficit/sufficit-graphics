@@ -116,7 +116,14 @@ Published as a separate MIT repository so it can be shared publicly.
     - The deprecated predictive edgebreaker, multi-parallelogram and old texture coordinate predictions.
     - Draco metadata, which is skipped.
 - [x] C15d. R3: KHR material extensions (factors): `ior`, `specular`, `clearcoat`, `sheen`, `transmission` and `volume` in the core material, glTF reader/writer and the WebGPU shader (clear coat GGX lobe, Charlie sheen, refraction of a copy of the opaque scene with Beer attenuation).
-- [ ] C15e. R3 follow-ups: the extension textures (transmission, thickness, specular, clear coat, sheen); a blurred scene copy for rough transmission; transmissive shadows; iridescence, anisotropy, dispersion; brighter-than-reference dielectric reflections on SpecularTest (metals match).
+- [x] C15e. R3 follow-ups (material coverage, 2026-11-29): per-slot `texCoord` and KHR_texture_transform for every
+  texture slot, TEXCOORD_1 and TANGENT streams; the extension textures (transmission, thickness, specular and specular
+  colour, clear coat with roughness and normal, sheen colour and roughness) through five shared texture units;
+  KHR_materials_pbrSpecularGlossiness converted to metallic-roughness with KHR_materials_specular; iridescence,
+  anisotropy and dispersion; a mip chain of the opaque-scene copy for rough transmission; the SpecularTest dielectric
+  brightness (the IBL Fresnel rise now scales with F90). Transmissive shadows moved to C15l.
+- [ ] C15l. Transmissive shadows: transmissive casters are skipped by the shadow passes; they should cast a tinted,
+  partial shadow.
 - [x] C15f. R5: cascaded shadow maps.
   - Directional lights get up to 4 cascades (default 3, 80 m) with the practical split, bounding-sphere
     orthographic projections snapped to texels, per-cascade caster culling and globals, and a 16-bit depth array.
@@ -315,6 +322,28 @@ Published as a separate MIT repository so it can be shared publicly.
   - The specular cube went from 256 to 512 and from 128 to 256 (MetalRoughSpheres stays at -12.52 dB). Mirrors use
     the sharpest mip.
   - 215 tests pass.
+- C15e (2026-11-29, full Render Fidelity suite at `859c3d4` against the run of `ab27901`, dB vs Cycles, lower is closer):
+  - Mean -17.05 to -17.63 on the same 85 scenarios; SpecGlossVsMetalRough renders for the first time (-15.67; Babylon
+    -14.61, Sample Viewer -15.33, Filament -16.40).
+  - UVs and tangents: MultiUVTest -19.21 to -27.41, TextureTransformMultiTest -12.30 to -13.76,
+    NormalTangentMirrorTest -12.81 to -15.50. ClearCoatCarPaint -22.66 to -21.80: its normal map now gets its 3x
+    texture transform, as the specification requires.
+  - Extension textures: SheenCloth -9.35 to -19.39, SheenChair -10.51 to -18.15, TransmissionTest -14.18 to -14.61
+    (striped transmission rows; blended transmissive materials keep their alpha holes), MosquitoInAmber -16.12 to
+    -16.60, GlassHurricaneCandleHolder -6.46 to -7.30. DragonAttenuation's thin horns turn yellow like the reference.
+  - Rough transmission: TransmissionRoughnessTest -16.99 to -17.40 (blur grows with roughness, none at ior 1).
+  - SpecularTest -13.34 to -14.27: the black low-specular spheres lost their bright grazing rim.
+  - Lower than before, by design: AnisotropyStrengthTest -17.05 to -15.33, AnisotropyRotationTest -14.80 to -13.13,
+    AnisotropyBarnLamp -9.72 to -9.41 and IridescenceMetallicSpheres -12.96 to -11.82. The Cycles goldens show almost
+    no anisotropy and no thin-film colour; the Khronos screenshots of these models show the stretched highlights and
+    strong colours we now render, and Babylon.js (same bent normal) scores -15.49, -13.48 and -8.99.
+  - Other scenes in the same run that moved with main (shadow and lighting work of other sessions included): BoomBox
+    -12.53 to -16.29, Corset -15.87 to -18.94, SciFiHelmet -13.41 to -16.01, MorphStressTest -8.15 to -13.18.
+  - Bug found while measuring: in the browser runtime the hot material refresh produced slot rows with the first lane
+    copied into the next two, so materials were re-uploaded every frame with broken transforms. Fixed with scalar
+    stores from locals; a test checks that an unchanged material is not re-uploaded.
+  - A test keeps the scene shader within WebGPU's 16 sampled textures per stage (six in group 0, five core maps, five
+    extension units). 444 tests pass in Debug and Release (40 skipped); the visual regression passes (six scenarios).
 - C15f (2026-11-29):
   - Forest close-up: crisp shadows near the camera, still present far away.
   - Night spot shadow unchanged; the AlphaBlendModeTest cutout panels cast cut silhouettes on the backboard.
