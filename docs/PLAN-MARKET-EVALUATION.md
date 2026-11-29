@@ -161,9 +161,10 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
   WGSL struct and the C# offsets are derived from it and array sizes follow `MaxLights`, `MaxCascades` and
   `MaxPointShadows`. No literal offset is left in `FrameBuilder`. 3 tests in `GlobalsLayoutTests`; visual regression
   unchanged (mean difference 0.00 in the five scenarios).
-- [ ] M6. Versioning: move to `0.x` or a prerelease suffix until the API settles, and stop publishing on every
-  push. **Waiting for the maintainer**: versions up to 1.0.26 are on nuget.org and consumers that float on `1.*`
-  would not receive a `0.x` or a prerelease, so this changes how Ultima consumes the packages.
+- [x] M6. Versioning (decided 2026-11-29): no change. The maintainer chose to keep `1.0.<run number>` published on
+  every push to `main`, without prereleases, so consumers that float on `1.*` keep receiving every build. The
+  consequence is accepted: the public API may still change between 1.0.x builds, and breaking changes are announced
+  in the commit message.
 - [x] M8. Positioning (2026-11-29, `2da0eff`): the README presents a Blazor visualisation component, states what it is
   not, documents picking and live scenes, and reports the full Render Fidelity mean (-16.85 dB over 85 scenarios)
   next to Babylon.js, model-viewer, the glTF Sample Viewer and Filament instead of one favourable model.
@@ -238,11 +239,11 @@ the load average was above 150 (another job was rendering in parallel).
 
 - 2026-11-29, maintainer: the Babylon.js backend will not be kept once WebGPU coverage is enough (M7).
 - 2026-11-29, maintainer: the target is a visualisation component, not a game engine (see Scope).
+- 2026-11-29, maintainer: no prereleases; packages stay on `1.0.<run number>`, published on every push (M6).
 
 ## Decisions pending from the maintainer
 
 - The coverage bar that triggers the removal of the Babylon.js backend (M7).
-- Versioning (M6): keep `1.0.<run>` on every push, or move to prereleases and publish on tags.
 - KTX2 (M10): whether to ship a third-party Basis Universal transcoder with the WebGPU package.
 
 ## Sources
