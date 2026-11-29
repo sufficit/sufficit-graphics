@@ -107,7 +107,7 @@ Published as a separate MIT repository so it can be shared publicly.
     scenario files, captures over black and over white to recover a transparent background, and waits for the model
     and "IBL ready". `render-all.mjs` runs the 85 scenarios 8 at a time (about 10 minutes); `score.mjs` reproduces
     the generator's metric.
-  - Result: -16.85 dB mean against Blender Cycles, versus Babylon.js -17.50, model-viewer -17.55, glTF Sample
+  - Result: -16.85 dB mean against Blender Cycles (-17.05 dB with the ACES preset, 6bd9db6), versus Babylon.js -17.50, model-viewer -17.55, glTF Sample
     Viewer -17.60 and Filament -18.24 (lower is closer). Full table in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md).
   - Bugs found and fixed:
     - An environment assigned after `LoadAsync` (an HDR still downloading, or a runtime switch) never reached the
