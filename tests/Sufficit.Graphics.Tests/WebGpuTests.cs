@@ -149,12 +149,25 @@ public class WebGpuTests
     public void MaterialBlockEncodesTheUvTransformLikeKhrTextureTransform()
     {
         var transform = new TextureTransform(new(.25f, .5f), .3f, new(2, 3));
-        var material = new Material { BaseColorTexture = new TextureReference { Texture = new Texture { Image = new Image { Data = new byte[] { 1 } } }, Transform = transform } };
+        var texture = new Texture { Image = new Image { Data = new byte[] { 1 } } };
+        var material = new Material
+        {
+            BaseColorTexture = new TextureReference { Texture = texture, Transform = transform },
+            OcclusionTexture = new TextureReference { Texture = texture, TexCoord = 1, Transform = transform with { Rotation = -1 } }
+        };
         var block = MemoryMarshal.Cast<byte, float>(MaterialBlock.Build(material)).ToArray();
         var uv = new Vector2(.7f, .2f);
-        var expected = transform.Apply(uv);
-        Assert.Equal(expected.X, block[16] * uv.X + block[17] * uv.Y + block[18], 4);
-        Assert.Equal(expected.Y, block[20] * uv.X + block[21] * uv.Y + block[22], 4);
+        foreach (var (slot, t) in new[] { (0, transform), (3, transform with { Rotation = -1 }) })
+        {
+            var expected = t.Apply(uv);
+            var row = MaterialBlock.SlotTable + slot * 8;
+            Assert.Equal(expected.X, block[row] * uv.X + block[row + 1] * uv.Y + block[row + 2], 4);
+            Assert.Equal(expected.Y, block[row + 4] * uv.X + block[row + 5] * uv.Y + block[row + 6], 4);
+            Assert.Equal(1, block[row + 7]);                // bound
+        }
+        Assert.Equal(0, block[MaterialBlock.SlotTable + 3]);         // base colour reads TEXCOORD_0
+        Assert.Equal(1, block[MaterialBlock.SlotTable + 3 * 8 + 3]); // occlusion reads TEXCOORD_1
+        Assert.Equal(0, block[MaterialBlock.SlotTable + 2 * 8 + 7]); // no normal map
         Assert.Equal(1, block[24]);
     }
 
@@ -165,10 +178,25 @@ public class WebGpuTests
         var s = VertexStreams.Build(strip);
         Assert.Equal(6, s.IndexCount);
         Assert.Equal(4 * 12, s.Normals.Length);
-        Assert.Equal(4 * 8, s.Uvs.Length);
+        Assert.Equal(4 * 16, s.Uvs.Length);          // both UV sets in one vec4
+        Assert.Equal(4 * 16, s.Tangents.Length);
+        Assert.All(MemoryMarshal.Cast<byte, float>(s.Tangents).ToArray(), value => Assert.Equal(0, value)); // no TANGENT: derivative frame
         Assert.Equal(1f, MemoryMarshal.Cast<byte, float>(s.Colors)[3]);
         Assert.Equal(1f, MemoryMarshal.Cast<byte, float>(s.Weights)[0]);
         Assert.Equal("line-strip", VertexStreams.Topology(PrimitiveTopology.LineStrip));
+    }
+
+    [Fact]
+    public void VertexStreamsCarryTheSecondUvSetAndTangents()
+    {
+        var p = new MeshPrimitive { Positions = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0)], Tangents = [new(1, 0, 0, -1), new(1, 0, 0, -1), new(1, 0, 0, -1)] };
+        p.TexCoords.Add([new(0, 0), new(1, 0), new(0, 1)]);
+        var s = MemoryMarshal.Cast<byte, float>(VertexStreams.Build(p).Uvs).ToArray();
+        Assert.Equal([1, 0, 1, 0], s[4..8]);           // without TEXCOORD_1 the second set repeats the first
+        p.TexCoords.Add([new(.5f, .5f), new(.25f, .75f), new(0, 0)]);
+        var streams = VertexStreams.Build(p);
+        Assert.Equal([1, 0, .25f, .75f], MemoryMarshal.Cast<byte, float>(streams.Uvs).ToArray()[4..8]);
+        Assert.Equal([1, 0, 0, -1], MemoryMarshal.Cast<byte, float>(streams.Tangents).ToArray()[..4]);
     }
 
     [Fact]

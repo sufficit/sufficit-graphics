@@ -16,7 +16,7 @@ public class WebGpuMaterialLayerTests
             SheenColorFactor = new(.1f, .2f, .3f), SheenRoughnessFactor = .4f, TransmissionFactor = 1, ThicknessFactor = .3f
         };
         var b = MemoryMarshal.Cast<byte, float>(MaterialBlock.Build(material)).ToArray();
-        Assert.Equal(48, b.Length);
+        Assert.Equal(MaterialBlock.Floats, b.Length);
         Assert.Equal([.8f, .2f, 1.33f, .5f], b[32..36]);
         Assert.Equal([1, .5f, .25f, 1], b[36..40]);
         Assert.Equal([.1f, .2f, .3f, .4f], b[40..44]);

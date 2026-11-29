@@ -40,7 +40,7 @@ public sealed partial class WebGpuRenderer
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
             var s = VertexStreams.Build(resources.Meshes[i]);
-            await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Indices, s.IndexCount);
+            await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount);
         }
         // Morph deltas live in one buffer: it is sent again whenever it grew (and once after a load, even when empty).
         if (resources.MorphDeltas.Count != _uploaded.Morph || _uploaded.Meshes == 0)

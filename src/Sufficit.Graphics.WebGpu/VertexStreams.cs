@@ -4,12 +4,14 @@ using System.Runtime.InteropServices;
 namespace Sufficit.Graphics.WebGpu;
 
 /// <summary>
-/// Builds the fixed vertex layout used by the WGSL shader: position, normal, uv, colour, joints, weights
-/// as separate float streams, filling defaults so one pipeline layout serves every primitive.
+/// Builds the fixed vertex layout used by the WGSL shader: position, normal, uv (both sets in one vec4), colour, joints,
+/// weights and tangent as separate float streams, filling defaults so one pipeline layout serves every primitive.
+/// A missing tangent is all zeros: the shader then builds its frame from screen derivatives.
 /// </summary>
 internal static class VertexStreams
 {
-    internal static (byte[] Positions, byte[] Normals, byte[] Uvs, byte[] Colors, byte[] Joints, byte[] Weights, byte[] Indices, int IndexCount) Build(MeshPrimitive p)
+    internal static (byte[] Positions, byte[] Normals, byte[] Uvs, byte[] Colors, byte[] Joints, byte[] Weights, byte[] Tangents, byte[] Indices, int IndexCount)
+        Build(MeshPrimitive p)
     {
         var count = p.VertexCount;
         var normals = p.Normals;
@@ -20,7 +22,16 @@ internal static class VertexStreams
             normals = copy.Normals;
         }
         normals ??= Enumerable.Repeat(Vector3.UnitY, count).ToArray();
-        var uvs = p.TexCoords.Count > 0 ? p.TexCoords[0] : new Vector2[count];
+        var uvs = new Vector4[count];
+        var uv0 = p.TexCoords.Count > 0 ? p.TexCoords[0] : null;
+        var uv1 = p.TexCoords.Count > 1 ? p.TexCoords[1] : null;
+        for (var i = 0; i < count; i++)
+        {
+            var a = uv0 is not null && i < uv0.Length ? uv0[i] : Vector2.Zero;
+            var b = uv1 is not null && i < uv1.Length ? uv1[i] : a;
+            uvs[i] = new Vector4(a, b.X, b.Y);
+        }
+        var tangents = p.Tangents is { } t && t.Length == count ? t : new Vector4[count];
         var colors = p.Colors ?? Enumerable.Repeat(Vector4.One, count).ToArray();
         var joints = p.Joints?.Select(j => new Vector4(j.J0, j.J1, j.J2, j.J3)).ToArray() ?? new Vector4[count];
         var weights = p.Weights ?? Enumerable.Repeat(new Vector4(1, 0, 0, 0), count).ToArray();
@@ -28,7 +39,7 @@ internal static class VertexStreams
             ? p.GetTriangleIndices()
             : p.Indices ?? Enumerable.Range(0, count).Select(i => (uint)i).ToArray();
         // WebGPU index buffers must be a multiple of four bytes; uint32 always is.
-        return (Bytes(p.Positions), Bytes(normals), Bytes(uvs), Bytes(colors), Bytes(joints), Bytes(weights), Bytes(indices), indices.Length);
+        return (Bytes(p.Positions), Bytes(normals), Bytes(uvs), Bytes(colors), Bytes(joints), Bytes(weights), Bytes(tangents), Bytes(indices), indices.Length);
     }
 
     /// <summary>GPU topology for a primitive after strip/fan expansion.</summary>

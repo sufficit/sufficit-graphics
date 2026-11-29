@@ -205,17 +205,17 @@ class Executor {
       ...[0, 1, 2, 3, 4].map((slot) => ({ binding: slot + 2, resource: view(slot) }))] });
   }
 
-  createMesh(id, positions, normals, uvs, colors, joints, weights, indices, indexCount) {
+  createMesh(id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount) {
     const buffer = (data, usage) => { const u8 = bytes(data); const b = this.device.createBuffer({ size: Math.max(4, (u8.byteLength + 3) & ~3), usage: usage | GPUBufferUsage.COPY_DST });
       this.device.queue.writeBuffer(b, 0, u8, 0, u8.byteLength & ~3); return b; };
     const V = GPUBufferUsage.VERTEX;
-    this.meshes[id] = { vertex: [positions, normals, uvs, colors, joints, weights].map((d) => buffer(d, V)), index: buffer(indices, GPUBufferUsage.INDEX), indexCount };
+    this.meshes[id] = { vertex: [positions, normals, uvs, colors, joints, weights, tangents].map((d) => buffer(d, V)), index: buffer(indices, GPUBufferUsage.INDEX), indexCount };
   }
 
   vertexLayout() {
     const attr = (location, format, stride) => ({ arrayStride: stride, attributes: [{ shaderLocation: location, offset: 0, format }] });
-    return [attr(0, "float32x3", 12), attr(1, "float32x3", 12), attr(2, "float32x2", 8),
-      attr(3, "float32x4", 16), attr(4, "float32x4", 16), attr(5, "float32x4", 16)];
+    return [attr(0, "float32x3", 12), attr(1, "float32x3", 12), attr(2, "float32x4", 16),
+      attr(3, "float32x4", 16), attr(4, "float32x4", 16), attr(5, "float32x4", 16), attr(6, "float32x4", 16)];
   }
 
   createMorph(data) {

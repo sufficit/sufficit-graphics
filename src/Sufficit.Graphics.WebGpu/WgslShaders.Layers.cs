@@ -12,7 +12,7 @@ internal static partial class WgslShaders
         }
 
         // Shadow pass for alpha-masked casters: cut the silhouette with the base colour alpha.
-        struct MaskedShadowOut { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
+        struct MaskedShadowOut { @builtin(position) clip: vec4f, @location(0) uv: vec4f };
 
         @vertex fn vsShadowMasked(v: VIn) -> MaskedShadowOut {
           var out: MaskedShadowOut;
@@ -22,11 +22,18 @@ internal static partial class WgslShaders
         }
 
         @fragment fn fsShadowMasked(in: MaskedShadowOut) {
-          let uvBase = vec2f(dot(m.uv0.xyz, vec3f(in.uv, 1.0)), dot(m.uv1.xyz, vec3f(in.uv, 1.0)));
+          let uvBase = slotUv(0u, in.uv);
           var alpha = m.baseColor.a;
           let sampled = textureSample(baseTex, samp, uvBase).a;
           if (m.has.x > 0.5) { alpha *= sampled; }
           if (alpha < m.flags.y) { discard; }
+        }
+
+        // UV of a material texture slot: the slot's UV set, then its KHR_texture_transform.
+        fn slotUv(slot: u32, uv: vec4f) -> vec2f {
+          let s = m.slots[slot];
+          let uvSet = select(uv.xy, uv.zw, s.u.w > 0.5);
+          return vec2f(dot(s.u.xyz, vec3f(uvSet, 1.0)), dot(s.v.xyz, vec3f(uvSet, 1.0)));
         }
 
         fn fresnel(f0: vec3f, f90: f32, cosine: f32) -> vec3f { return f0 + (vec3f(f90) - f0) * pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0); }

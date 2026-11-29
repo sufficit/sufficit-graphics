@@ -11,13 +11,17 @@ internal static partial class WgslShaders
         struct Light { position: vec4f, direction: vec4f, color: vec4f, cone: vec4f }; // cone: x outer cosine, y point-shadow slot + 1
         """ + "\n" + GlobalsLayout.Wgsl + """
         struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // wind: bend, base y, reference height, flutter
+        // One texture slot: KHR_texture_transform rows (u.xyz, v.xyz), UV set in u.w, texture unit (core: bound) in v.w.
+        struct TexSlot { u: vec4f, v: vec4f };
         struct Material {
           baseColor: vec4f, emissive: vec4f, pbr: vec4f, flags: vec4f,
-          uv0: vec4f, uv1: vec4f, has: vec4f, has2: vec4f, // has2: emissive map, porosity, thickness
+          spare0: vec4f, spare1: vec4f, has: vec4f, has2: vec4f, // has2: emissive map, porosity, thickness
           clearcoat: vec4f,    // factor, roughness, ior, specular factor
           specular: vec4f,     // specular colour, transmission
           sheen: vec4f,        // colour, roughness
           volume: vec4f,       // attenuation colour, attenuation distance (>= 1e30 means none)
+          spare2: vec4f, spare3: vec4f, spare4: vec4f, spare5: vec4f,
+          slots: array<TexSlot, 5>, // base colour, metallic-roughness, normal, occlusion, emissive
         };
 
         @group(0) @binding(0) var<uniform> g: Globals;
@@ -38,15 +42,18 @@ internal static partial class WgslShaders
         @group(0) @binding(12) var pointShadowMap: texture_depth_2d_array;
 
         struct VIn {
-          @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
+          @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec4f, // TEXCOORD_0 in xy, TEXCOORD_1 in zw
           @location(3) color: vec4f, @location(4) joints: vec4f, @location(5) weights: vec4f,
+          @location(6) tangent: vec4f, // w is the bitangent sign; all zeros without a TANGENT attribute
           @builtin(instance_index) instance: u32, @builtin(vertex_index) vertex: u32,
         };
 
-        // Morph targets, then skinning, then the model matrix (glTF order).
-        fn deform(v: VIn, o: Object) -> array<vec4f, 2> {
+        // Morph targets, then skinning, then the model matrix (glTF order). Returns the world position, the skinned
+        // normal and the skinned tangent (both still in model space).
+        fn deform(v: VIn, o: Object) -> array<vec4f, 3> {
           var pos = vec4f(v.position, 1.0);
           var nrm = vec4f(v.normal, 0.0);
+          var tan = vec4f(v.tangent.xyz, 0.0);
           let count = o.info2.x;
           for (var t = 0u; t < o.info.w; t++) {
             let w = weights[o.info2.y + t];
@@ -59,10 +66,11 @@ internal static partial class WgslShaders
             let skin = joints[j.x] * v.weights.x + joints[j.y] * v.weights.y + joints[j.z] * v.weights.z + joints[j.w] * v.weights.w;
             pos = skin * pos;
             nrm = skin * nrm;
+            tan = skin * tan;
           }
           var world = o.model * pos;
           if (o.wind.x > 0.0 || o.wind.w > 0.0) { world = vec4f(sway(world.xyz, o.wind), 1.0); }
-          return array<vec4f, 2>(world, nrm);
+          return array<vec4f, 3>(world, nrm, tan);
         }
 
         // Same expression as Wind.GustFactor in C#: two travelling sines along the wind direction.

@@ -15,15 +15,22 @@ internal static partial class WgslShaders
         // Set by the executor when MSAA is on: masked materials use alpha-to-coverage instead of a hard discard.
         override alphaToCoverage: bool = false;
 
-        fn perturb(n: vec3f, p: vec3f, uv: vec2f, mapped: vec3f) -> vec3f {
-          // Cotangent frame from screen derivatives: no TANGENT attribute needed.
+        // Tangent frame for normal maps: the TANGENT attribute when the mesh has one, otherwise a cotangent frame from
+        // screen derivatives of the normal map's UV. Columns: tangent, bitangent (+V in glTF terms), normal.
+        fn tangentFrame(n: vec3f, p: vec3f, uv: vec2f, tangent: vec4f, front: bool) -> mat3x3f {
           let dp1 = dpdx(p); let dp2 = dpdy(p); let duv1 = dpdx(uv); let duv2 = dpdy(uv);
+          if (tangent.w != 0.0 && dot(tangent.xyz, tangent.xyz) > 1e-12) {
+            var t = normalize(tangent.xyz - n * dot(n, tangent.xyz));
+            var b = cross(n, t) * tangent.w;
+            if (!front) { t = -t; b = -b; } // n is already flipped for back faces
+            return mat3x3f(t, b, n);
+          }
           let dp2perp = cross(dp2, n); let dp1perp = cross(n, dp1);
           let t = dp2perp * duv1.x + dp1perp * duv2.x;
           let b = dp2perp * duv1.y + dp1perp * duv2.y;
           let scale = inverseSqrt(max(max(dot(t, t), dot(b, b)), 1e-20));
           // glTF V grows downwards while normal-map green points up: flip the bitangent.
-          return normalize(mat3x3f(t * scale, -b * scale, n) * mapped);
+          return mat3x3f(t * scale, -b * scale, n);
         }
 
         fn brdf(n: vec3f, v: vec3f, l: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32) -> vec3f {
@@ -61,16 +68,18 @@ internal static partial class WgslShaders
         }
 
         @fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-          let uvBase = vec2f(dot(m.uv0.xyz, vec3f(in.uv, 1.0)), dot(m.uv1.xyz, vec3f(in.uv, 1.0)));
-          // Sample everything before any branch: derivatives need uniform control flow.
-          let baseSample = textureSample(baseTex, samp, uvBase);
-          let mrSample = textureSample(mrTex, samp, in.uv);
-          let nSample = textureSample(normalTex, samp, in.uv).xyz * 2.0 - 1.0;
-          let occSample = textureSample(occTex, samp, in.uv).r;
-          let emSample = textureSample(emisTex, samp, in.uv).rgb;
+          // Each slot has its own UV set and transform. Sample everything before any branch: derivatives need uniform
+          // control flow.
+          let uvNormal = slotUv(2u, in.uv);
+          let baseSample = textureSample(baseTex, samp, slotUv(0u, in.uv));
+          let mrSample = textureSample(mrTex, samp, slotUv(1u, in.uv));
+          let nSample = textureSample(normalTex, samp, uvNormal).xyz * 2.0 - 1.0;
+          let occSample = textureSample(occTex, samp, slotUv(3u, in.uv)).r;
+          let emSample = textureSample(emisTex, samp, slotUv(4u, in.uv)).rgb;
           var n = normalize(in.normal);
           if (!front) { n = -n; }
-          let mapped = perturb(n, in.world, in.uv, normalize(vec3f(nSample.xy * m.pbr.z, nSample.z)));
+          let tbn = tangentFrame(n, in.world, uvNormal, in.tangent, front);
+          let mapped = normalize(tbn * normalize(vec3f(nSample.xy * m.pbr.z, nSample.z)));
           let geometric = n;
           // Screen-space variation of the geometric normal, for specular anti-aliasing (uniform control flow here).
           let dndx = dpdx(geometric);
