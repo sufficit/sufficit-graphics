@@ -29,6 +29,8 @@ internal static partial class WgslShaders
           clipPlane: vec4f,    // reflection pass: keep dot(n, p) + d >= 0 (zero vector disables)
           cascades: array<mat4x4f, 4>,     // light projection per shadow cascade
           cascadeInfo: array<vec4f, 4>,    // x far split (distance from the camera), y normal offset (m)
+          ao: vec4f,           // ambient occlusion: x strength, y radius (m)
+          bloom: vec4f,        // x intensity, y threshold (linear luminance), z knee (fraction of the threshold), w scatter
         };
         struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // wind: bend, base y, reference height, flutter
         struct Material {

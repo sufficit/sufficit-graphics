@@ -3,7 +3,7 @@
 // Usage: imported by WebGpuRenderer (C#).
 // Last modified: 2026-11-28
 
-import { initWater, createReflectionPipeline, resizeWater, reflectionPass, drawWater, drawRain } from "./sufficit-graphics-webgpu-water.js";
+import { initWater, createReflectionPipeline, resizeWater, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
 
 const HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
@@ -56,6 +56,8 @@ class Executor {
     this.defaultSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" });
     this.objectBuffer = null; this.jointBuffer = null; this.weightBuffer = null; this.bindGroup0 = null;
     initWater(this, options);
+    initBloom(this, options);
+    this.frameBuffers = [];
     this.shadowPipelines = [
       device.createRenderPipeline({ layout: this.pipelineLayout,
         vertex: { module: this.module, entryPoint: "vsShadow", buffers: this.vertexLayout() },
@@ -94,6 +96,7 @@ class Executor {
     // Sampled by the water shader (thickness behind the surface) through a read-only depth attachment.
     this.depth = this.device.createTexture({ size: [w, h], format: "depth24plus", sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     resizeWater(this, w, h);
+    resizeBloom(this, w, h);
     // Scene renders linear HDR; the output pass tone maps into the canvas.
     this.msaa = this.samples > 1 ? this.device.createTexture({ size: [w, h], format: HDR, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
     this.hdr = this.device.createTexture({ size: [w, h], format: HDR, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
@@ -193,17 +196,19 @@ class Executor {
     this.bindGroup0 = null;
   }
 
-  createPipeline(id, blend, cull, topology) {
+  createPipeline(id, blend, cull, topology, mask) {
     createReflectionPipeline(this, id, blend, cull, topology);
+    // Alpha-to-coverage needs MSAA: the executor knows its sample count, C# only flags masked materials.
+    const coverage = !!mask && this.samples > 1;
     this.pipelines[id] = this.device.createRenderPipeline({
       layout: this.pipelineLayout,
       vertex: { module: this.module, entryPoint: "vs", buffers: this.vertexLayout() },
-      fragment: { module: this.module, entryPoint: "fs", targets: [{ format: HDR, blend: blend ? {
+      fragment: { module: this.module, entryPoint: "fs", constants: { alphaToCoverage: coverage ? 1 : 0 }, targets: [{ format: HDR, blend: blend ? {
         color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } : undefined }] },
       primitive: { topology, cullMode: cull && topology === "triangle-list" ? "back" : "none", frontFace: "ccw",
         stripIndexFormat: topology === "line-strip" ? "uint32" : undefined },
       depthStencil: { format: "depth24plus", depthWriteEnabled: !blend, depthCompare: "less" },
-      multisample: { count: this.samples },
+      multisample: { count: this.samples, alphaToCoverageEnabled: coverage },
     });
   }
 
@@ -330,11 +335,13 @@ class Executor {
       after.end();
     }
 
+    bloomPasses(this, encoder, words[22]);
     this.outputGroup ??= [
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
         { binding: 5, resource: this.shadowMap.createView({ dimension: "2d-array" }) }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler }] }),
-      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView }, { binding: 1, resource: this.depth.createView() }] })];
+      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
+        { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];
     const output = encoder.beginRenderPass({ colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
     output.setPipeline(this.outputPipeline);
     output.setBindGroup(0, this.outputGroup[0]);
@@ -342,6 +349,9 @@ class Executor {
     output.draw(3);
     output.end();
     device.queue.submit([encoder.finish()]);
+    // Per-pass uniform buffers of this frame are released once the GPU is done with them.
+    const used = this.frameBuffers; this.frameBuffers = [];
+    if (used.length) device.queue.onSubmittedWorkDone().then(() => used.forEach((b) => b.destroy()));
     this.stats.draws = draws + shadowDraws + reflectionDraws + waters;
     this.stats.instances = words[7];
     this.stats.frameBytes = packet.byteLength;

@@ -89,10 +89,17 @@ internal static partial class WgslShaders
     /// </summary>
     internal static string Output(bool multisampled) => Common + (multisampled
         ? "@group(1) @binding(1) var sceneDepth: texture_depth_multisampled_2d;\n"
-        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + OutputBody;
+        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + Occlusion + OutputBody;
 
     private const string OutputBody = """
         @group(1) @binding(0) var hdr: texture_2d<f32>;
+        @group(1) @binding(2) var bloomTexture: texture_2d<f32>;
+
+        fn bloomAt(pos: vec2f) -> vec3f {
+          if (g.bloom.x <= 0.0) { return vec3f(0.0); }
+          let uv = pos / vec2f(textureDimensions(hdr));
+          return textureSampleLevel(bloomTexture, envSampler, uv, 0.0).rgb * g.bloom.x;
+        }
         struct OutVOut { @builtin(position) pos: vec4f };
         @vertex fn vsOutput(@builtin(vertex_index) i: u32) -> OutVOut {
           let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -149,6 +156,7 @@ internal static partial class WgslShaders
           }
           // Fog and light shafts: march the view ray to the scene (or 150 m for the sky).
           var scene = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);
+          if (texel.a > 0.0) { scene *= ambientOcclusion(vec2i(in.pos.xy), vec2f(textureDimensions(hdr))); }
           if (g.fog.w > 0.0) {
             let pixel = vec2i(in.pos.xy);
             let z = textureLoad(sceneDepth, pixel, 0);
@@ -162,11 +170,18 @@ internal static partial class WgslShaders
             if (texel.a <= 0.0) {
               // Sky: fog over the (already display-encoded) background colour, approximated in linear light.
               let sky = pow(background, vec3f(2.2)) * fogged.a + fogged.rgb;
-              return vec4f(display(sky), 1.0);
+              return vec4f(display(sky + bloomAt(in.pos.xy)), 1.0);
             }
             scene = scene * fogged.a + fogged.rgb;
           }
-          if (texel.a <= 0.0) { return vec4f(background, 1.0); }
+          if (texel.a <= 0.0) {
+            // Keep the background colour exact unless a glow spills over it.
+            let glow = bloomAt(in.pos.xy);
+            // Add only the glow's own contribution in display space, so the untouched background stays exact.
+            let linear = pow(background, vec3f(2.2));
+            return vec4f(background + max(display(linear + glow) - display(linear), vec3f(0.0)), 1.0);
+          }
+          scene += bloomAt(in.pos.xy);
           // Over the background the colour is premultiplied by coverage (glass, rain): undo it before tone mapping.
           let shaded = display(scene);
           // Partially covered background pixels (blended edges) mix with the background.

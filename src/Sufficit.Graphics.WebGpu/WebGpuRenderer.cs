@@ -59,7 +59,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.Interactive,
             options.ShadowMapSize,
             Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, Output = WgslShaders.Output(options.SampleCount > 1), WgslShaders.Equirect, WgslShaders.Prefilter,
-                Water = WgslShaders.Water(options.SampleCount > 1), WgslShaders.Rain }
+                Water = WgslShaders.Water(options.SampleCount > 1), WgslShaders.Rain, WgslShaders.Bloom }
         }, callbacks);
         return new WebGpuRenderer(module, handle, callbacks, options);
     }
@@ -93,7 +93,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         await _handle.InvokeVoidAsync("createMorph", System.Runtime.InteropServices.MemoryMarshal.AsBytes(resources.MorphDeltas.ToArray().AsSpan()).ToArray());
         var frame = new FrameBuilder(drawn, resources, scene);
         for (var i = 0; i < resources.Pipelines.Count; i++)
-            await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology);
+            await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology,
+                resources.Pipelines[i].Mask);
         if (frameCamera) Camera.Frame(bounds);
         Scene = scene;
         _frame = frame;

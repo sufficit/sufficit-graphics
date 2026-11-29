@@ -11,7 +11,7 @@ internal sealed partial class GpuResources
     private readonly Dictionary<(Texture, bool), int> _textureIds = [];
     private readonly Dictionary<Material, int> _materialIds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<MeshPrimitive, int> _meshIds = new(ReferenceEqualityComparer.Instance);
-    private readonly Dictionary<(bool Blend, bool Cull, string Topology), int> _pipelineIds = [];
+    private readonly Dictionary<(bool Blend, bool Cull, string Topology, bool Mask), int> _pipelineIds = [];
     private readonly Dictionary<MeshPrimitive, int> _morphOffsets = new(ReferenceEqualityComparer.Instance);
     private readonly int _defaultMaterial;
 
@@ -60,10 +60,11 @@ internal sealed partial class GpuResources
     internal int PipelineId(Material? material, PrimitiveTopology topology)
     {
         // Transmissive materials draw after the opaque scene is copied, like blended ones (no depth writes).
-        var key = (material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0, !(material?.DoubleSided ?? false), VertexStreams.Topology(topology));
+        var key = (material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0, !(material?.DoubleSided ?? false),
+            VertexStreams.Topology(topology), material?.AlphaMode == AlphaMode.Mask);
         if (_pipelineIds.TryGetValue(key, out var id)) return id;
         _pipelineIds[key] = Pipelines.Count;
-        Pipelines.Add(new PipelineKey(key.Item1, key.Item2, key.Item3));
+        Pipelines.Add(new PipelineKey(key.Item1, key.Item2, key.Item3, key.Item4));
         return Pipelines.Count - 1;
     }
 

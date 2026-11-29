@@ -122,7 +122,7 @@ fixed (0, 0, radius) camera.
 | Skinning | Joint matrices computed in C#, applied on the GPU | Babylon bones linked to C# nodes |
 | Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) | WebGL2 and WebGPU |
 | Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, SH9 diffuse, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox | Babylon environment (not wired by default) |
-| Output | Linear HDR target (MSAA), output pass with PBR Neutral, AgX or ACES and the exact sRGB curve | Babylon image processing |
+| Output | Linear HDR target (MSAA), specular anti-aliasing, alpha-to-coverage, SSAO, bloom, output pass with PBR Neutral, AgX or ACES and the exact sRGB curve | Babylon image processing |
 | Lights | Up to 8 glTF punctual lights (candela/lux per spec), shadow map from the first directional light | Babylon lights (point/spot intensity treated as luminous power) |
 | Morph targets | Yes (GPU, weights per frame from C#) | Not yet |
 | Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam | No |

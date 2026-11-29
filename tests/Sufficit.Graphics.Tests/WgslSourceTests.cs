@@ -25,7 +25,7 @@ public partial class WgslSourceTests
         "where", "with", "writeonly", "yield",
     ];
 
-    public static TheoryData<string> Shaders => new() { "scene", "water", "water-ms", "rain", "output", "output-ms", "equirect", "prefilter", "mipmap" };
+    public static TheoryData<string> Shaders => new() { "scene", "water", "water-ms", "rain", "output", "output-ms", "equirect", "prefilter", "mipmap", "bloom" };
 
     private static string Source(string name) => name switch
     {
@@ -37,6 +37,7 @@ public partial class WgslSourceTests
         "output-ms" => WgslShaders.Output(true),
         "equirect" => WgslShaders.Equirect,
         "prefilter" => WgslShaders.Prefilter,
+        "bloom" => WgslShaders.Bloom,
         _ => WgslShaders.Mipmap
     };
 

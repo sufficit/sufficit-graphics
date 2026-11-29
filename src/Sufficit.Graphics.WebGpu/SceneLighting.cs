@@ -39,6 +39,16 @@ public sealed class SceneLighting
     public float Gamma { get; set; } = 2.2f;
     /// <summary>Cast shadows from the first directional light (or the default sun).</summary>
     public bool Shadows { get; set; } = true;
+    /// <summary>Bloom intensity added before tone mapping (0 disables the bloom passes).</summary>
+    public float Bloom { get; set; } = .05f;
+    /// <summary>Linear luminance above which pixels bloom (1 is a white surface under typical light).</summary>
+    public float BloomThreshold { get; set; } = 1.5f;
+    /// <summary>How much the wide bloom levels add to the narrow ones (0.5 tight glow, 1 wide haze).</summary>
+    public float BloomScatter { get; set; } = .75f;
+    /// <summary>Screen-space ambient occlusion strength, 0 (off) to 1.</summary>
+    public float AmbientOcclusion { get; set; } = .6f;
+    /// <summary>World radius sampled by the ambient occlusion, in metres.</summary>
+    public float AmbientOcclusionRadius { get; set; } = .6f;
     /// <summary>Cascades for directional-light shadows (1 to 4).</summary>
     public int ShadowCascades { get; set; } = 3;
     /// <summary>Distance from the camera covered by directional-light shadows, in metres.</summary>

@@ -12,6 +12,8 @@ internal static partial class WgslShaders
         @group(1) @binding(6) var emisTex: texture_2d<f32>;
 
         const PI = 3.14159265;
+        // Set by the executor when MSAA is on: masked materials use alpha-to-coverage instead of a hard discard.
+        override alphaToCoverage: bool = false;
 
         fn perturb(n: vec3f, p: vec3f, uv: vec2f, mapped: vec3f) -> vec3f {
           // Cotangent frame from screen derivatives: no TANGENT attribute needed.
@@ -70,13 +72,25 @@ internal static partial class WgslShaders
           if (!front) { n = -n; }
           let mapped = perturb(n, in.world, in.uv, normalize(vec3f(nSample.xy * m.pbr.z, nSample.z)));
           let geometric = n;
+          // Screen-space variation of the geometric normal, for specular anti-aliasing (uniform control flow here).
+          let dndx = dpdx(geometric);
+          let dndy = dpdy(geometric);
 
           var base = m.baseColor * in.color;
           if (m.has.x > 0.5) { base = base * baseSample; }
-          if (m.flags.x == 1.0 && base.a < m.flags.y) { discard; }
+          let alphaWidth = max(fwidth(base.a), 1e-4);
+          if (m.flags.x == 1.0) {
+            if (alphaToCoverage) {
+              // Sharpen alpha around the cutoff so coverage gives smooth, stable foliage edges.
+              base.a = clamp((base.a - m.flags.y) / alphaWidth + 0.5, 0.0, 1.0);
+            } else if (base.a < m.flags.y) {
+              discard;
+            }
+          }
           // Planar reflection pass: drop everything below the mirror plane.
           if (dot(g.clipPlane, g.clipPlane) > 0.0 && dot(g.clipPlane.xyz, in.world) + g.clipPlane.w < 0.0) { discard; }
           if (m.flags.x == 0.0) { base.a = 1.0; }
+          if (m.flags.x == 1.0 && !alphaToCoverage) { base.a = 1.0; }
           if (m.has.z > 0.5) { n = mapped; }
 
           var metallic = m.pbr.x;
@@ -86,7 +100,11 @@ internal static partial class WgslShaders
           let wet = g.weather.y * m.has2.y * smoothstep(0.2, 0.9, n.y);
           base = vec4f(base.rgb * mix(1.0, 0.45, wet), base.a);
           roughness = mix(roughness, 0.08, wet * 0.85);
-          roughness = clamp(roughness, 0.04, 1.0);
+          // Geometric specular anti-aliasing (Tokuyoshi and Kaplanyan): widen the GGX lobe by the normal variance in the
+          // pixel footprint, so highlights on small or curved geometry stop sparkling.
+          let variance = 0.25 * (dot(dndx, dndx) + dot(dndy, dndy));
+          let alpha2 = clamp(pow(roughness, 4.0) + min(2.0 * variance, 0.18), 0.0, 1.0);
+          roughness = clamp(sqrt(sqrt(alpha2)), 0.04, 1.0);
           var emissive = m.emissive.rgb;
           if (m.has2.x > 0.5) { emissive = emissive * emSample; }
 

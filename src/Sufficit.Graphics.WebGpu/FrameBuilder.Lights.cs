@@ -71,6 +71,10 @@ internal sealed partial class FrameBuilder
         // Perspective depth is non-linear: a tenth of the bias, the normal offset does the rest.
         var bias = shadow.Perspective ? lighting.ShadowBias * .1f : lighting.ShadowBias;
         Set(g, 48, new Vector4(bias, cascades, 1f / lighting.ShadowMapSize, enabled ? 1 : 0));
+        // 344 ambient occlusion (strength, radius).
+        Set(g, 344, new Vector4(lighting.AmbientOcclusion, lighting.AmbientOcclusionRadius, 0, 0));
+        // 348 bloom (intensity, threshold, knee).
+        Set(g, 348, new Vector4(lighting.Bloom, lighting.BloomThreshold, .5f, lighting.BloomScatter));
         for (var i = 0; i < cascades; i++)
         {
             Write(g.Slice(264 + i * 16, 16), shadow.Matrices[i]);

@@ -92,3 +92,47 @@ export function drawWater(x, pass, packet, words, offset, waters, blockWords) {
     pass.drawIndexed(mesh.indexCount, 1, 0, 0, words[start / 4 + 1]);
   }
 }
+
+// Bloom: the executor only chains the passes; C# owns the shaders, intensity and threshold (globals) and the mip count.
+export function initBloom(x, options) {
+  const device = x.device;
+  const module = device.createShaderModule({ code: options.shaders.bloom });
+  module.getCompilationInfo().then((info) => info.messages.forEach((m) => console[m.type === "error" ? "error" : "warn"](`WGSL bloom ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`)));
+  const pipeline = (entryPoint, additive) => device.createRenderPipeline({ layout: "auto",
+    vertex: { module, entryPoint: "vsBloom" },
+    fragment: { module, entryPoint, targets: [{ format: HDR, blend: additive
+      ? { color: { srcFactor: "one", dstFactor: "one" }, alpha: { srcFactor: "one", dstFactor: "one" } } : undefined }] } });
+  x.bloomDown = pipeline("fsBloomDown", false);
+  x.bloomUp = pipeline("fsBloomUp", true);
+  x.bloomSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
+  x.bloomEmpty = device.createTexture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
+}
+
+export function resizeBloom(x, w, h) {
+  x.bloom?.destroy();
+  x.bloom = x.device.createTexture({ size: [Math.max(1, w >> 1), Math.max(1, h >> 1)], format: HDR, mipLevelCount: 6,
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+}
+
+export function bloomPasses(x, encoder, mips) {
+  if (!mips) return;
+  const device = x.device;
+  const levels = Math.min(mips, x.bloom.mipLevelCount);
+  const level = (i) => x.bloom.createView({ baseMipLevel: i, mipLevelCount: 1 });
+  const run = (pipe, source, sourceWidth, sourceHeight, target, first, load) => {
+    const params = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(params, 0, new Float32Array([1 / sourceWidth, 1 / sourceHeight, first ? 1 : 0, 0]));
+    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target, loadOp: load ? "load" : "clear", storeOp: "store" }] });
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: x.globalsBuffer } }] }));
+    pass.setBindGroup(1, device.createBindGroup({ layout: pipe.getBindGroupLayout(1), entries: [
+      { binding: 0, resource: source }, { binding: 1, resource: x.bloomSampler }, { binding: 2, resource: { buffer: params } }] }));
+    pass.draw(3);
+    pass.end();
+    x.frameBuffers.push(params);
+  };
+  const size = (i) => [Math.max(1, x.bloom.width >> i), Math.max(1, x.bloom.height >> i)];
+  run(x.bloomDown, x.hdr.createView(), x.hdr.width, x.hdr.height, level(0), true, false);
+  for (let i = 1; i < levels; i++) run(x.bloomDown, level(i - 1), ...size(i - 1), level(i), false, false);
+  for (let i = levels - 1; i > 0; i--) run(x.bloomUp, level(i), ...size(i), level(i - 1), false, true);
+}

@@ -135,7 +135,7 @@ In order of how often they appear in market assets:
 Also apply `KHR_texture_transform` and `texCoord` to every slot (today only base colour) and use
 the `TANGENT` attribute when present instead of always deriving the frame from screen derivatives.
 
-### R4. Image quality
+### R4. Image quality (done 2026-11-29, except TAA)
 
 - Geometric specular anti-aliasing (Tokuyoshi and Kaplanyan; Unity HDRP uses it): this removes
   sparkling highlights on curved, shiny surfaces

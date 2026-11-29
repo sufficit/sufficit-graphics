@@ -61,6 +61,15 @@ Published as a separate MIT repository so it can be shared publicly.
   - Spot lights use one perspective layer.
   - Alpha-masked casters cut their silhouette in a second shadow pipeline.
 - [ ] C15g. R5 follow-ups: reverse-Z depth for kilometre-scale worlds, cascade blending, point-light (cube) shadows.
+- [x] C15h. R4: image quality.
+  - Geometric specular anti-aliasing (Tokuyoshi and Kaplanyan) from the screen-space normal variance.
+  - Alpha-to-coverage for masked materials under MSAA: a pipeline override constant set by the executor, and a
+    sharpened alpha.
+  - Screen-space ambient occlusion in the output pass (12 samples, depth-reconstructed position and normal, same-surface
+    neighbours).
+  - Bloom: a 6-mip dual-filter chain with a soft threshold and Karis averaging; intensity, threshold and scatter come
+    from C#.
+  - FXAA was not added: MSAA 4x plus specular anti-aliasing cover it.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
@@ -188,6 +197,14 @@ Published as a separate MIT repository so it can be shared publicly.
   - Tests check splits, finer texels in near cascades and masked casters keeping their material.
   - The executor reads cascade counts from the packet (no layout constants).
   - 219 tests pass.
+- C15h (2026-11-29):
+  - Ambient occlusion darkens trunk bases and the ground under crowns (9,111 pixels in the forest view, up to 51
+    levels darker). Silhouette halos were removed by choosing the same-surface neighbour per axis.
+  - Bloom gives the night lamps and lantern a soft glow.
+  - Fixes: the bloom upsample has no bind group 0 unless it uses the globals (it now scales by the scatter), and the
+    glow over the background is added in display space (no dark arc).
+  - The cutout panels' edges are smooth with alpha-to-coverage.
+  - 222 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

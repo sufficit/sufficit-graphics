@@ -169,6 +169,8 @@
             _ => renderer.Lighting.ToneMapping
         };
         renderer.Lighting.ShowEnvironment = _query.GetValueOrDefault("skybox") == "1";
+        if (float.TryParse(_query.GetValueOrDefault("ao"), System.Globalization.CultureInfo.InvariantCulture, out var occlusion))
+            renderer.Lighting.AmbientOcclusion = occlusion;
         if (float.TryParse(_query.GetValueOrDefault("envint"), System.Globalization.CultureInfo.InvariantCulture, out var environmentIntensity))
             renderer.Lighting.EnvironmentIntensity = environmentIntensity;
         if (float.TryParse(_query.GetValueOrDefault("exposure"), System.Globalization.CultureInfo.InvariantCulture, out var exposure))
