@@ -130,7 +130,10 @@ Ordered by priority. Each one must record its evidence here when done.
   and remove literal offsets.
 - [ ] M6. Versioning: move to `0.x` or a prerelease suffix until the API settles, and stop publishing on every
   push.
-- [ ] M7. Freeze the Babylon.js backend as the WebGL2 fallback: no new features, documented as such.
+- [ ] M7. Retire the Babylon.js backend (decided 2026-11-29). Until then it is frozen as the fallback for browsers
+  without a WebGPU adapter: no new features. Remove `Sufficit.Graphics.Babylon`, its viewer fallback and its
+  documentation once the WebGPU renderer covers enough; the coverage bar that triggers the removal is still to be
+  defined, and the viewer needs a clear "WebGPU not available" message in its place.
 - [ ] M8. Positioning: present the library as a Blazor PBR visualisation component (product viewers, digital
   twins, dashboards) in the README, and show both fidelity numbers.
 - [ ] M9. Close the DamagedHelmet gap, then register as a renderer in the Khronos glTF Render Fidelity project.
@@ -141,11 +144,15 @@ Ordered by priority. Each one must record its evidence here when done.
 - [ ] M13. Split `FrameBuilder` by responsibility (collection, culling and batching, shadows, encoding) into
   separate types instead of partial files.
 
+## Decisions
+
+- 2026-11-29, maintainer: the Babylon.js backend will not be kept once WebGPU coverage is enough (M7).
+
 ## Decisions pending from the maintainer
 
 - Whether the target is a visualisation component (M8) or a game engine for Ultima. The second makes M2 the
   first priority and adds picking, levels of detail and text to the list.
-- Whether to keep the Babylon.js backend at all once WebGPU coverage is enough (M7).
+- The coverage bar that triggers the removal of the Babylon.js backend (M7).
 
 ## Sources
 
