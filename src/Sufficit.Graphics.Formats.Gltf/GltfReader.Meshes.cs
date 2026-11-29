@@ -17,12 +17,9 @@ public sealed partial class GltfReader
         foreach (var item in Required(element, "primitives").EnumerateArray())
         {
             var attributes = Required(item, "attributes");
-            if (!attributes.TryGetProperty("POSITION", out var position))
-            {
-                if (Extension(item, "KHR_draco_mesh_compression") is not null)
-                    throw new GltfException("Draco-compressed meshes are not supported yet.");
-                continue;
-            }
+            if (Extension(item, GltfExtensions.DracoMeshCompression) is { } draco) DecodeDraco(item, attributes, draco);
+            else ClearDecoded();
+            if (!attributes.TryGetProperty("POSITION", out var position)) continue;
             var primitive = new MeshPrimitive
             {
                 Topology = (PrimitiveTopology)Int(item, "mode", (int)PrimitiveTopology.Triangles),
@@ -41,7 +38,7 @@ public sealed partial class GltfReader
                     primitive.Joints[i] = new JointIndices((ushort)data[4 * i], (ushort)data[4 * i + 1], (ushort)data[4 * i + 2], (ushort)data[4 * i + 3]);
             }
             if (Index(attributes, "WEIGHTS_0") is { } weights) primitive.Weights = ReadVector4(weights);
-            if (Index(item, "indices") is { } indices) primitive.Indices = ReadIndices(indices);
+            primitive.Indices = Index(item, "indices") is { } indices ? ReadIndices(indices) : _dracoIndices;
             if (Index(item, "material") is { } material)
             {
                 if (material < 0 || material >= _materials.Length) throw new GltfException($"Reference materials[{material}] does not exist.");
@@ -68,6 +65,7 @@ public sealed partial class GltfReader
                 primitive.ComputeNormals();
             mesh.Primitives.Add(primitive);
         }
+        ClearDecoded();
         return mesh;
     }
 

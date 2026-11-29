@@ -17,4 +17,10 @@ public sealed class GltfReadOptions
 
     /// <summary>Compute smooth normals for triangle primitives that have none.</summary>
     public bool GenerateMissingNormals { get; set; } = true;
+
+    /// <summary>
+    /// Decoder for <c>KHR_draco_mesh_compression</c> primitives. Null rejects Draco assets with a message naming the
+    /// <c>Sufficit.Graphics.Formats.Gltf.Draco</c> package, which provides a pure C# decoder.
+    /// </summary>
+    public IDracoMeshDecoder? DracoDecoder { get; set; }
 }

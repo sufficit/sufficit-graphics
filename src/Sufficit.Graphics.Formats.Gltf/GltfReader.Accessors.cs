@@ -43,6 +43,7 @@ public sealed partial class GltfReader
         var accessor = Item("accessors", index);
         var count = Required(accessor, "count").GetInt32();
         components = ComponentCount(Required(accessor, "type").GetString()!);
+        if (_decodedAccessors.TryGetValue(index, out var decoded)) return decoded;
         var componentType = Required(accessor, "componentType").GetInt32();
         var normalized = accessor.TryGetProperty("normalized", out var n) && n.GetBoolean();
         var size = ComponentSize(componentType);
@@ -87,6 +88,7 @@ public sealed partial class GltfReader
 
     private uint[] ReadIndices(int index)
     {
+        if (_decodedIndices.TryGetValue(index, out var decoded)) return decoded;
         var accessor = Item("accessors", index);
         var componentType = Required(accessor, "componentType").GetInt32();
         if (componentType is not (5121 or 5123 or 5125) || accessor.TryGetProperty("sparse", out _))

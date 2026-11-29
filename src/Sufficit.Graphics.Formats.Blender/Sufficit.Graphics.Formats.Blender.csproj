@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>Offline FBX and USD (usd, usda, usdc, usdz) import for Sufficit.Graphics: runs a local Blender in background mode to convert the file to GLB, then reads it with the glTF reader. Desktop and server only; Blender is an external program, not a dependency.</Description>
+    <PackageTags>3d;graphics;fbx;usd;usdz;gltf;glb;blender;conversion</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="convert.py" LogicalName="Sufficit.Graphics.Formats.Blender.convert.py" />
+    <InternalsVisibleTo Include="Sufficit.Graphics.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,41 +1,73 @@
-// Purpose: Inspect 3D assets and convert them to GLB with Sufficit.Graphics.
-// Usage: sufficit-graphics inspect <file|directory>...   |   sufficit-graphics convert <input> <output.glb>
+// Purpose: Inspect 3D assets, convert them to GLB and render them with Sufficit.Graphics. glTF/GLB (including Draco and
+//   meshopt) and OBJ load directly; FBX and USD (usd, usda, usdc, usdz) go through a local Blender in background mode.
+// Usage: sufficit-graphics inspect <file|directory>...
+//        sufficit-graphics convert <input> [output.glb] [--no-animations] [--blender <path>]
 //        sufficit-graphics render <model> <output.png> [options]   (native WebGPU, offscreen; see RenderCommand.Usage)
 // Last modified: 2026-11-29
 using System.Diagnostics;
 using Sufficit.Graphics;
+using Sufficit.Graphics.Formats.Blender;
 using Sufficit.Graphics.Formats.Gltf;
+using Sufficit.Graphics.Formats.Gltf.Draco;
 using Sufficit.Graphics.Formats.Obj;
 
-string[] extensions = [".gltf", ".glb", ".obj"];
+string[] direct = [".gltf", ".glb", ".obj"];
+var options = args.ToList();
+var blenderPath = Option("--blender");
+var animations = !options.Remove("--no-animations");
+var converter = blenderPath is not null ? new BlenderConverter(blenderPath) : BlenderConverter.TryCreate();
 
-static Scene Load(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+Scene Load(string path)
 {
-    ".obj" => ObjReader.Load(path),
-    _ => GltfReader.Load(path)
-};
+    var extension = Path.GetExtension(path).ToLowerInvariant();
+    if (extension == ".obj") return ObjReader.Load(path);
+    if (BlenderConverter.Supports(path))
+        return (converter ?? BlenderConverter.Create()).Load(path, new BlenderConversionOptions { Animations = animations }, new GltfReadOptions().UseDraco());
+    return GltfReader.Load(path, new GltfReadOptions().UseDraco());
+}
 
-if (args.Length >= 2 && args[0] == "convert")
+if (options.Count >= 2 && options[0] == "convert")
 {
-    var output = args.Length > 2 ? args[2] : Path.ChangeExtension(args[1], ".glb");
-    var scene = Load(args[1]);
-    GltfWriter.Save(scene, output);
-    var check = GltfReader.Load(output);
-    Console.WriteLine($"{args[1]} -> {output}: {check.CountTriangles()} triangles, {check.Materials.Count} materials, {new FileInfo(output).Length / 1024.0:0.0} KiB");
+    var input = options[1];
+    var output = options.Count > 2 ? options[2] : Path.ChangeExtension(input, ".glb");
+    try
+    {
+        if (BlenderConverter.Supports(input))
+        {
+            var result = (converter ?? BlenderConverter.Create()).Convert(input, output, new BlenderConversionOptions { Animations = animations });
+            Console.WriteLine($"Blender {result.Duration.TotalSeconds:0.0}s: {result.Summary}");
+        }
+        else GltfWriter.Save(Load(input), output);
+    }
+    catch (BlenderConversionException e)
+    {
+        Console.Error.WriteLine(e.Message);
+        return 1;
+    }
+    var check = GltfReader.Load(output, new GltfReadOptions().UseDraco());
+    Console.WriteLine($"{input} -> {output}: {check.CountTriangles()} triangles, {check.Materials.Count} materials, " +
+        $"{check.Skins.Count} skins, {check.Animations.Count} clips, {new FileInfo(output).Length / 1024.0:0.0} KiB");
     return 0;
 }
 
-if (args.Length >= 1 && args[0] == "render") return RenderCommand.Run(args, Load);
+if (options.Count >= 1 && options[0] == "render") return RenderCommand.Run(args, Load);
 
-if (args.Length >= 2 && args[0] == "inspect")
+if (options.Count >= 2 && options[0] == "inspect")
 {
-    var files = args.Skip(1).SelectMany(p => Directory.Exists(p)
-        ? Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories).Where(f => extensions.Contains(Path.GetExtension(f).ToLowerInvariant()))
+    var files = options.Skip(1).SelectMany(p => Directory.Exists(p)
+        ? Directory.EnumerateFiles(p, "*", SearchOption.AllDirectories)
+            .Where(f => direct.Contains(Path.GetExtension(f).ToLowerInvariant()) || BlenderConverter.Supports(f))
         : [p]).Order().ToList();
-    int ok = 0, failed = 0;
+    int ok = 0, failed = 0, skipped = 0;
     var clock = Stopwatch.StartNew();
     foreach (var file in files)
     {
+        if (BlenderConverter.Supports(file) && converter is null)
+        {
+            Console.WriteLine($"SKIP {Path.GetFileName(file)}: Blender not found (PATH, {BlenderConverter.EnvironmentVariable} or --blender)");
+            skipped++;
+            continue;
+        }
         try
         {
             var start = clock.Elapsed;
@@ -56,9 +88,19 @@ if (args.Length >= 2 && args[0] == "inspect")
             failed++;
         }
     }
-    Console.WriteLine($"{ok} loaded, {failed} failed, {clock.Elapsed.TotalSeconds:0.0}s");
+    Console.WriteLine($"{ok} loaded, {failed} failed, {skipped} skipped, {clock.Elapsed.TotalSeconds:0.0}s");
     return failed == 0 ? 0 : 1;
 }
 
-Console.Error.WriteLine("Usage: sufficit-graphics inspect <file|directory>... | convert <input> [output.glb] | " + RenderCommand.Usage);
+Console.Error.WriteLine("Usage: sufficit-graphics inspect <file|directory>... | convert <input> [output.glb] [--no-animations] [--blender <path>] | " +
+    RenderCommand.Usage);
 return 2;
+
+string? Option(string name)
+{
+    var at = options.IndexOf(name);
+    if (at < 0 || at + 1 >= options.Count) return null;
+    var value = options[at + 1];
+    options.RemoveRange(at, 2);
+    return value;
+}

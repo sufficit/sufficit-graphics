@@ -2,6 +2,7 @@
 @using System.Diagnostics
 @using Sufficit.Graphics.Animation
 @using Sufficit.Graphics.Formats.Gltf
+@using Sufficit.Graphics.Formats.Gltf.Draco
 @using Sufficit.Graphics.Formats.Obj
 @using Sufficit.Graphics.Physics
 @inject HttpClient Http
@@ -272,7 +273,7 @@
         var clock = Stopwatch.StartNew();
         var scene = name.EndsWith(".obj", StringComparison.OrdinalIgnoreCase)
             ? ObjReader.Read(new StringReader(System.Text.Encoding.UTF8.GetString(files[name])), new ObjReadOptions { ResolveFile = Resolve })
-            : GltfReader.Read(files[name], new GltfReadOptions { ResolveUri = Resolve });
+            : GltfReader.Read(files[name], new GltfReadOptions { ResolveUri = Resolve }.UseDraco());
         scene.Name ??= Path.GetFileNameWithoutExtension(name);
         _demo = null;
         _scene = scene;

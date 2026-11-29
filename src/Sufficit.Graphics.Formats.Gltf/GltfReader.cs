@@ -108,7 +108,9 @@ public sealed partial class GltfReader
 
         if (_root.TryGetProperty("extensionsRequired", out var required))
         {
-            var missing = required.EnumerateArray().Select(e => e.GetString()!).Where(e => !GltfExtensions.Supported.Contains(e)).ToArray();
+            var missing = required.EnumerateArray().Select(e => e.GetString()!)
+                .Where(e => !GltfExtensions.Supported.Contains(e) && !(e == GltfExtensions.DracoMeshCompression && _options.DracoDecoder is not null)).ToArray();
+            if (missing.Contains(GltfExtensions.DracoMeshCompression)) throw new GltfException(DracoMissingMessage);
             if (missing.Length > 0) throw new GltfException($"Required glTF extensions are not supported: {string.Join(", ", missing)}.");
         }
 

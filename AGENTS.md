@@ -98,7 +98,9 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 
 - Unit tests: `dotnet test Sufficit.Graphics.slnx` (and `-c Release`).
 - Assets: `dotnet run --project tools/Sufficit.Graphics.Cli -- inspect <dir>` loads and round-trips every
-  glTF/GLB/OBJ file.
+  glTF/GLB (including Draco), OBJ, FBX and USD file. FBX and USD need Blender on the `PATH` or in `SUFFICIT_BLENDER`.
+- Third-party samples for the Draco and FBX/USD tests: `tests/samples/fetch-samples.sh` downloads them to
+  `tests/samples/downloads` (ignored). Those tests skip without the samples or Blender, which is the CI case.
 - Browser: publish the viewer, serve `publish/wwwroot`, and drive headless Chrome with SwiftShader WebGPU. Use these
   flags: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and

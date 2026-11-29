@@ -3,6 +3,8 @@
     <Project Path="samples/Sufficit.Graphics.Viewer/Sufficit.Graphics.Viewer.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Sufficit.Graphics.Formats.Blender/Sufficit.Graphics.Formats.Blender.csproj" />
+    <Project Path="src/Sufficit.Graphics.Formats.Gltf.Draco/Sufficit.Graphics.Formats.Gltf.Draco.csproj" />
     <Project Path="src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
     <Project Path="src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
     <Project Path="src/Sufficit.Graphics.Physics/Sufficit.Graphics.Physics.csproj" />

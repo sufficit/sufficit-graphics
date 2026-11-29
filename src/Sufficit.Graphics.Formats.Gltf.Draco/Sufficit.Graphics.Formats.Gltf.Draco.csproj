@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>KHR_draco_mesh_compression decoder for Sufficit.Graphics.Formats.Gltf: a pure C# port of the Draco mesh decoder (bitstream 2.2; sequential and edgebreaker connectivity, quantization, octahedral normals and the mesh prediction schemes). Works in Blazor WebAssembly.</Description>
+    <PackageTags>3d;graphics;gltf;glb;draco;mesh-compression;KHR_draco_mesh_compression</PackageTags>
+    <!-- Derived from the Apache-2.0 Draco decoder; see NOTICE. -->
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="NOTICE" Pack="true" PackagePath="\" />
+    <None Include="LICENSE" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

@@ -5,12 +5,14 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>sufficit-graphics</ToolCommandName>
     <PackageId>Sufficit.Graphics.Cli</PackageId>
-    <Description>Command-line tool for Sufficit.Graphics: inspect glTF/GLB/OBJ assets, convert them to GLB and render them offscreen to PNG with native WebGPU.</Description>
+    <Description>Command-line tool for Sufficit.Graphics: inspect glTF/GLB (including Draco and meshopt), OBJ, FBX and USD assets, convert them to GLB (FBX and USD through a local Blender) and render them offscreen to PNG with native WebGPU.</Description>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf.Draco/Sufficit.Graphics.Formats.Gltf.Draco.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Blender/Sufficit.Graphics.Formats.Blender.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu.Native/Sufficit.Graphics.WebGpu.Native.csproj" />
   </ItemGroup>
   <ItemGroup>

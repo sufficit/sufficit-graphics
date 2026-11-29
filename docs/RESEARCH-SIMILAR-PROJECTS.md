@@ -54,7 +54,8 @@ not depend on it.
 1. *(dropped: the Babylon.js backend is frozen and will be retired)* **Morph targets in the Babylon backend.** They are already parsed and animated in C#; send
    the targets and weights through `MorphTargetManager`.
 2. **`EXT_meshopt_compression` decoder in pure C#.** It is a small, well-specified codec (see
-   the Unity port). Draco can come later through a WASM decoder or Openize.Drako.
+   the Unity port). Draco can come later through a WASM decoder or Openize.Drako. Update 2026-11-29: Draco is
+   decoded by a C# port of the reference decoder (`Sufficit.Graphics.Formats.Gltf.Draco`, C17).
 3. *(out of the queue: game-only)* **Animation retargeting** in C# (bone-name maps plus rest-pose correction), as in Babylon 9.
    This lets Ultima reuse Quaternius UAL clips on its own rigs.
 4. *(done in the WebGPU renderer: delta packets, synchronous zero-copy frames)* **Delta sync.** Send only the nodes that changed and keep a pinned `Float32Array` (or the
@@ -85,8 +86,9 @@ separate package. Kept here as research.
 12. **Native WebGPU backend** (C13) over `navigator.gpu`. Started on 2026-11-28 as
     `Sufficit.Graphics.WebGpu`: C# owns WGSL and the frame packet, and JavaScript only executes them.
     Next: shadows, image-based lighting, morph targets, clustered punctual lights.
-13. **USD / FBX ingestion** (C14): offline conversion with Blender or the upstream Babylon
-    FBX loader once it lands, emitting GLB through `GltfWriter`.
+13. *(done: C14, Blender in background mode, `Sufficit.Graphics.Formats.Blender` and CLI `convert`)* **USD / FBX
+    ingestion** (C14): offline conversion with Blender or the upstream Babylon FBX loader once it lands, emitting GLB
+    through `GltfWriter`.
 14. **KTX2 transcoding** through Babylon's KTX2 decoder: pass `forcedExtension` and register
     the decoder URL in `BabylonViewOptions`.
 15. **Clustered lighting and floating origin** through Babylon options, for large worlds.

@@ -17,6 +17,8 @@ Published as a separate MIT repository so it can be shared publicly.
 |---|---|
 | `Sufficit.Graphics` | Scene graph, transforms, meshes, PBR materials, textures, cameras, lights, skins, animation sampling, bounds. Pure C#, no GPU dependency. |
 | `Sufficit.Graphics.Formats.Gltf` | glTF 2.0 / GLB reader and GLB writer, including common KHR extensions. |
+| `Sufficit.Graphics.Formats.Gltf.Draco` | `KHR_draco_mesh_compression` decoder: pure C# port of the Draco decoder (Apache-2.0), plugged in through `GltfReadOptions.DracoDecoder`. |
+| `Sufficit.Graphics.Formats.Blender` | FBX and USD to GLB through a local Blender in background mode (desktop and server). |
 | `Sufficit.Graphics.Formats.Obj` | Wavefront OBJ + MTL reader. |
 | `Sufficit.Graphics.Physics` | Segment mass model, centre of mass, damped pendulums, inverted-pendulum balance with event-driven profiles. |
 | `Sufficit.Graphics.Babylon` | Blazor backend that mirrors a C# scene into Babylon.js (GPU skinning through linked bones). |
@@ -57,7 +59,24 @@ Published as a separate MIT repository so it can be shared publicly.
     work). Move to a released fix when one exists.
   - [ ] C13c9. Give the viewer canvas an integer CSS height (it is 441 pixels in 440.81 CSS pixels), so browser
     captures stop resampling. Then regenerate the goldens and compare native against them directly.
-- [ ] C14. FBX and USD import through offline conversion to glTF.
+- [x] C14. FBX and USD import through offline conversion to glTF (2026-11-29).
+  - Decision: `Sufficit.Graphics.Formats.Blender` runs Blender (4.2 or later) in background mode with an embedded
+    script (`convert.py`: empty factory scene, `import_scene.fbx` or `wm.usd_import`, `export_scene.gltf` as GLB),
+    then `GltfReader` reads the GLB. The CLI `convert` and `inspect` commands use it for `.fbx`, `.usd`, `.usda`, `.usdc`
+    and `.usdz`. The core and the glTF packages stay free of native code.
+  - Alternatives evaluated:
+    - Assimp (BSD-3; AssimpNet is MIT) is native code per platform, so it does not reach WebAssembly either. Its FBX
+      importer is weaker on skins and animation, and its USD support (through tinyusdz) is experimental.
+    - The Autodesk FBX SDK is proprietary. FBX2glTF (BSD, archived) needs that SDK, and Apple's `usdzconvert` needs
+      Python USD.
+    - Blender is GPL, but it runs as a separate program, so the licence of the library is unaffected. It has the best
+      free FBX and USD importers and the reference glTF exporter.
+    - A managed FBX or USD parser would be a project of its own: binary FBX, USD crate files and composition.
+  - Blender is found through `SUFFICIT_BLENDER`, then `blender` on the `PATH`, then the default macOS and Windows
+    install folders. Without it, the error says where to get it and how to point to it. `inspect` reports the files as
+    `SKIP` instead of failing.
+  - USD transform time samples arrive in Blender as Transform Cache constraints, not actions. The script detects them
+    and exports with `export_animation_mode="SCENE"`, which bakes the timeline.
 - [x] C15a. R1 + R2: image-based lighting and HDR pipeline.
   - `EnvironmentMap`: Radiance `.hdr` decoder, SH9 diffuse irradiance and the procedural neutral studio, all in C#.
   - GPU projection and GGX prefilter with C# WGSL; BRDF LUT computed in C#; Fdez-Agüera multiple scattering.
@@ -77,6 +96,25 @@ Published as a separate MIT repository so it can be shared publicly.
   - [x] C16b. Water and mirror: `WaterSurface` component; Gerstner waves on the GPU, planar reflection pass (mirrored camera, clip plane), refraction with depth absorption, Fresnel and foam.
   - [x] C16c. Rain: procedural GPU streaks around the camera, wet surfaces (darker, smoother upward faces), ripples on water.
   - [x] C16d. Focal and non-focal lights: spot-light shadows, volumetric in-scattering (light cones and point-light halos) with height fog.
+- [x] C17. `KHR_draco_mesh_compression` decoding in pure C# (2026-11-29).
+  - `Sufficit.Graphics.Formats.Gltf.Draco` is a port of the google/draco decoder (revision d6c1acf, Apache-2.0; the
+    package is Apache-2.0 with a `NOTICE`). It covers mesh bitstream 2.2, which is what Draco 1.1 and later encoders
+    write and what every Khronos sample uses:
+    - Connectivity: sequential (compressed and raw indices) and edgebreaker with standard and valence traversals,
+      topology splits, and attribute seams.
+    - Attribute decoders: generic, integer, quantization and octahedral normals, with depth-first and
+      prediction-degree traversals.
+    - Predictions: delta, parallelogram, constrained multi-parallelogram, portable texture coordinates and geometric
+      normals, with the wrap and canonicalized octahedron transforms.
+    - Entropy coding: rANS symbols (tagged and raw) and rANS bits.
+  - The glTF package defines `IDracoMeshDecoder` and `GltfReadOptions.DracoDecoder`. `options.UseDraco()` plugs in the
+    decoder. The reader feeds the decoded data to the primitive's accessors and normalises integer attributes when the
+    accessor says so. Without a decoder, it fails with a message that names the package. The viewer and the CLI use it.
+  - Not supported, each with a `DracoException`:
+    - Point clouds (kd-tree and sequential).
+    - Bitstreams older than 2.2.
+    - The deprecated predictive edgebreaker, multi-parallelogram and old texture coordinate predictions.
+    - Draco metadata, which is skipped.
 - [x] C15d. R3: KHR material extensions (factors): `ior`, `specular`, `clearcoat`, `sheen`, `transmission` and `volume` in the core material, glTF reader/writer and the WebGPU shader (clear coat GGX lobe, Charlie sheen, refraction of a copy of the opaque scene with Beer attenuation).
 - [ ] C15e. R3 follow-ups: the extension textures (transmission, thickness, specular, clear coat, sheen); a blurred scene copy for rough transmission; transmissive shadows; iridescence, anisotropy, dispersion; brighter-than-reference dielectric reflections on SpecularTest (metals match).
 - [x] C15f. R5: cascaded shadow maps.
@@ -287,6 +325,53 @@ Published as a separate MIT repository so it can be shared publicly.
     glow over the background is added in display space (no dark arc).
   - The cutout panels' edges are smooth with alpha-to-coverage.
   - 222 tests pass.
+- C14 (2026-11-29). Blender 4.5.17 LTS and 5.3.0 on Linux, samples from `tests/samples/fetch-samples.sh`:
+  - FBX files from assimp (`test/models`, BSD-3):
+    - `animation_with_skeleton.fbx`: 2,112 triangles, 16 joints, 1 clip.
+    - `spider.fbx`: 19 meshes, 1,368 triangles.
+    - `box.fbx` and `phong_cube.fbx`: 12 triangles each.
+  - USD files from usd-wg/assets (Apache-2.0):
+    - `UtahTeapot.usd` (usda): 2,472 triangles.
+    - `AlphaBlendModeTest.usd`: 9 meshes, 6 materials.
+    - `BoxAnimated.usdz`: 2 clips, baked from the transform cache.
+    - `CesiumMan.usdz`: 4,672 triangles, 19 joints, 1 clip and size 1.14 x 1.51 x 0.31 m, the same as the Khronos
+      glTF. The `.usdc` inside it converts alone to the same model.
+  - Each conversion takes 0.5 to 0.9 s with Blender 4.5 and up to 2.7 s with 5.3. All files pass the GLB round trip in
+    `inspect`.
+  - In headless Chrome (SwiftShader WebGPU), the converted CesiumMan renders textured and skinned, with its
+    `skelAnim_0` clip, and no console errors.
+  - Tests:
+    - `BlenderConverterTests` needs no Blender. It covers discovery, arguments, the embedded script header, and a
+      stand-in executable for success, script errors and timeouts.
+    - `BlenderConversionTests` skips without Blender or the samples.
+- C17 (2026-11-29):
+  - Exactness: the 253 Draco primitives of the 16 Khronos glTF-Draco samples decode bit for bit like the reference
+    decoder (DracoPy, a binding of google/draco), for indices and every attribute.
+    `tests/samples/draco-reference.txt` keeps their SHA-256, and `DracoReferenceTests` checks them.
+  - Coverage of those samples:
+    - Connectivity: 215 standard and 36 valence edgebreaker meshes, plus 2 sequential ones (MorphPrimitivesTest).
+    - Attribute decoders: 256 corner-attribute decoders with seams, and 8 prediction-degree traversals.
+    - Predictions: 305 parallelogram, 8 constrained multi-parallelogram, 163 portable texture coordinates and
+      251 geometric normal.
+  - Against the uncompressed variants, `DracoSampleTests` matches geometry without depending on vertex order:
+    - Triangle counts are equal, and every triangle exists with the same winding.
+    - Positions are within a 10-bit step of the primitive's extent, and joints match.
+    - Normals and texture coordinates differ only on vertices where the Draco and plain sources differ (at most 3%).
+  - Unit tests without downloads (`DracoSyntheticTests`) use a grid and a cube encoded by the reference encoder:
+    - Bitstreams: edgebreaker, sequential, metadata, prediction-degree traversal, and quantized normals and texture
+      coordinates.
+    - Checks: the reference digests, the generated geometry, the exact integer colours, a closed cube with outward
+      faces, and a glTF that reads through `UseDraco()`.
+    - Robustness: 300 corrupted and truncated streams raise only `DracoException`.
+  - Speed: about 1 million triangles per second (all 253 primitives, 1.3 MiB, decode in 135 ms on .NET 10 x64). This
+    is slower than native Draco, and fast enough for loading.
+  - In headless Chrome, the viewer (WebAssembly) loads the Draco Avocado. It renders like the uncompressed one: mean
+    difference 0.017 levels, with 0.009% of pixels off by more than 24.
+- Tests on 2026-11-29, after the rebase on the native executor and meshopt:
+  - With the samples and Blender (Release): 448 pass.
+  - With the samples but no Blender (Debug): 440 pass and 8 are skipped.
+  - Without either, the CI case: 408 pass and 40 are skipped.
+  - `inspect` over the 40 downloaded glTF, FBX and USD files loads and round-trips every one.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer
@@ -345,8 +430,10 @@ Published as a separate MIT repository so it can be shared publicly.
 
 - glTF 2.0 is the interchange format of reference. Other formats convert into the
   same scene model.
-- FBX is not parsed in the browser: the Autodesk SDK is proprietary and Assimp is
-  native code. FBX goes through offline conversion (C14).
+- FBX and USD are not parsed in the browser: the Autodesk SDK is proprietary, Assimp is native code, and USD needs
+  composition. Both go through offline conversion with Blender to GLB (C14).
+- Compressed glTF is decoded in C# so that it also works in WebAssembly. Draco is a port of the reference decoder (C17).
+  Meshopt and KTX2 belong to M10 in [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md).
 - `System.Numerics` types and conventions (row vectors, `Matrix4x4.M41..M43` translation).
   glTF column-major arrays map element-by-element to `Matrix4x4` fields.
 - Right-handed, +Y up, metres, like glTF. The Babylon backend enables

@@ -11,7 +11,9 @@ own. glTF is the asset format.
 - **Scene model in pure C#.** Nodes, meshes, PBR materials (metallic-roughness), textures,
   cameras, punctual lights, skins, morph targets, keyframe animation with cross-fade, and
   procedural meshes. No GPU dependency; trimmable and AOT-compatible.
-- **Formats.** glTF 2.0 and GLB, both read and write. OBJ and MTL, read only.
+- **Formats.** glTF 2.0 and GLB, both read and write, including Draco-compressed meshes (pure C# decoder, also in
+  WebAssembly). OBJ and MTL, read only. FBX and USD (`usd`, `usda`, `usdc`, `usdz`) through offline conversion with a
+  local Blender.
 - **Character physics.** de Leva segment masses, centre of mass, damped pendulums for limbs,
   and an inverted-pendulum balance controller. Balance profiles (`normal`, `drunk`,
   `focused`, `fatigued`, or blends) can be switched by game events.
@@ -40,11 +42,13 @@ own. glTF is the asset format.
 |---|---|
 | `Sufficit.Graphics` | Scene graph, assets, animation, `MeshBuilder` |
 | `Sufficit.Graphics.Formats.Gltf` | `GltfReader` (glTF and GLB) and `GltfWriter` (GLB) |
+| `Sufficit.Graphics.Formats.Gltf.Draco` | `DracoDecoder` for `KHR_draco_mesh_compression` (pure C# port of the Draco decoder, Apache-2.0) |
+| `Sufficit.Graphics.Formats.Blender` | `BlenderConverter`: FBX and USD to GLB through Blender in background mode (desktop and server) |
 | `Sufficit.Graphics.Formats.Obj` | `ObjReader` (OBJ and MTL) |
 | `Sufficit.Graphics.Physics` | `BalanceController`, `DampedPendulum`, `SegmentMassTable`, `SupportPolygon` |
 | `Sufficit.Graphics.WebGpu` | `<WebGpuView>` component and `WebGpuRenderer` (own renderer, WebGPU) |
 | `Sufficit.Graphics.WebGpu.Native` | `NativeRenderer`: the same renderer on the desktop (Dawn over Vulkan, Metal or Direct3D 12), offscreen to an image |
-| `Sufficit.Graphics.Cli` | `sufficit-graphics inspect`, `convert` and `render` (.NET tool) |
+| `Sufficit.Graphics.Cli` | `sufficit-graphics inspect`, `convert` and `render` (.NET tool; glTF with Draco or meshopt, OBJ, FBX, USD) |
 
 ## glTF coverage
 
@@ -61,13 +65,33 @@ The reader supports:
   (passed through to the backend).
 - `EXT_meshopt_compression`, decoded in C#: attribute, triangle and index streams with the
   octahedral, quaternion and exponential filters (the output of `gltfpack -c` and `-cc`).
+- `KHR_draco_mesh_compression` with the `Sufficit.Graphics.Formats.Gltf.Draco` package (`options.UseDraco()`).
 
-Files that require an extension the reader does not support, such as Draco, fail with a clear
-message.
+Draco files read without that package fail with a message that names it. Other unsupported required extensions fail
+with a clear message.
 
 Validated against 24 Khronos glTF sample assets and 150 production assets. The production
 assets are Quaternius characters with 65 joints and 43 clips, Stylized Nature MegaKit
 glTF and OBJ files, and Ultima's GLBs. Every asset also passes a GLB round trip.
+
+## Other formats
+
+| Format | How | Where it runs | Notes |
+|---|---|---|---|
+| glTF / GLB | `GltfReader`, `GltfWriter` | Everywhere, including WebAssembly | Reference format of the scene model |
+| glTF with meshopt | `GltfReader` (built in) | Everywhere, including WebAssembly | `EXT_meshopt_compression` |
+| glTF with Draco | `new GltfReadOptions().UseDraco()` | Everywhere, including WebAssembly | Bitstream 2.2 meshes (edgebreaker and sequential); bit-identical to google/draco on the 253 Khronos sample primitives |
+| OBJ / MTL | `ObjReader` | Everywhere | Read only |
+| FBX | `BlenderConverter` or `sufficit-graphics convert` | Desktop and server with Blender 4.2+ | Meshes, materials, textures, skins, animations |
+| USD, USDA, USDC, USDZ | `BlenderConverter` or `sufficit-graphics convert` | Desktop and server with Blender 4.2+ | Skeletal animation; transform time samples are baked |
+
+```csharp
+using Sufficit.Graphics.Formats.Blender;
+using Sufficit.Graphics.Formats.Gltf.Draco;
+
+var draco = GltfReader.Load("compressed.gltf", new GltfReadOptions().UseDraco());
+var fbx = BlenderConverter.Create().Load("character.fbx");      // Blender from PATH or SUFFICIT_BLENDER
+```
 
 ## Usage
 
@@ -143,6 +167,7 @@ dotnet run --project tools/Sufficit.Graphics.Cli -- inspect path/to/assets
 dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
 dotnet run --project tools/Sufficit.Graphics.Cli -- render model.glb out.png --preset fidelity --radius 3 --fov 45
 dotnet run --project tools/Sufficit.Graphics.Cli -- render demo:night out.png --radius 18 --fov 50 --elev 12 --compare golden.png
+dotnet run --project tools/Sufficit.Graphics.Cli -- convert character.fbx character.glb   # needs Blender
 ```
 
 ## Renderers
@@ -193,8 +218,15 @@ dotnet test Sufficit.Graphics.slnx
 dotnet run --project samples/Sufficit.Graphics.Viewer
 ```
 
-FBX and USD are converted to glTF offline. See the [plan](docs/PLAN-GRAPHICS.md).
+FBX and USD are converted to glTF offline through Blender (C14), and Draco decoding is pure C# (C17). See the
+[plan](docs/PLAN-GRAPHICS.md). Tests that need third-party samples or Blender skip without them:
+
+```bash
+tests/samples/fetch-samples.sh            # Khronos Draco samples, assimp FBX and usd-wg USD files (not committed)
+SUFFICIT_BLENDER=/path/to/blender dotnet test Sufficit.Graphics.slnx
+```
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). `Sufficit.Graphics.Formats.Gltf.Draco` is a port of the Apache-2.0 Draco decoder and is distributed under
+the Apache License 2.0 (see its `NOTICE`).

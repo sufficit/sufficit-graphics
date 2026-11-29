@@ -29,11 +29,16 @@ public static class GltfExtensions
     public const string MaterialsTransmission = "KHR_materials_transmission";
     /// <summary>Volume thickness and attenuation.</summary>
     public const string MaterialsVolume = "KHR_materials_volume";
+    /// <summary>Draco mesh compression; needs <see cref="GltfReadOptions.DracoDecoder"/>.</summary>
+    public const string DracoMeshCompression = "KHR_draco_mesh_compression";
 
     /// <summary>Meshopt-compressed buffer views (attributes, triangles, index sequences and filters), decoded in C#.</summary>
     public const string MeshoptCompression = "EXT_meshopt_compression";
 
-    /// <summary>Extensions the reader can satisfy when listed in <c>extensionsRequired</c>.</summary>
+    /// <summary>
+    /// Extensions the reader can satisfy when listed in <c>extensionsRequired</c>. <see cref="DracoMeshCompression"/> is
+    /// accepted in addition when a Draco decoder is configured.
+    /// </summary>
     public static IReadOnlySet<string> Supported { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         LightsPunctual, TextureTransform, MaterialsUnlit, EmissiveStrength, MeshQuantization, TextureWebp, TextureBasisu,
