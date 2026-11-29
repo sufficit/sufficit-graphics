@@ -22,7 +22,8 @@ own. glTF is the asset format.
   JavaScript layer only forwards resources and one binary packet per frame to `navigator.gpu`.
   On WebAssembly the packet is read in place, with no copy and no asynchronous round trip.
 - **Live scenes.** Add, remove or replace nodes, meshes, materials and lights after loading, or
-  edit a material in place: the next frame shows it and only what is new is uploaded.
+  edit a material in place: the next frame shows it, only what is new is uploaded, and what nothing references any
+  more is released from the GPU.
 - **Picking.** `Scene.Raycast` in the core, and an `OnPick` event on `<WebGpuView>` with the
   node, the primitive and the point under the pointer.
 - **Compressed assets.** Meshopt-compressed geometry and animation are decoded in C#. KTX2 /

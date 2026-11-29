@@ -233,7 +233,10 @@ class Executor {
   }
 
   createMaterial(id, uniform, textureIds) {
+    // An edited material is created again under its id: the previous uniform buffer goes.
+    (this.materialBuffers ??= [])[id]?.destroy();
     const buffer = this.device.createBuffer({ size: uniform.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.materialBuffers[id] = buffer;
     this.device.queue.writeBuffer(buffer, 0, bytes(uniform));
     const view = (slot) => (textureIds[slot] >= 0 ? this.textures[textureIds[slot]].view : slot === 2 ? this.flatNormal : this.white);
     const sampler = textureIds[0] >= 0 ? this.textures[textureIds[0]].sampler : this.defaultSampler;
@@ -536,11 +539,22 @@ class Executor {
     this.generation = (this.generation ?? 0) + 1;
     for (const m of this.meshes) { m?.vertex.forEach((b) => b.destroy()); m?.index.destroy(); }
     for (const t of this.textures) t?.texture?.destroy();
-    this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
+    for (const b of this.materialBuffers ?? []) b?.destroy();
+    this.textures = []; this.materials = []; this.meshes = []; this.pipelines = []; this.materialBuffers = [];
+  }
+
+  // Resources the live scene no longer references (C# decides; ids are never reused). Work already submitted keeps
+  // them alive until it completes.
+  release(meshes, materials, textures) {
+    for (const id of meshes) { const m = this.meshes[id]; if (!m) continue; m.vertex.forEach((b) => b.destroy()); m.index.destroy(); this.meshes[id] = null; }
+    for (const id of materials) { this.materialBuffers?.[id]?.destroy(); if (this.materialBuffers) this.materialBuffers[id] = null; this.materials[id] = null; }
+    for (const id of textures) { this.textures[id]?.texture?.destroy(); this.textures[id] = null; }
+    this.stats.released = (this.stats.released ?? 0) + meshes.length + materials.length + textures.length;
   }
 
   getStats() { return { adapter: this.adapter, draws: this.stats.draws, fps: this.stats.fps, frameBytes: this.stats.frameBytes, instances: this.stats.instances ?? 0,
-    csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0, updatedObjects: this.stats.updated ?? 0 }; }
+    csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0, updatedObjects: this.stats.updated ?? 0,
+    resident: [this.meshes, this.materials, this.textures].reduce((n, list) => n + list.filter(Boolean).length, 0), released: this.stats.released ?? 0 }; }
 
   dispose() { this.disposed = true; cancelAnimationFrame(this.frameRequest); this.clear(); this.device.destroy(); }
 }
@@ -575,6 +589,7 @@ export async function create(canvas, options, callbacks) {
     createEnvironment: (...a) => executor.createEnvironment(...a),
     clearEnvironment: () => executor.clearEnvironment(),
     clear: () => executor.clear(),
+    release: (...a) => executor.release(...a),
     stats: () => executor.getStats(),
     dispose: () => executor.dispose(),
   };

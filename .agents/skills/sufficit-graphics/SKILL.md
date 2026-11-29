@@ -51,7 +51,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 
 | Source | What it gives | How |
 |---|---|---|
-| `await renderer.StatsAsync()` → `WebGpuStats` | `Adapter`, `Fps`, `Draws`, `Instances` (after culling), `FrameBytes` (packet size), `UpdatedObjects` (slots re-sent), `CSharpMs` (C# frame build), `EncodeMs` (JS upload and encode) | Poll about once a second, not every frame. |
+| `await renderer.StatsAsync()` → `WebGpuStats` | `Adapter`, `Fps`, `Draws`, `Instances` (after culling), `FrameBytes` (packet size), `UpdatedObjects` (slots re-sent), `CSharpMs` (C# frame build), `EncodeMs` (JS upload and encode), `Resident` and `Released` (GPU meshes, materials and textures held, and freed since the load) | Poll about once a second, not every frame. |
 | Viewer status line | The same numbers, plus `IBL ready` when the requested HDR is in use | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready` and `[1-9] draws`. |
 | `node tools/bench/gpu-bench.mjs <wwwroot> --gpu real\|swiftshader [--uncapped] [--seconds N] [--shots dir]` | A Markdown table of fps and C#/JS ms per scenario (forest, lake, night, helmet, many lights) | Run `npm ci --prefix tests/visual` first. Check `uptime`, because a load above about 20 (a Render Fidelity run, for example) invalidates the numbers. |
 | `node tools/bench/gpu-capture.mjs <wwwroot> <out> [--gpu real\|swiftshader]` | One PNG per visual scenario, copied from the canvas texture on the GPU, and its difference from the golden | Use it where page screenshots of the canvas are black (servers without a display). |

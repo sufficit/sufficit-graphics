@@ -305,7 +305,7 @@
         var s = await gpu.StatsAsync();
         // "IBL ready": the requested environment (env=) is decoded and in use; captures wait for it.
         var ready = !_environmentPending && gpu.EnvironmentReady ? " · IBL ready" : "";
-        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{ready}");
+        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{ready}");
     }
 
     private async ValueTask Frame(double seconds)

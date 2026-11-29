@@ -141,8 +141,14 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
     slots of removed nodes are reused.
   - 5 tests in `WebGpuLiveSceneTests`. Browser: `demo=live` edits the scene four times a second (38 shapes added, 12
     alive, 60 fps, 0 console errors) on the integrated GPU.
-  - Limits: geometry edited inside an existing primitive is not detected (assign a new primitive); GPU resources that
-    are no longer used are freed only by `LoadAsync`; water surfaces are fixed at load.
+  - Limits: geometry edited inside an existing primitive is not detected (assign a new primitive); water surfaces are fixed
+    at load.
+  - Follow-up (2026-11-29): meshes, materials and textures that nothing references any more are released from the GPU
+    (`GpuResources.Collect` on structure changes and material edits; the executor's `release`; ids are never reused).
+    Hidden nodes keep theirs. 4 tests in `WebGpuReleaseTests`. Browser, `demo=live` on the integrated GPU for 30 s: 143
+    shapes added, 12 alive, the GPU held a constant 29 resources while 260 were released, 60 fps, 0 console errors.
+    Before, every shape stayed on the GPU until the next load. Morph deltas are not compacted, and the native renderer
+    skips released ids but keeps their GPU objects until it reloads.
 - [x] M14. Picking (2026-11-29, `17dbe5c`): `Scene.Raycast` (bounds, then triangles; skinned pose; back faces skipped
   unless double sided), `OrbitCamera.ScreenRay`, `WebGpuRenderer.Pick` and the `OnPick` event on `<WebGpuView>`.
   - 6 tests in `PickingTests`. Browser: a click at the centre of the canvas reports `node_damagedHelmet_-6514 at

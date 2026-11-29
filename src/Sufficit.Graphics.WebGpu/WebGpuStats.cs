@@ -9,5 +9,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// <param name="CSharpMs">Smoothed time from requesting a frame to receiving its packet from C# (update plus encoding).</param>
 /// <param name="EncodeMs">Smoothed time the JS executor spends uploading and encoding GPU commands.</param>
 /// <param name="UpdatedObjects">Object slots re-sent in the last frame (only those that changed).</param>
+/// <param name="Resident">Meshes, materials and textures currently held on the GPU.</param>
+/// <param name="Released">Meshes, materials and textures released since the scene was loaded, because nothing referenced them.</param>
 public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
-    int UpdatedObjects = 0);
+    int UpdatedObjects = 0, int Resident = 0, int Released = 0);

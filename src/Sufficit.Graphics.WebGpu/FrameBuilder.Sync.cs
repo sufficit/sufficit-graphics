@@ -31,8 +31,13 @@ internal sealed partial class FrameBuilder
         }
         // An edited material can need another pipeline (alpha mode, double sided) or new textures.
         if (_resources.RefreshMaterials() || structure)
+        {
             foreach (var node in _meshNodes)
                 foreach (var primitive in node.Mesh!.Primitives) _resources.Include(primitive);
+            // What nothing references any more is released, and its cached bounds with it.
+            _resources.Collect(_meshNodes);
+            foreach (var primitive in _resources.ReleasedPrimitives) _localBounds.Remove(primitive);
+        }
     }
 
     // The renderer draws a scene that starts with the roots of the source scene and ends with its own helpers.

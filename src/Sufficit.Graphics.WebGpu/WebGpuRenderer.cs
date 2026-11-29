@@ -79,7 +79,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     /// <summary>
     /// Uploads <paramref name="scene"/> and starts drawing it. The scene stays live: nodes, meshes, materials and
     /// lights added, removed or edited afterwards are picked up on the next frame, and only what is new is uploaded.
-    /// Resources that are no longer used stay on the GPU until the next <see cref="LoadAsync"/>.
+    /// Meshes, materials and textures that nothing references any more are released from the GPU; hide a node
+    /// (<see cref="Node.Visible"/>) instead of removing it to keep them.
     /// </summary>
     public async Task LoadAsync(Scene scene, bool frameCamera = true)
     {

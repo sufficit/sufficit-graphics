@@ -20,7 +20,7 @@ public sealed partial class WebGpuRenderer
 
     private bool HasPending(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
         || r.Meshes.Count != _uploaded.Meshes || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph
-        || r.ChangedMaterials.Count > 0;
+        || r.ChangedMaterials.Count > 0 || r.PendingMeshReleases.Count > 0 || r.PendingMaterialReleases.Count > 0 || r.PendingTextureReleases.Count > 0;
 
     // Uploads everything beyond the cursors, in dependency order: textures, materials, meshes, morph deltas, pipelines.
     private async ValueTask UploadPendingAsync(GpuResources resources)
@@ -29,6 +29,7 @@ public sealed partial class WebGpuRenderer
         var textures = new List<Task>();
         for (var i = _uploaded.Textures; i < resources.Textures.Count; i++)
         {
+            if (resources.IsTextureReleased(i)) continue;
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
             textures.Add(_handle.InvokeVoidAsync("createTexture", i, texture.Image.Data.ToArray(), texture.Image.MimeType, srgb,
                 (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest).AsTask());
@@ -39,9 +40,10 @@ public sealed partial class WebGpuRenderer
             if (id < _uploaded.Materials) await _handle.InvokeVoidAsync("createMaterial", id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
         resources.ChangedMaterials.Clear();
         for (var i = _uploaded.Materials; i < resources.Materials.Count; i++)
-            await _handle.InvokeVoidAsync("createMaterial", i, resources.Materials[i].Uniform, resources.Materials[i].Textures);
+            if (!resources.IsMaterialReleased(i)) await _handle.InvokeVoidAsync("createMaterial", i, resources.Materials[i].Uniform, resources.Materials[i].Textures);
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
+            if (resources.IsMeshReleased(i)) continue;
             var s = VertexStreams.Build(resources.Meshes[i]);
             await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount);
         }
@@ -51,6 +53,14 @@ public sealed partial class WebGpuRenderer
         for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
             await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology,
                 resources.Pipelines[i].Mask);
+        // Releases last: materials created above no longer point at the textures being destroyed.
+        if (resources.PendingMeshReleases.Count + resources.PendingMaterialReleases.Count + resources.PendingTextureReleases.Count > 0)
+        {
+            await _handle.InvokeVoidAsync("release", resources.PendingMeshReleases, resources.PendingMaterialReleases, resources.PendingTextureReleases);
+            resources.PendingMeshReleases.Clear();
+            resources.PendingMaterialReleases.Clear();
+            resources.PendingTextureReleases.Clear();
+        }
         _uploaded = (resources.Textures.Count, resources.Materials.Count, resources.Meshes.Count, resources.Pipelines.Count, resources.MorphDeltas.Count);
     }
 }
