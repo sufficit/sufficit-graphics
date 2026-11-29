@@ -204,8 +204,8 @@ a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain
 | Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam |
 | Light effects | Cascaded sun shadows (up to 4, texel-snapped), shadows for the strongest spot (up to 8) and point lights (up to 4, cube maps) with Poisson filtering, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
 | Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
-| Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume` (factors), `unlit`, `emissive_strength` |
-| Missing | Textures of the KHR material extensions, second UV set, render bundles, GPU culling |
+| Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume`, `iridescence`, `anisotropy`, `dispersion`, `unlit`, `emissive_strength`, with their textures; `pbrSpecularGlossiness` converted on load; `texCoord` and `KHR_texture_transform` on every slot, two UV sets |
+| Missing | Shadows from transmissive objects, cube and array KTX2, render bundles, GPU culling |
 
 Third-party code: the WebGPU package ships the Basis Universal transcoder (Apache-2.0), unmodified;
 see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
