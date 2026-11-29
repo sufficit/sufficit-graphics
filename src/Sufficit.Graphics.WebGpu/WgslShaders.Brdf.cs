@@ -44,7 +44,9 @@ internal static partial class WgslShaders
         fn ambientIbl(n: vec3f, v: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32, lobe: Lobe) -> vec3f {
           let nv = clamp(dot(n, v), 1e-4, 1.0);
           let lut = textureSampleLevel(brdfLut, envSampler, vec2f(nv, roughness), 0.0).rg;
-          let fr = max(vec3f(1.0 - roughness), f0) - f0;
+          // The roughness-dependent Fresnel rise scales with F90 like the rest: KHR_materials_specular weakens the whole
+          // dielectric lobe, which kept grazing reflections too bright on black low-specular spheres (SpecularTest).
+          let fr = (max(vec3f(1.0 - roughness), f0) - f0) * f90;
           let ks = mix(f0 + fr * pow(1.0 - nv, 5.0), lobe.irid.rgb, lobe.irid.w);
           let fssEss = ks * lut.x + lut.y * f90;
           let ems = 1.0 - (lut.x + lut.y);

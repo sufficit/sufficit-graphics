@@ -59,10 +59,33 @@ export function createReflectionPipeline(x, id, blend, cull, topology) {
 export function resizeWater(x, w, h) {
   x.sceneColor?.destroy(); x.reflection?.destroy(); x.reflectionDepth?.destroy();
   const device = x.device;
-  x.sceneColor = device.createTexture({ size: [w, h], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+  // Full mip chain: rough transmissive materials read a blurrier level of the opaque scene (see sceneMips).
+  const levels = Math.floor(Math.log2(Math.max(w, h))) + 1;
+  x.sceneColor = device.createTexture({ size: [w, h], format: HDR, mipLevelCount: levels,
+    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+  x.sceneMipPasses = null;
   const rw = Math.max(1, Math.ceil(w / 2)), rh = Math.max(1, Math.ceil(h / 2));
   x.reflection = device.createTexture({ size: [rw, rh], format: HDR, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
   x.reflectionDepth = device.createTexture({ size: [rw, rh], format: x.depthState.format, usage: GPUTextureUsage.RENDER_ATTACHMENT });
+}
+
+// Downsamples the copied opaque scene into its mip chain inside the frame's encoder (views and groups cached per size).
+export function sceneMips(x, encoder) {
+  const device = x.device, texture = x.sceneColor;
+  if (!x.sceneMipPasses) {
+    const pipeline = (x.mipPipelines ??= {})[HDR] ??= device.createRenderPipeline({ layout: "auto",
+      vertex: { module: x.mipModule, entryPoint: "vs" }, fragment: { module: x.mipModule, entryPoint: "fs", targets: [{ format: HDR }] } });
+    const sampler = x.mipSampler ??= device.createSampler({ minFilter: "linear", magFilter: "linear" });
+    const view = (level) => texture.createView({ baseMipLevel: level, mipLevelCount: 1 });
+    x.sceneMipPasses = [];
+    for (let level = 1; level < texture.mipLevelCount; level++)
+      x.sceneMipPasses.push({ pipeline, target: view(level), group: device.createBindGroup({ layout: pipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: view(level - 1) }, { binding: 1, resource: sampler }] }) });
+  }
+  for (const step of x.sceneMipPasses) {
+    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: step.target, loadOp: "clear", storeOp: "store" }] });
+    pass.setPipeline(step.pipeline); pass.setBindGroup(0, step.group); pass.draw(3); pass.end();
+  }
 }
 
 export function reflectionPass(x, encoder, words, from, count, DRAW) {

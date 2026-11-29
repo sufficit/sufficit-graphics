@@ -177,7 +177,8 @@ internal static partial class WgslShaders
             // KHR_materials_transmission / volume: replace the diffuse share by the refracted opaque scene.
             let transmission = m.specular.w * transmissionSample;
             if (transmission > 0.0) {
-              let throughSurface = transmitted(in.world, n, v, ior, m.has2.z * thicknessSample * in.scale, base.rgb, m.volume, m.misc.y);
+              let throughSurface = transmitted(in.world, n, v, ior, m.has2.z * thicknessSample * in.scale, base.rgb, m.volume, m.misc.y,
+                roughness);
               let reflectance = fresnel(f0, f90, dot(n, v));
               // Transmission replaces the blend of the surface itself; a blended material's alpha still cuts holes.
               color = mix(color, throughSurface * (1.0 - reflectance) + color * reflectance, transmission * (1.0 - metallic));

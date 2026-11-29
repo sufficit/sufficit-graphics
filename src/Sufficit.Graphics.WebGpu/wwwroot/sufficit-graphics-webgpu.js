@@ -3,7 +3,7 @@
 // Usage: imported by WebGpuRenderer (C#).
 // Last modified: 2026-11-29
 
-import { initWater, createReflectionPipeline, resizeWater, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
+import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
 
 const HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
@@ -448,6 +448,7 @@ class Executor {
     pass.end();
     if (split) {
       encoder.copyTextureToTexture({ texture: this.hdr }, { texture: this.sceneColor }, [this.hdr.width, this.hdr.height]);
+      sceneMips(this, encoder);
       const after = encoder.beginRenderPass({ colorAttachments: [colour(true)], depthStencilAttachment: { view: this.depth.createView(), depthReadOnly: true } });
       if (waters) drawWater(this, after, packet, words, waterOffset, waters, WATER);
       after.setBindGroup(0, this.bindGroup0);
