@@ -23,7 +23,7 @@ public sealed partial class NativeRenderer
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
             var s = VertexStreams.Build(resources.Meshes[i]);
-            _executor.CreateMesh(i, [s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights], s.Indices, s.IndexCount);
+            _executor.CreateMesh(i, [s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents], s.Indices, s.IndexCount);
         }
         // Morph deltas live in one buffer: it is sent again whenever it grew (and once after a load, even when empty).
         if (resources.MorphDeltas.Count != _uploaded.Morph || _uploaded.Meshes == 0)

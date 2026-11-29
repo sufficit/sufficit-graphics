@@ -25,14 +25,15 @@ internal sealed partial class NativeExecutor : IDisposable
     private readonly BindGroupLayout _layout0, _layout1, _layout2;
     private readonly PipelineLayout _pipelineLayout, _shadowPipelineLayout;
     private readonly RenderPipeline _outputPipeline;
-    private readonly RenderPipeline[] _shadowPipelines;
+    private readonly TextureFormat _cascadeFormat, _localFormat;
+    private readonly RenderPipeline[] _cascadePipelines, _localPipelines;
     private readonly Sampler _envSampler, _shadowSampler, _defaultSampler;
     private readonly Texture _shadowStandIn;
     private readonly TextureView _white, _flatNormal;
     private readonly List<string> _messages;
     private Buffer _globalsBuffer, _morphBuffer;
     private Texture _envCube, _envLut;
-    private Texture? _shadowMap, _pointShadowMap;
+    private Texture? _shadowMap, _pointShadowMap, _spotShadowMap;
     private Buffer? _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer;
     private BindGroup? _bindGroup0, _bindGroup0Shadow, _bindGroup0Reflection, _shadowPassGroup;
     private BindGroup[]? _outputGroup;
@@ -58,7 +59,8 @@ internal sealed partial class NativeExecutor : IDisposable
                 SamplerEntry(8, SamplerBindingType.Filtering),
                 TextureEntry(9, TextureSampleType.Float, TextureViewDimension.D2), StorageEntry(10),
                 TextureEntry(11, TextureSampleType.Float, TextureViewDimension.D2),
-                TextureEntry(12, TextureSampleType.Depth, TextureViewDimension.D2Array)]
+                TextureEntry(12, TextureSampleType.Depth, TextureViewDimension.D2Array),
+                TextureEntry(13, TextureSampleType.Depth, TextureViewDimension.D2Array)]
         });
         _envSampler = CreateSampler(FilterMode.Linear, AddressMode.ClampToEdge, AddressMode.ClampToEdge);
         _envCube = CreateTexture(1, 1, 6, Hdr, TextureUsage.TextureBinding);
@@ -99,7 +101,11 @@ internal sealed partial class NativeExecutor : IDisposable
         _defaultSampler = CreateSampler(FilterMode.Linear, AddressMode.Repeat, AddressMode.Repeat);
         InitWater();
         InitBloom();
-        _shadowPipelines = [ShadowPipeline("vsShadow", null), ShadowPipeline("vsShadowMasked", "fsShadowMasked")];
+        // Shadow map formats decided by C#: cascades and local (spot and point) lights; one solid and one masked pipeline each.
+        (_cascadeFormat, _localFormat) = (GpuEnums.TextureFormatOf(FrameBuilder.CascadeShadowFormat), GpuEnums.TextureFormatOf(FrameBuilder.LocalShadowFormat));
+        _cascadePipelines = [ShadowPipeline("vsShadow", null, _cascadeFormat), ShadowPipeline("vsShadowMasked", "fsShadowMasked", _cascadeFormat)];
+        _localPipelines = _localFormat == _cascadeFormat ? _cascadePipelines
+            : [ShadowPipeline("vsShadow", null, _localFormat), ShadowPipeline("vsShadowMasked", "fsShadowMasked", _localFormat)];
     }
 
     /// <summary>Draw calls of the last frame (main, shadow, mirror and water).</summary>
@@ -108,13 +114,13 @@ internal sealed partial class NativeExecutor : IDisposable
     /// <summary>The executor lost its object slots (a new buffer): the next packet must carry all of them.</summary>
     internal bool NeedFull => _needFull;
 
-    private RenderPipeline ShadowPipeline(string vertex, string? fragment) => _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
+    private RenderPipeline ShadowPipeline(string vertex, string? fragment, TextureFormat format) => _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
     {
         Layout = _shadowPipelineLayout,
         Vertex = new() { Module = _module, EntryPoint = vertex, Buffers = VertexLayout() },
         Fragment = fragment is null ? null : new FragmentState { Module = _module, EntryPoint = fragment, Targets = [] },
         Primitive = new() { Topology = WebGpuSharp.PrimitiveTopology.TriangleList, CullMode = CullMode.None },
-        DepthStencil = new DepthStencilState { Format = TextureFormat.Depth16Unorm, DepthWriteEnabled = OptionalBool.True, DepthCompare = CompareFunction.Less }
+        DepthStencil = new DepthStencilState { Format = format, DepthWriteEnabled = OptionalBool.True, DepthCompare = CompareFunction.Less }
     });
 
     private ShaderModule Compile(string name, string code)
@@ -136,7 +142,7 @@ internal sealed partial class NativeExecutor : IDisposable
         Clear();
         _target?.Destroy();
         _target = null;
-        foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _shadowStandIn }) texture?.Destroy();
+        foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _spotShadowMap, _shadowStandIn }) texture?.Destroy();
         foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals })
             buffer?.Destroy();
     }

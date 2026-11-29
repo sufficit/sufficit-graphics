@@ -44,6 +44,8 @@ public class NativePacketTests
         Assert.True(layout.Split);
         Assert.True(layout.Draws > layout.OpaqueDraws);   // blended and transmissive draws follow the opaque ones
         Assert.Equal(6, layout.PointFaces);               // one shadowed lantern
+        Assert.Equal(1, layout.Spots);                    // and one shadowed spot light
+        Assert.Equal(layout.Cascades + 7, layout.Passes);
         Assert.True(layout.Cascades > 0);
         Assert.True(layout.RainDrops > 0);
         Assert.Equal(6, layout.BloomMips);

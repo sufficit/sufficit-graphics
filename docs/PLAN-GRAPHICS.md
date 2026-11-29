@@ -41,8 +41,8 @@ Published as a separate MIT repository so it can be shared publicly.
 - [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet (`Sufficit.Graphics.WebGpu.Native`).
   - [x] C13c1. Binding decision: WebGPUSharp 0.5.8 over Dawn (see Decisions and the C13c evidence).
   - [x] C13c2. Native executor: a C# port of the JS executor, function by function, replaying the same packet with the
-    same WGSL. Every pass is ported: cascaded and point-light shadows with masked casters, the planar mirror, water,
-    the opaque copy for transmission, rain, the 6-level bloom, and the output pass (tone mapping, SSAO, fog and
+    same WGSL. Every pass is ported: cascaded, spot and point-light shadows with masked casters, the planar mirror,
+    water, the opaque copy for transmission, rain, the 6-level bloom, and the output pass (tone mapping, SSAO, fog and
     volumetrics). It also ports the IBL projection and GGX prefilter, mipmaps and alpha-to-coverage. Shared C#
     instead of copies: `EnvironmentUpload` (IBL preparation) and `WebGpuRenderer.DrawnScene` (scene plus ground).
   - [x] C13c3. `NativeRenderer` (offscreen, synchronous) and `sufficit-graphics render`: glTF or a viewer demo
@@ -312,19 +312,20 @@ Published as a separate MIT repository so it can be shared publicly.
 
       | Scenario | vs golden (SwiftShader) | vs Chrome on the same GPU |
       |---|---|---|
-      | damaged-helmet (fidelity preset, camera (0, 0, 3), 45°) | 0.44, 0.20% | 0.33, 0.14% |
-      | clearcoat-car-paint | 0.12, 0.09% | 0.10, 0.08% |
+      | damaged-helmet (fidelity preset, camera (0, 0, 3), 45°) | 0.49, 0.25% | 0.35, 0.15% |
+      | clearcoat-car-paint | 0.12, 0.10% | 0.10, 0.09% |
       | forest (100 trees, cascades, SSAO, bloom) | 0.38, 0.31% | 0.29, 0.29% |
-      | night-fog (spot cones, point-light shadows, fog, bloom) | 0.23, 0.13% | 0.22, 0.11% |
-      | alpha-cutout (masked and blended panels, ground) | 1.51, 0.99% | 1.16, 0.70% |
+      | night-fog (spot and point-light shadows, light cones, fog, bloom) | 0.26, 0.12% | 0.22, 0.12% |
+      | alpha-cutout (masked and blended panels, ground) | 1.48, 0.97% | 1.14, 0.68% |
 
-    - Without the resample (native 640x440 against the golden's canvas rows, what the unit test checks): 0.87 and
-      0.77% on the helmet, 3.49 and 4.79% on the cutout, whose marble backboard holds most of the high frequencies.
-    - Chrome on the GPU differs from the SwiftShader goldens by 0.04 to 0.19 (cutout 0.96), and RADV from lavapipe by
+    - Without the resample (native 640x440 against the golden's canvas rows, what the unit test checks): 1.00 and
+      0.98% on the helmet, 3.44 and 4.69% on the cutout, whose marble backboard holds most of the high frequencies.
+    - Chrome on the GPU differs from the SwiftShader goldens by 0.04 to 0.22 (cutout 0.95), and RADV from lavapipe by
       0.20 natively, so the browser executor, the native executor and the rasterizers agree. The residue concentrates
       on silhouettes and alpha-to-coverage edges.
     - Side note for M1: in that headless Chrome, WebGPU ran on the AMD iGPU (adapter "amd rdna-2"). The viewer drew the
-      forest-100 at 50 fps, the night demo at 53 fps (C# 3.1 ms, JS 3.0 ms), and the models at 58 to 60 fps.
+      forest-100 at 60 fps (C# 1.7 ms, JS 0.4 ms), the night demo at 50 fps (C# 1.0 ms, JS 0.3 ms), and the models at
+      60 fps.
   - Timings (Debug CLI, RADV): adapter 0.2 to 0.4 s; loading DamagedHelmet takes 2.3 s (JPEG decoding, mipmaps and the
     IBL prefilter); the first frame plus readback takes 29 ms. Lavapipe takes 2 to 3.6 s per frame.
   - Bugs found by the port:
@@ -332,12 +333,12 @@ Published as a separate MIT repository so it can be shared publicly.
       both executors; both now clamp the chain to the size.
     - Dawn's uncaptured-error callback never reaches managed code through WebGPUSharp, so `NativeRenderer` wraps
       uploads and frames in error scopes and lists what they catch in `Messages`.
-  - Tests: 295 pass in Debug and Release. The 10 new ones:
+  - Tests: 323 pass in Debug and Release. The 10 new ones:
     - Without a GPU: `PacketLayout` covers every packet exactly and agrees with the test `PacketReader`; enum mapping;
       the PNG round trip; the visual-test metric.
     - With a GPU (they pass without rendering when Dawn or an adapter is missing): a lit box; every pass at 4x and 1x
       MSAA with resizes down to 48x40; switching the environment off and on; DamagedHelmet against the golden
-      (`SUFFICIT_GRAPHICS_MODELS`; mean 0.87 and 0.77%, tolerance 1.5 and 1.5%). All pass on RADV and on lavapipe.
+      (`SUFFICIT_GRAPHICS_MODELS`; mean 1.00 and 0.98%, tolerance 1.5 and 1.5%). All pass on RADV and on lavapipe.
   - CI installs libc++ and lavapipe (best effort), so the GPU tests render there on the CPU.
 
 ## Decisions

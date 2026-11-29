@@ -13,7 +13,7 @@ internal sealed partial class NativeExecutor
     {
         var words = MemoryMarshal.Cast<byte, uint>(packet);
         var p = new PacketLayout(words);
-        ShadowTargets(p.CascadeLayers, p.PointFaceSize, p.PointLayers);
+        ShadowTargets(p.CascadeLayers, p.PointFaceSize, p.PointLayers, p.SpotSize, p.SpotLayers);
         EnsureGlobals((ulong)p.Globals * 4);
         _queue.WriteBuffer(_globalsBuffer, 0, packet.Slice(p.Header * 4, p.Globals * 4));
         if (p.Mirrored) _queue.WriteBuffer(_reflectionGlobals, 0, packet.Slice((p.Header + p.Globals) * 4, p.Globals * 4));
@@ -51,11 +51,15 @@ internal sealed partial class NativeExecutor
         if (p.Instances > 0) _queue.WriteBuffer(_instanceBuffer!, 0, packet.Slice(p.InstanceOffset, p.Instances * 4));
 
         var encoder = _device.CreateCommandEncoder();
-        // One depth pass per cascade into its layer of the cascade array, then one per point-light face into the cube array.
+        // One depth pass per cascade into its layer of the cascade array, one per spot light into the spot array, then one per
+        // point-light face into the cube array.
         for (int c = 0, o = p.ShadowOffset / 4 + p.Passes; c < p.Passes; c++)
         {
-            var target = c < p.Cascades ? Level(_shadowMap!, 0, (uint)c) : Level(_pointShadowMap!, 0, (uint)(c - p.Cascades));
-            o = ShadowPass(encoder, target, c, words, o, (int)words[p.ShadowOffset / 4 + c], p.ShadowDrawSize);
+            var target = c < p.Cascades ? Level(_shadowMap!, 0, (uint)c)
+                : c < p.Cascades + p.Spots ? Level(_spotShadowMap!, 0, (uint)(c - p.Cascades))
+                : Level(_pointShadowMap!, 0, (uint)(c - p.Cascades - p.Spots));
+            var pipelines = c < p.Cascades ? _cascadePipelines : _localPipelines;
+            o = ShadowPass(encoder, target, pipelines, c, words, o, (int)words[p.ShadowOffset / 4 + c], p.ShadowDrawSize);
         }
         if (p.Mirrored) ReflectionPass(encoder, words, p.ReflectionOffset / 4, p.ReflectionDraws, p.DrawSize);
 
@@ -104,7 +108,8 @@ internal sealed partial class NativeExecutor
             {
                 Layout = _outputPipeline.GetBindGroupLayout(0),
                 Entries = [Entry(0, _globalsBuffer), Entry(5, ViewOf(_shadowMap!, TextureViewDimension.D2Array)), Entry(6, _shadowSampler),
-                    Entry(7, ViewOf(_envCube, TextureViewDimension.Cube)), Entry(8, _envSampler), Entry(12, ViewOf(_pointShadowMap!, TextureViewDimension.D2Array))]
+                    Entry(7, ViewOf(_envCube, TextureViewDimension.Cube)), Entry(8, _envSampler), Entry(12, ViewOf(_pointShadowMap!, TextureViewDimension.D2Array)),
+                    Entry(13, ViewOf(_spotShadowMap!, TextureViewDimension.D2Array))]
             }),
             _device.CreateBindGroup(new BindGroupDescriptor
             {
@@ -128,20 +133,22 @@ internal sealed partial class NativeExecutor
     // Group 0 for the main pass, for the shadow passes (stand-in shadow maps) and for the mirror (its own globals).
     private void CreateSceneGroups()
     {
-        BindGroup Group(Buffer globals, TextureView shadowView, TextureView pointView) => _device.CreateBindGroup(new BindGroupDescriptor
+        BindGroup Group(Buffer globals, TextureView shadowView, TextureView pointView, TextureView spotView) => _device.CreateBindGroup(new BindGroupDescriptor
         {
             Layout = _layout0,
             Entries = [
                 Entry(0, globals), Entry(1, _objectBuffer!), Entry(2, _jointBuffer!), Entry(3, _morphBuffer), Entry(4, _weightBuffer!),
                 Entry(5, shadowView), Entry(6, _shadowSampler), Entry(7, ViewOf(_envCube, TextureViewDimension.Cube)), Entry(8, _envSampler),
-                Entry(9, _envLut.CreateView()), Entry(10, _instanceBuffer!), Entry(11, _target!.SceneColor.CreateView()), Entry(12, pointView)]
+                Entry(9, _envLut.CreateView()), Entry(10, _instanceBuffer!), Entry(11, _target!.SceneColor.CreateView()), Entry(12, pointView),
+                Entry(13, spotView)]
         });
         var shadowArray = ViewOf(_shadowMap!, TextureViewDimension.D2Array);
         var pointArray = ViewOf(_pointShadowMap!, TextureViewDimension.D2Array);
+        var spotArray = ViewOf(_spotShadowMap!, TextureViewDimension.D2Array);
         var standIn = ViewOf(_shadowStandIn, TextureViewDimension.D2Array);
-        _bindGroup0 = Group(_globalsBuffer, shadowArray, pointArray);
-        _bindGroup0Shadow = Group(_globalsBuffer, standIn, standIn);
-        _bindGroup0Reflection = Group(_reflectionGlobals, shadowArray, pointArray);
+        _bindGroup0 = Group(_globalsBuffer, shadowArray, pointArray, spotArray);
+        _bindGroup0Shadow = Group(_globalsBuffer, standIn, standIn, standIn);
+        _bindGroup0Reflection = Group(_reflectionGlobals, shadowArray, pointArray, spotArray);
     }
 
     private void EnsureGlobals(ulong size)

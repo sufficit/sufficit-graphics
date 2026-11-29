@@ -85,7 +85,7 @@ internal sealed partial class NativeExecutor
         }));
     }
 
-    /// <summary>Six vertex streams and a uint32 index buffer (see <see cref="VertexStreams"/>).</summary>
+    /// <summary>Seven vertex streams and a uint32 index buffer (see <see cref="VertexStreams"/>).</summary>
     internal void CreateMesh(int id, IReadOnlyList<byte[]> streams, byte[] indices, int indexCount)
     {
         Buffer Upload(byte[] data, BufferUsage usage)

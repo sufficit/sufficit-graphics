@@ -10,7 +10,7 @@ internal readonly record struct PacketLayout
     /// <summary>Reads the header of <paramref name="words"/>.</summary>
     internal PacketLayout(ReadOnlySpan<uint> words)
     {
-        if (words.Length < 27 || words[0] < 27 || words.Length < words[0])
+        if (words.Length < 30 || words[0] < 30 || words.Length < words[0])
             throw new ArgumentException("The packet is shorter than its header.", nameof(words));
         (Header, Draws, Objects, Joints, Weights, ShadowDraws, Globals, InstancesDrawn) =
             ((int)words[0], (int)words[1], (int)words[2], (int)words[3], (int)words[4], (int)words[5], (int)words[6], (int)words[7]);
@@ -19,6 +19,7 @@ internal readonly record struct PacketLayout
         (RainDrops, Runs, Capacity, Instances, OpaqueCopy, Cascades, BloomMips, PointFaces) =
             (words[16], (int)words[17], (int)words[18], (int)words[19], words[20] == 1, (int)words[21], (int)words[22], (int)words[23]);
         (PointFaceSize, PointLayers, CascadeLayers) = (words[24], words[25], words[26]);
+        (Spots, SpotSize, SpotLayers) = ((int)words[27], words[28], words[29]);
         PassOffset = (Header + Globals * (Mirrored ? 2 : 1)) * 4;
         ObjectOffset = PassOffset + Passes * 64;
         JointOffset = ObjectOffset + (Runs * 2 + Objects * ObjectSize) * 4;
@@ -85,8 +86,14 @@ internal readonly record struct PacketLayout
     internal uint PointLayers { get; }
     /// <inheritdoc cref="PointFaceSize" />
     internal uint CascadeLayers { get; }
-    /// <summary>Every shadow pass: cascades first, then point-light faces.</summary>
-    internal int Passes => Cascades + PointFaces;
+    /// <summary>Spot-light shadow passes (after the cascades), their size in texels and the spot layers to allocate.</summary>
+    internal int Spots { get; }
+    /// <inheritdoc cref="Spots" />
+    internal uint SpotSize { get; }
+    /// <inheritdoc cref="Spots" />
+    internal uint SpotLayers { get; }
+    /// <summary>Every shadow pass: cascades first, then spot lights, then point-light faces.</summary>
+    internal int Passes => Cascades + Spots + PointFaces;
     /// <summary>The main pass is split around a copy of the opaque scene (water or transmission).</summary>
     internal bool Split => Waters > 0 || OpaqueCopy;
     /// <summary>Byte offsets of each section.</summary>

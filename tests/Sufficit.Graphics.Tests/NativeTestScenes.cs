@@ -17,7 +17,7 @@ internal static class NativeTestScenes
     }
 
     /// <summary>
-    /// Every path at once: opaque, blended, alpha-masked and transmissive materials, a sun with cascades, a lantern with point-light shadows,
+    /// Every path at once: opaque, blended, alpha-masked and transmissive materials, a sun with cascades, a spot light and a lantern with their shadows,
     /// a water surface with its mirror pass and rain.
     /// </summary>
     internal static Scene Everything()
@@ -33,6 +33,12 @@ internal static class NativeTestScenes
         scene.Add(new Node("cut") { Translation = new(0, .6f, -1.5f), Mesh = MeshBuilder.ToMesh("cut", MeshBuilder.Box(new(1, 1, .1f), cut)) });
         var globe = scene.Add(new Node("globe") { Translation = new(0, 1.5f, 0), Mesh = MeshBuilder.ToMesh("globe", MeshBuilder.Sphere(.15f, 12, 6)) });
         globe.AddChild(new Node("flame") { Light = new Light { Kind = LightKind.Point, Intensity = 20, Range = 8 } });
+        // A street lamp: a spot light pointing down gets its own shadow pass.
+        scene.Add(new Node("lamp")
+        {
+            Translation = new(-3, 3, -2), Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -MathF.PI / 2),
+            Light = new Light { Kind = LightKind.Spot, Intensity = 60, Range = 10, OuterConeAngle = .6f }
+        });
         // A scene with lights gets no default sun: this one drives the cascades.
         scene.Add(new Node("sun") { Rotation = Quaternion.CreateFromYawPitchRoll(.6f, -.9f, 0), Light = new Light { Kind = LightKind.Directional, Intensity = 3 } });
         scene.Water.Add(new WaterSurface { Center = new(0, -.2f, 6), Size = new(10, 6), Resolution = 8 });

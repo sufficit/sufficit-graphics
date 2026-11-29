@@ -54,11 +54,12 @@ internal sealed partial class NativeExecutor
         return texture.CreateView();
     }
 
-    // Position, normal, uv, colour, joints, weights: one stream each (see VertexStreams).
+    // Position, normal, both uv sets, colour, joints, weights, tangent: one stream each (see VertexStreams).
     private static WebGpuManagedSpan<VertexBufferLayout> VertexLayout() =>
     [
-        Stream(0, VertexFormat.Float32x3, 12), Stream(1, VertexFormat.Float32x3, 12), Stream(2, VertexFormat.Float32x2, 8),
-        Stream(3, VertexFormat.Float32x4, 16), Stream(4, VertexFormat.Float32x4, 16), Stream(5, VertexFormat.Float32x4, 16)
+        Stream(0, VertexFormat.Float32x3, 12), Stream(1, VertexFormat.Float32x3, 12), Stream(2, VertexFormat.Float32x4, 16),
+        Stream(3, VertexFormat.Float32x4, 16), Stream(4, VertexFormat.Float32x4, 16), Stream(5, VertexFormat.Float32x4, 16),
+        Stream(6, VertexFormat.Float32x4, 16)
     ];
 
     private static VertexBufferLayout Stream(uint location, VertexFormat format, ulong stride) =>
