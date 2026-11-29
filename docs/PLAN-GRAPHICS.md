@@ -424,7 +424,11 @@ Published as a separate MIT repository so it can be shared publicly.
     - With a GPU (they pass without rendering when Dawn or an adapter is missing): a lit box; every pass at 4x and 1x
       MSAA with resizes down to 48x40; switching the environment off and on; DamagedHelmet against the golden
       (`SUFFICIT_GRAPHICS_MODELS`; mean 1.00 and 0.98%, tolerance 1.5 and 1.5%). All pass on RADV and on lavapipe.
-  - CI installs libc++ and lavapipe (best effort), so the GPU tests render there on the CPU.
+  - CI installs libc++, libunwind and lavapipe (best effort), checks that Dawn's dependencies resolve, and the GPU tests
+    render there on the CPU: the test step went from 1 s to 14 s.
+  - On their first CI runs, the GPU tests caught executor changes made on main that the native port did not have yet:
+    the spot-shadow array and the extension texture units 7 to 16. Both are mirrored now. Natively, KTX2 textures are
+    drawn white with a message until C13c7.
 
 ## Decisions
 
