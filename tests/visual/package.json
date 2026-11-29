@@ -1,0 +1,10 @@
+{
+  "name": "sufficit-graphics-visual-tests",
+  "private": true,
+  "type": "module",
+  "description": "Visual regression tests for the Sufficit.Graphics viewer (headless Chrome, SwiftShader WebGPU).",
+  "dependencies": {
+    "playwright-core": "1.57.0",
+    "pngjs": "7.0.0"
+  }
+}

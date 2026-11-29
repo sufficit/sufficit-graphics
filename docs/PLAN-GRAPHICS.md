@@ -70,6 +70,16 @@ Published as a separate MIT repository so it can be shared publicly.
   - Bloom: a 6-mip dual-filter chain with a soft threshold and Karis averaging; intensity, threshold and scatter come
     from C#.
   - FXAA was not added: MSAA 4x plus specular anti-aliasing cover it.
+- [x] C15i. R7 (first part): visual regression in CI.
+  - `tests/visual/run.mjs` serves the published viewer, renders five fixed scenarios in headless Chrome with
+    SwiftShader WebGPU (forest, night with fog, DamagedHelmet and ClearCoatCarPaint in the fidelity preset, the
+    AlphaBlendModeTest cutouts) and compares each canvas with `tests/visual/goldens/*.png`.
+  - Tolerance: mean channel difference at most 2.5 and at most 2% of pixels off by more than 24 levels; any page error
+    fails. Two local runs gave a difference of 0.00 on every scenario.
+  - The Pages workflow runs it after publishing and before deploying, so a regression blocks the deploy. Captures,
+    diffs and the summary are uploaded as the `visual-regression` artifact. Khronos models are downloaded in the job.
+  - Update goldens with `node tests/visual/run.mjs <wwwroot> --update` after an intended visual change.
+  - Still open: registering as a renderer in the Khronos Render Fidelity generator.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)

@@ -165,7 +165,7 @@ the `TANGENT` attribute when present instead of always deriving the frame from s
 - **Asset compression.** KTX2/Basis transcoding (WASM), and `EXT_meshopt_compression` decoding in
   C#.
 
-### R7. Fidelity as a test
+### R7. Fidelity as a test (CI goldens done 2026-11-29)
 
 - Add a "fidelity" preset matching the Render Fidelity scenes (neutral environment, no ground,
   front camera, linear output).

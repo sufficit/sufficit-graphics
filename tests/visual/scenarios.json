@@ -1,0 +1,7 @@
+[
+  { "name": "forest", "query": "demo=forest&count=100&radius=14&fov=55&elev=22&wind=0" },
+  { "name": "night-fog", "query": "demo=night&wind=0&radius=18&fov=50&elev=12" },
+  { "name": "damaged-helmet", "query": "model=models/DamagedHelmet.glb&preset=fidelity&radius=3&fov=45", "model": "DamagedHelmet" },
+  { "name": "clearcoat-car-paint", "query": "model=models/ClearCoatCarPaint.glb&preset=fidelity&radius=2&ty=0.5&fov=45", "model": "ClearCoatCarPaint" },
+  { "name": "alpha-cutout", "query": "model=models/AlphaBlendModeTest.glb&radius=6&fov=45&elev=25", "model": "AlphaBlendModeTest" }
+]

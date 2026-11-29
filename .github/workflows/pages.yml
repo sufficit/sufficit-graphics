@@ -17,7 +17,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -27,6 +27,21 @@ jobs:
         run: dotnet workload install wasm-tools
       - name: Publish viewer
         run: dotnet publish samples/Sufficit.Graphics.Viewer -c Release -o publish -p:ViewerAot=true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Visual regression
+        run: |
+          npm ci --prefix tests/visual
+          tests/visual/fetch-models.sh publish/wwwroot
+          node tests/visual/run.mjs publish/wwwroot
+          rm -rf publish/wwwroot/models
+      - name: Upload visual results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-regression
+          path: tests/visual/output
       - name: Prepare site
         run: |
           sed -i 's#<base href="/" />#<base href="/sufficit-graphics/" />#' publish/wwwroot/index.html

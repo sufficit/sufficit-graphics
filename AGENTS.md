@@ -78,6 +78,9 @@ browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). 
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `wind=`, `winddir=`, `rain=`, `fog=`,
   and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, packet size and the C#/JS time per frame.
+- Visual regression: `tests/visual/fetch-models.sh <wwwroot>` then `node tests/visual/run.mjs <wwwroot>` (after
+  `npm ci --prefix tests/visual`). The Pages workflow runs it and blocks the deploy on a regression. After an intended
+  visual change, regenerate with `--update` and commit the new goldens with the change.
 - Fidelity: compare against the Khronos glTF Render Fidelity goldens using their scenario (HDR, camera at
   (0, 0, r), 45° fov, `preset=fidelity`), and report RMS dB against Blender Cycles next to the other engines.
 - On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, and the viewer falls back to
