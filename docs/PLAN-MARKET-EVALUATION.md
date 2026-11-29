@@ -255,6 +255,17 @@ What the numbers say:
 A later run on this machine was discarded because the load average was above 150 (another job was rendering in
 parallel).
 
+### Integrated GPU again, after clustered lighting (2026-11-29, evening)
+
+Same desktop, interpreted build of `ea70c79`, `--use-vulkan=native`. With the 60 Hz limit every scenario now holds 60
+fps, `night` included (it was 23 to 25 before the light and shadow work of `b119375`). The one heavy case left is the
+new `lights` demo with 260 moving lights: 18 fps, bound by the GPU (67 ms waiting in JS, 4.4 ms of C#).
+
+Where `night` spends its time, without the frame limit (viewer cost options, one change at a time): 56 fps as is, 58
+without point and spot shadows, 62 without ambient occlusion, 55 without MSAA, **127 without fog**. Volumetric fog is
+the cost; shadows, bloom and MSAA are not. A quality preset for integrated GPUs is therefore not worth building now:
+the only lever that matters is the fog's step count, and the effect is frozen.
+
 ### Discrete GPU: NVIDIA RTX 3050
 
 Machine: `castrum-cloud` (Ryzen 9 5950X, RTX 3050 6 GB, driver 615.71.10), in a temporary unprivileged LXC container

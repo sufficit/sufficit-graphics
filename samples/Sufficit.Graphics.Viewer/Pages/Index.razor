@@ -91,6 +91,7 @@
             .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
         _query = query;
         _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
+        if (int.TryParse(query.GetValueOrDefault("msaa"), out var samples)) _gpuOptions.SampleCount = samples;
         if (query.GetValueOrDefault("demo") == "night")
         {
             _demo = null;
@@ -194,6 +195,13 @@
         }
         if (float.TryParse(_query.GetValueOrDefault("ao"), System.Globalization.CultureInfo.InvariantCulture, out var occlusion))
             renderer.Lighting.AmbientOcclusion = occlusion;
+        // Cost experiments: shadows=0, pshadows=, sshadows=, cascades=, smap=, bloom=.
+        var invariant = System.Globalization.CultureInfo.InvariantCulture;
+        if (_query.GetValueOrDefault("shadows") == "0") renderer.Lighting.Shadows = false;
+        if (int.TryParse(_query.GetValueOrDefault("pshadows"), out var pointShadows)) renderer.Lighting.PointShadows = pointShadows;
+        if (int.TryParse(_query.GetValueOrDefault("sshadows"), out var spotShadows)) renderer.Lighting.SpotShadows = spotShadows;
+        if (int.TryParse(_query.GetValueOrDefault("cascades"), out var cascades)) renderer.Lighting.ShadowCascades = cascades;
+        if (float.TryParse(_query.GetValueOrDefault("bloom"), invariant, out var bloom)) renderer.Lighting.Bloom = bloom;
         if (float.TryParse(_query.GetValueOrDefault("envint"), System.Globalization.CultureInfo.InvariantCulture, out var environmentIntensity))
             renderer.Lighting.EnvironmentIntensity = environmentIntensity;
         if (float.TryParse(_query.GetValueOrDefault("exposure"), System.Globalization.CultureInfo.InvariantCulture, out var exposure))
