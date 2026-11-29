@@ -1,0 +1,123 @@
+---
+name: sufficit-graphics
+description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, WGSL and validation errors, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
+metadata:
+  author: "Sufficit"
+  version: "1.0.0"
+---
+
+# Sufficit.Graphics: usage, telemetry and debugging
+
+Repository-local skill. For the full consumer API (animation, picking, live scene edits, asset preparation) read the
+shared skill `sufficit-ai-skills/skills/sufficit/sufficit-graphics`. For the rules of this repository read
+[AGENTS.md](../../../AGENTS.md) first; it wins over this text.
+
+The public API changes between builds. Check the members in `src/` before relying on a name below.
+
+## 1. Use
+
+Product scope (owner's decision, 2026-11-29): a Blazor PBR visualisation component. It is not a game engine. Rain,
+water, wind and volumetric fog are frozen. There is a single WebGPU renderer, with no Babylon.js fallback.
+
+```razor
+<div style="height:480px">
+    <WebGpuView Scene="_scene" Options="_options" OnReady="r => _renderer = r"
+                OnUnavailable="a => _why = a" OnError="m => _error = m" />
+</div>
+@code {
+    private readonly WebGpuViewOptions _options = new() { SampleCount = 4, Ground = false };
+    private Scene? _scene; private WebGpuRenderer? _renderer; private WebGpuAvailability? _why; private string? _error;
+    protected override async Task OnInitializedAsync() =>
+        _scene = GltfReader.Read(await Http.GetByteArrayAsync("models/chair.glb"), new GltfReadOptions().UseDraco());
+}
+```
+
+- **Draco.** `UseDraco()` comes from the `Sufficit.Graphics.Formats.Gltf.Draco` package (Apache-2.0). Without it,
+  Draco files fail with a message naming the package.
+- **Lighting.** Set it on `renderer.Lighting` (`SceneLighting`): `Environment` (an `EnvironmentMap`, e.g.
+  `EnvironmentMap.FromRadianceHdr(bytes)`), `ToneMapping`, `Exposure`, `Shadows`, `SpotShadows`, `PointShadows`,
+  `Bloom`, `AmbientOcclusion`, `Background`.
+- **Fidelity preset.** `UseFidelityPreset()` reproduces the Khronos Render Fidelity scene: ACES at exposure 1/0.6,
+  no bloom, no SSAO, environment only.
+- **Changing the environment later.** Assigning a new environment after the load is fine; the frame loop uploads it.
+  `renderer.EnvironmentReady` turns true once its irradiance and prefiltered cube are in use.
+- **Desktop, server and tests.** `Sufficit.Graphics.WebGpu.Native` runs the same frame packet and WGSL on Dawn:
+  `NativeRenderer.Create()` (or `TryCreate`), then `Load(scene)`, then `Render(w, h).SavePng(path)`. On Linux it needs
+  `libc++1` and `libunwind`.
+- **FBX and USD.** Use `Sufficit.Graphics.Formats.Blender` or `sufficit-graphics convert`; it needs Blender 4.2 or
+  later on the machine.
+
+## 2. Telemetry
+
+| Source | What it gives | How |
+|---|---|---|
+| `await renderer.StatsAsync()` → `WebGpuStats` | `Adapter`, `Fps`, `Draws`, `Instances` (after culling), `FrameBytes` (packet size), `UpdatedObjects` (slots re-sent), `CSharpMs` (C# frame build), `EncodeMs` (JS upload and encode) | Poll about once a second, not every frame. |
+| Viewer status line | The same numbers, plus `IBL ready` when the requested HDR is in use | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready` and `[1-9] draws`. |
+| `node tools/bench/gpu-bench.mjs <wwwroot> --gpu real\|swiftshader [--uncapped] [--seconds N] [--shots dir]` | A Markdown table of fps and C#/JS ms per scenario (forest, lake, night, helmet, many lights) | Run `npm ci --prefix tests/visual` first. Check `uptime`, because a load above about 20 (a Render Fidelity run, for example) invalidates the numbers. |
+| `tests/Sufficit.Graphics.Tests/FrameBenchmarkTests.cs` | C# build time, allocations and packet size per frame, without a GPU | `dotnet test -c Release --filter FrameBenchmark` |
+| `PacketReader` (tests) | Decodes a frame packet section by section | Use it to assert what C# sent: counts, header words, globals. |
+
+**What healthy looks like:**
+- **Packet size.** A steady scene sends a few KiB per frame and `UpdatedObjects` is 0. The packet grows only while
+  things move: the camera resends the light clusters, about 30 KiB.
+- **C# build time.** `CSharpMs` is far below the frame budget. Numbers from 2026-11-29 on interpreted WASM: 6 ms for
+  68 lights, 16 ms for 260 lights. AOT builds are faster.
+- **Throughput on the AMD RDNA 2 integrated GPU, 1280×720.** Clustered lighting with 260 lights runs at 26–28 fps.
+  The same scenes run at about 1 fps on SwiftShader, so never judge performance on SwiftShader.
+
+## 3. Debugging
+
+Work from the outside in.
+
+1. **Nothing shows.**
+   - Read `OnUnavailable`: `WebGpuAvailability.Reason` is `InsecureContext` (serve over HTTPS or localhost),
+     `NotSupported`, `NoAdapter` (driver, blocklist or flag) or `Failed` (see `Detail`).
+   - `WebGpuRenderer.ProbeAsync(js)` checks the same thing without creating a renderer.
+   - On the maintainer's Linux Chrome there is no adapter by default. Use the headless flags below, or
+     `--enable-features=Vulkan --use-angle=vulkan` for the real GPU.
+2. **Look at the browser console.** The executor logs:
+   - WGSL compilation messages (from `getCompilationInfo`), e.g. `WGSL water error 244:62 ...`;
+   - `WebGPU device lost: ...`;
+   - `Sufficit.Graphics: texture N (mime) could not be created`;
+   - exceptions while replaying a frame.
+
+   Any WGSL message is a bug: `WgslSourceTests` must catch it next time. They already check reserved words, balanced
+   braces and reversed constant `smoothstep` edges.
+3. **Capture headless.** Use the flags `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader
+   --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`. Without the ANGLE flags the
+   device can be lost.
+   - Serve `publish/wwwroot` and drive the viewer with query options: `demo=`, `model=`, `env=`, `preset=fidelity`,
+     `embed=1` (canvas only), `bg=r,g,b`, `still=1` (rest pose), `tonemap=`, `exposure=`, and a fixed camera with
+     `radius`, `fov`, `elev`, `azim`, `tx`, `ty` and `tz`. The full list is in AGENTS.md.
+   - Capture a page clip of the canvas, not an element screenshot: slow SwiftShader frames never pass Playwright's
+     stability wait.
+4. **Wrong image.** Compare against references before reading shaders.
+   - **Our goldens.** Run `tests/visual/fetch-models.sh <wwwroot>`, then `node tests/visual/run.mjs <wwwroot>`. Actual
+     and diff images go to `tests/visual/output/`. Use `--update` only for intended changes, after looking at them.
+   - **Khronos references.** `tools/fidelity/render.mjs` renders one scenario, `render-all.mjs` renders all of them in
+     parallel, and `score.mjs` gives RMS dB against Cycles and the other engines. Results are in
+     `docs/FIDELITY-RESULTS.md`.
+   - **Compare channel means.** Means against Cycles separate a lighting fault (all channels off by one factor) from a
+     colour or tone fault (strong channels right, weak channels wrong).
+   - **Isolate with physics.** Light an albedo-0.8 box with a known HDR and predict each face from the HDR's
+     irradiance. Our faces once all matched the neutral studio, which exposed an environment that was never uploaded.
+   - **Native renderer.** `sufficit-graphics render <model|demo:...> out.png --compare golden.png` renders offscreen and
+     diffs against a golden; read `NativeRenderer.Messages` for Dawn validation errors.
+5. **Packet problems.** Symptoms are garbage geometry, flicker or a frame that goes stale after `clear()`.
+   - The packet is self-describing: every size is in the header, and JS must never hard-code a layout constant.
+   - When a section changes, update `FrameBuilder.Build`'s header documentation, `PacketReader`, and both executors:
+     JS and `Sufficit.Graphics.WebGpu.Native` in the same commit.
+   - The executor asks for a `full` packet after a dropped frame or a new buffer.
+6. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
+   locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
+   `dotnet test` in Debug and Release.
+
+### Bugs this checklist found (2026-11-29), and their tells
+
+| Symptom | Cause |
+|---|---|
+| Every HDR lit the model the same way | The environment was assigned after `LoadAsync` and never uploaded (now synced per frame). |
+| A dark studio rendered as bright fog | The RGBE decoder added half a step to each mantissa, so black pixels with an exponent became light. |
+| The lake had no water | `smoothstep(0.5, 0.0, x)`: WGSL rejects reversed constant edges. |
+| A black frame in tiny canvases | Bloom asked for 6 mips below 64 px. |
+| Saturated colours off against Cycles | The tone curve: Cycles is not linear. The fidelity preset uses ACES at 1/0.6. |

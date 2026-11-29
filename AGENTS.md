@@ -145,5 +145,6 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - `src/Sufficit.Graphics.WebGpu/FrameBuilder*.cs` builds the frame packet. `WgslShaders*.cs` holds the shaders.
   `wwwroot/sufficit-graphics-webgpu*.js` is the executor.
 - `samples/Sufficit.Graphics.Viewer` holds the demos and the query options.
+- `.agents/skills/sufficit-graphics/SKILL.md` (linked from `.claude/skills`) explains usage, telemetry and debugging.
 - `src/Sufficit.Graphics.WebGpu.Native` holds the desktop executor (WebGPUSharp over Dawn) and `NativeRenderer`;
   `tools/Sufficit.Graphics.Cli/RenderCommand.cs` is the offscreen `render` command.
