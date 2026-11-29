@@ -1,0 +1,53 @@
+using System.Runtime.InteropServices;
+using Microsoft.JSInterop;
+using Sufficit.Graphics.Assets;
+
+namespace Sufficit.Graphics.WebGpu;
+
+public sealed partial class WebGpuRenderer
+{
+    private GpuResources? _resources;
+    // How much of each resource list the executor already has.
+    private (int Textures, int Materials, int Meshes, int Pipelines, int Morph) _uploaded;
+
+    // Picks up scene changes and uploads what they need. Completes synchronously when nothing is pending.
+    private ValueTask SyncSceneAsync()
+    {
+        if (_frame is not { } frame || _resources is not { } resources) return ValueTask.CompletedTask;
+        frame.Sync();
+        return HasPending(resources) ? UploadPendingAsync(resources) : ValueTask.CompletedTask;
+    }
+
+    private bool HasPending(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
+        || r.Meshes.Count != _uploaded.Meshes || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph
+        || r.ChangedMaterials.Count > 0;
+
+    // Uploads everything beyond the cursors, in dependency order: textures, materials, meshes, morph deltas, pipelines.
+    private async ValueTask UploadPendingAsync(GpuResources resources)
+    {
+        for (var i = _uploaded.Textures; i < resources.Textures.Count; i++)
+        {
+            var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
+            await _handle.InvokeVoidAsync("createTexture", i, texture.Image.Data.ToArray(), texture.Image.MimeType, srgb,
+                (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest);
+        }
+        // Edited materials are created again under the same id; new ones follow.
+        foreach (var id in resources.ChangedMaterials)
+            if (id < _uploaded.Materials) await _handle.InvokeVoidAsync("createMaterial", id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
+        resources.ChangedMaterials.Clear();
+        for (var i = _uploaded.Materials; i < resources.Materials.Count; i++)
+            await _handle.InvokeVoidAsync("createMaterial", i, resources.Materials[i].Uniform, resources.Materials[i].Textures);
+        for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
+        {
+            var s = VertexStreams.Build(resources.Meshes[i]);
+            await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Indices, s.IndexCount);
+        }
+        // Morph deltas live in one buffer: it is sent again whenever it grew (and once after a load, even when empty).
+        if (resources.MorphDeltas.Count != _uploaded.Morph || _uploaded.Meshes == 0)
+            await _handle.InvokeVoidAsync("createMorph", MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(resources.MorphDeltas)).ToArray());
+        for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
+            await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology,
+                resources.Pipelines[i].Mask);
+        _uploaded = (resources.Textures.Count, resources.Materials.Count, resources.Meshes.Count, resources.Pipelines.Count, resources.MorphDeltas.Count);
+    }
+}

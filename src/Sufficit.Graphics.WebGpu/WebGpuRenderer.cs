@@ -66,11 +66,15 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         return new WebGpuRenderer(module, handle, callbacks, options);
     }
 
-    /// <summary>Uploads <paramref name="scene"/> and starts drawing it.</summary>
+    /// <summary>
+    /// Uploads <paramref name="scene"/> and starts drawing it. The scene stays live: nodes, meshes, materials and
+    /// lights added, removed or edited afterwards are picked up on the next frame, and only what is new is uploaded.
+    /// Resources that are no longer used stay on the GPU until the next <see cref="LoadAsync"/>.
+    /// </summary>
     public async Task LoadAsync(Scene scene, bool frameCamera = true)
     {
         ArgumentNullException.ThrowIfNull(scene);
-        _frame = null;
+        (_frame, _resources) = (null, null);
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await SetEnvironmentAsync(Lighting.Environment);
         await _handle.InvokeVoidAsync("clear");
         var bounds = scene.ComputeBounds();
@@ -79,27 +83,13 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         if (_options.Ground && !bounds.IsEmpty) drawn.Nodes.Add(Ground(bounds));
 
         var resources = new GpuResources(drawn, scene.Water);
-        for (var i = 0; i < resources.Textures.Count; i++)
-        {
-            var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
-            await _handle.InvokeVoidAsync("createTexture", i, texture.Image.Data.ToArray(), texture.Image.MimeType, srgb,
-                (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest);
-        }
-        for (var i = 0; i < resources.Materials.Count; i++)
-            await _handle.InvokeVoidAsync("createMaterial", i, resources.Materials[i].Uniform, resources.Materials[i].Textures);
-        for (var i = 0; i < resources.Meshes.Count; i++)
-        {
-            var s = VertexStreams.Build(resources.Meshes[i]);
-            await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Indices, s.IndexCount);
-        }
-        await _handle.InvokeVoidAsync("createMorph", System.Runtime.InteropServices.MemoryMarshal.AsBytes(resources.MorphDeltas.ToArray().AsSpan()).ToArray());
         var frame = new FrameBuilder(drawn, resources, scene);
-        for (var i = 0; i < resources.Pipelines.Count; i++)
-            await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology,
-                resources.Pipelines[i].Mask);
+        frame.Sync();
+        _uploaded = default;
+        await UploadPendingAsync(resources);
         if (frameCamera) Camera.Frame(bounds);
         Scene = scene;
-        _frame = frame;
+        (_frame, _resources) = (frame, resources);
     }
 
     /// <summary>Frames the camera on the current scene.</summary>

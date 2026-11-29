@@ -11,8 +11,14 @@ internal static class MaterialBlock
 
     internal static byte[] Build(Material? material)
     {
-        var m = material ?? new Material { BaseColorFactor = new(.8f, .8f, .8f, 1), MetallicFactor = 0, RoughnessFactor = .8f };
         var data = new float[Floats];
+        Write(material ?? new Material { BaseColorFactor = new(.8f, .8f, .8f, 1), MetallicFactor = 0, RoughnessFactor = .8f }, data);
+        return MemoryMarshal.AsBytes(data.AsSpan()).ToArray();
+    }
+
+    /// <summary>Writes the uniform of <paramref name="m"/> into <paramref name="data"/> (<see cref="Floats"/> values).</summary>
+    internal static void Write(Material m, Span<float> data)
+    {
         Set(data, 0, m.BaseColorFactor);
         Set(data, 4, new Vector4(m.EmissiveFactor * m.EmissiveStrength, 0));
         Set(data, 8, new Vector4(m.MetallicFactor, m.RoughnessFactor, m.NormalTexture?.Scale ?? 1, m.OcclusionTexture?.Scale ?? 1));
@@ -28,8 +34,13 @@ internal static class MaterialBlock
         Set(data, 36, new Vector4(m.SpecularColorFactor, m.TransmissionFactor));
         Set(data, 40, new Vector4(m.SheenColorFactor, m.SheenRoughnessFactor));
         Set(data, 44, new Vector4(m.AttenuationColor, float.IsFinite(m.AttenuationDistance) ? m.AttenuationDistance : 1e30f));
-        return MemoryMarshal.AsBytes(data.AsSpan()).ToArray();
     }
+
+    /// <summary>One texture slot in shader binding order (see <see cref="Slots"/>), without allocating.</summary>
+    internal static TextureReference? Slot(Material m, int slot) => slot switch
+    {
+        0 => m.BaseColorTexture, 1 => m.MetallicRoughnessTexture, 2 => m.NormalTexture, 3 => m.OcclusionTexture, _ => m.EmissiveTexture
+    };
 
     /// <summary>The five texture slots in shader binding order.</summary>
     internal static TextureReference?[] Slots(Material? m) =>
@@ -37,5 +48,5 @@ internal static class MaterialBlock
 
     private static float Has(TextureReference? reference) => reference is null || reference.Texture.Image.Data.IsEmpty ? 0 : 1;
 
-    private static void Set(float[] data, int offset, Vector4 v) => (data[offset], data[offset + 1], data[offset + 2], data[offset + 3]) = (v.X, v.Y, v.Z, v.W);
+    private static void Set(Span<float> data, int offset, Vector4 v) => (data[offset], data[offset + 1], data[offset + 2], data[offset + 3]) = (v.X, v.Y, v.Z, v.W);
 }

@@ -71,9 +71,13 @@
     private string? _status, _error, _notice, _picked;
 
     // Click to pick: the ray is cast in C# against the scene.
-    private void Picked(PointerPick pick) => _picked = pick.Hit is { } hit
-        ? FormattableString.Invariant($"picked {hit.Node.Name ?? "(node)"} at {hit.Distance:0.00} m")
-        : null;
+    private void Picked(PointerPick pick)
+    {
+        _picked = pick.Hit is { } hit ? FormattableString.Invariant($"picked {hit.Node.Name ?? "(node)"} at {hit.Distance:0.00} m") : null;
+        if (_live is not null && pick.Hit is { } shape) LiveDemo.Highlight(shape.Node);
+    }
+
+    private LiveDemo? _live;
     private double _statusClock;
     private int _clipIndex;
 
@@ -105,6 +109,14 @@
             query.TryAdd("envint", "0.03");
             _query = query;
             ApplyWeather(_scene, query);
+            return;
+        }
+        if (query.GetValueOrDefault("demo") == "live")
+        {
+            _demo = null;
+            _live = new LiveDemo();
+            _scene = _live.Scene;
+            _status = "live";
             return;
         }
         if (query.GetValueOrDefault("demo") == "lake")
@@ -305,6 +317,7 @@
 
     private async ValueTask Frame(double seconds)
     {
+        if (_live is not null) { _live.Update(seconds); _status = $"live: {_live.Added} shapes added, {_live.Scene.Nodes.Count - 1} alive"; }
         if (_demo is not null) _demo.Update(seconds);
         else if (_scene is { Animations.Count: > 0 }) _player.Update((float)seconds);
 

@@ -27,7 +27,7 @@ internal sealed partial class FrameBuilder
     private readonly Scene _scene;
     private readonly Scene _source;
     private readonly GpuResources _resources;
-    private readonly List<Node> _meshNodes;
+    private List<Node> _meshNodes = [];
     private readonly Dictionary<MeshPrimitive, BoundingBox> _localBounds = new(ReferenceEqualityComparer.Instance);
 
     /// <param name="scene">Scene as drawn (may add helper nodes such as the ground).</param>
@@ -36,11 +36,10 @@ internal sealed partial class FrameBuilder
     internal FrameBuilder(Scene scene, GpuResources resources, Scene? source = null)
     {
         (_scene, _resources, _source) = (scene, resources, source ?? scene);
-        _meshNodes = scene.Traverse().Where(n => n.Mesh is not null).ToList();
-        _lights = scene.Traverse().Where(n => n.Light is not null).ToList();
+        _mirroredRoots = _source.Nodes.Count;
     }
 
-    private readonly List<Node> _lights;
+    private List<Node> _lights = [];
     private readonly SlotStore _slots = new();
 
     /// <summary>Instances drawn in the last frame (after culling).</summary>
@@ -54,6 +53,8 @@ internal sealed partial class FrameBuilder
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal byte[] Build(OrbitCamera camera, float aspect, SceneLighting lighting, bool full = false)
     {
+        Sync();
+        _synced = false;
         UpdateWorld();
         var view = camera.View;
         var projection = camera.ReversedProjection(aspect);
@@ -100,6 +101,9 @@ internal sealed partial class FrameBuilder
             }
         var water = CollectWater(cameraFrustum);
         var reflection = PrepareReflection(water, view, projection, camera.Position, items, instances);
+        // After a structure change, slots of (node, primitive) pairs that are gone return to the free list.
+        if (_sweepSlots) { _slots.Sweep(); _sweepSlots = false; }
+        _slots.NextFrame();
         if (full) _slots.MarkAll();
         var runs = _slots.TakeDirtyRuns();
         var objectCount = runs.Sum(r => r.Count);

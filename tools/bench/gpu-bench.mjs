@@ -2,7 +2,7 @@
 //          scenario in headless Chrome, waits for the frame rate to settle, reads the viewer status line (adapter,
 //          frames per second, draws, C# and JS milliseconds per frame) and prints a Markdown table. Optionally clicks
 //          the centre of the canvas to check picking.
-// Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--seconds N]
+// Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--seconds N] [--shots <dir>]
 //        (CHROME=<path> overrides /usr/bin/google-chrome; playwright-core is taken from tests/visual/node_modules,
 //        so run `npm ci --prefix tests/visual` first; DamagedHelmet needs tests/visual/fetch-models.sh <wwwroot>)
 // Last modified: 2026-11-29
@@ -20,12 +20,14 @@ const option = (name, fallback) => (args.includes(name) ? args[args.indexOf(name
 const root = resolve(args[0] ?? "publish/wwwroot");
 const gpu = option("--gpu", "real");
 const seconds = Number(option("--seconds", "8"));
+const shots = option("--shots", null);
 
 const scenarios = [
   { name: "forest (2,000 trees)", query: "demo=forest&count=2000&wind=0", click: true },
   { name: "forest with wind", query: "demo=forest&count=2000" },
   { name: "lake", query: "demo=lake" },
   { name: "night", query: "demo=night" },
+  { name: "live (scene edited every 250 ms)", query: "demo=live", click: true },
   { name: "DamagedHelmet", query: "model=models/DamagedHelmet.glb", model: "models/DamagedHelmet.glb", click: true }];
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json",
@@ -69,6 +71,7 @@ for (const scenario of scenarios) {
     await page.waitForFunction(() => /picked/.test(document.querySelector(".status")?.textContent ?? ""), null, { timeout: 5000 }).catch(() => {});
     picked = ((await page.textContent(".status")) ?? "").match(/picked (.*)$/)?.[1] ?? "nothing";
   }
+  if (shots) await page.screenshot({ path: join(shots, `${scenario.query.replace(/[^a-z0-9]+/gi, "-")}.png`) });
   await page.close();
   const adapter = status.match(/WebGPU \(([^)]*)\)/)?.[1] ?? (status.includes("Babylon") || !status.includes("WebGPU") ? "no WebGPU adapter" : "?");
   if (errors.length || adapter === "no WebGPU adapter") failed = true;

@@ -9,6 +9,9 @@ internal sealed partial class FrameBuilder
     private sealed class SlotStore
     {
         private readonly Dictionary<object, int> _ids = [];
+        private readonly Stack<int> _free = new();
+        private int[] _stamp = new int[64];
+        private int _frame = 1;
         private float[] _data = new float[ObjectWords * 64];
         private bool[] _dirty = new bool[64];
 
@@ -22,17 +25,23 @@ internal sealed partial class FrameBuilder
 
         internal int Slot(object key)
         {
-            if (_ids.TryGetValue(key, out var slot)) return slot;
-            slot = Count++;
+            if (_ids.TryGetValue(key, out var slot))
+            {
+                _stamp[slot] = _frame;
+                return slot;
+            }
+            slot = _free.Count > 0 ? _free.Pop() : Count++;
             _ids[key] = slot;
             if (Count > Capacity)
             {
                 Capacity *= 2;
                 Array.Resize(ref _data, Capacity * ObjectWords);
                 Array.Resize(ref _dirty, Capacity);
+                Array.Resize(ref _stamp, Capacity);
                 Grew = true;
             }
             _dirty[slot] = true;
+            _stamp[slot] = _frame;
             return slot;
         }
 
@@ -43,6 +52,23 @@ internal sealed partial class FrameBuilder
             if (!_dirty[slot] && target.SequenceEqual(entry)) return;
             entry.CopyTo(target);
             _dirty[slot] = true;
+        }
+
+        /// <summary>Ends the frame: slots asked for from now on belong to the next one.</summary>
+        internal void NextFrame() => _frame++;
+
+        /// <summary>Frees the slots nobody asked for in the current frame, so later keys reuse them.</summary>
+        internal void Sweep()
+        {
+            List<object>? gone = null;
+            foreach (var (key, slot) in _ids)
+                if (_stamp[slot] != _frame) (gone ??= []).Add(key);
+            if (gone is null) return;
+            foreach (var key in gone)
+            {
+                _free.Push(_ids[key]);
+                _ids.Remove(key);
+            }
         }
 
         internal void MarkAll() => Array.Fill(_dirty, true, 0, Count);

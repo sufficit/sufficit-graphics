@@ -13,6 +13,7 @@ internal sealed partial class GpuResources
     private readonly Dictionary<MeshPrimitive, int> _meshIds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(bool Blend, bool Cull, string Topology, bool Mask), int> _pipelineIds = [];
     private readonly Dictionary<MeshPrimitive, int> _morphOffsets = new(ReferenceEqualityComparer.Instance);
+    private readonly List<Material?> _materialSources = [];
     private readonly int _defaultMaterial;
 
     internal GpuResources(Scene scene, IReadOnlyList<Effects.WaterSurface>? water = null)
@@ -21,15 +22,7 @@ internal sealed partial class GpuResources
         foreach (var node in scene.Traverse())
         {
             if (node.Mesh is not { } mesh) continue;
-            foreach (var primitive in mesh.Primitives.Where(p => p.VertexCount > 0))
-            {
-                if (_meshIds.ContainsKey(primitive)) continue;
-                PipelineId(primitive.Material, primitive.Topology);
-                _meshIds[primitive] = Meshes.Count;
-                Meshes.Add(primitive);
-                AddMorphTargets(primitive);
-                if (primitive.Material is { } material && !_materialIds.ContainsKey(material)) _materialIds[material] = AddMaterial(material);
-            }
+            foreach (var primitive in mesh.Primitives) Include(primitive);
         }
         foreach (var surface in water ?? [])
         {
@@ -37,6 +30,22 @@ internal sealed partial class GpuResources
             WaterMeshes[surface] = Meshes.Count;
             Meshes.Add(Geometry.MeshBuilder.Grid(surface.Size.X, surface.Size.Y, segments));
         }
+    }
+
+    /// <summary>
+    /// Registers what <paramref name="primitive"/> needs (mesh, material, textures, pipeline) unless it is already
+    /// known. Scenes may gain primitives and materials after the first upload: new entries are appended to the lists
+    /// and the renderer uploads whatever lies beyond its cursors.
+    /// </summary>
+    internal void Include(MeshPrimitive primitive)
+    {
+        if (primitive.VertexCount == 0) return;
+        PipelineId(primitive.Material, primitive.Topology);
+        if (primitive.Material is { } material && !_materialIds.ContainsKey(material)) _materialIds[material] = AddMaterial(material);
+        if (_meshIds.ContainsKey(primitive)) return;
+        _meshIds[primitive] = Meshes.Count;
+        Meshes.Add(primitive);
+        AddMorphTargets(primitive);
     }
 
     /// <summary>Grid mesh id of each water surface.</summary>
@@ -91,6 +100,7 @@ internal sealed partial class GpuResources
             textures[i] = slots[i] is { } reference && !reference.Texture.Image.Data.IsEmpty ? TextureId(reference.Texture, i is 0 or 4) : -1;
         }
         Materials.Add(new MaterialUpload(MaterialBlock.Build(material), textures));
+        _materialSources.Add(material);
         return Materials.Count - 1;
     }
 

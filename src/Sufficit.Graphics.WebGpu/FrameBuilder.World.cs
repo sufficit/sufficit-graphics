@@ -17,7 +17,6 @@ internal sealed partial class FrameBuilder
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void UpdateWorld()
     {
-        if (_order.Length == 0 || _structureVersion != CountNodes()) Flatten();
         for (var i = 0; i < _order.Length; i++)
         {
             var local = Compose(_order[i]);
@@ -38,26 +37,12 @@ internal sealed partial class FrameBuilder
         return _inverseArray[i];
     }
 
-    private int _structureVersion = -1;
-
-    // Cheap change detection for added or removed nodes between frames.
-    private int CountNodes()
-    {
-        var count = 0;
-        var stack = new Stack<Node>(_scene.Nodes);
-        while (stack.Count > 0)
-        {
-            var node = stack.Pop();
-            count++;
-            foreach (var child in node.Children) stack.Push(child);
-        }
-        return count;
-    }
-
     private void Flatten()
     {
         var order = new List<Node>();
         var parent = new List<int>();
+        var meshNodes = new List<Node>();
+        var lights = new List<Node>();
         _index.Clear();
         foreach (var root in _scene.Nodes)
             foreach (var node in root.Traverse())
@@ -65,7 +50,10 @@ internal sealed partial class FrameBuilder
                 _index[node] = order.Count;
                 parent.Add(node.Parent is { } p && _index.TryGetValue(p, out var pi) ? pi : -1);
                 order.Add(node);
+                if (node.Mesh is not null) meshNodes.Add(node);
+                if (node.Light is not null) lights.Add(node);
             }
+        (_meshNodes, _lights) = (meshNodes, lights);
         _order = [.. order];
         _parent = [.. parent];
         _worldArray = new Matrix4x4[_order.Length];
@@ -73,7 +61,6 @@ internal sealed partial class FrameBuilder
         _inverseOf = new Matrix4x4[_order.Length];
         // NaN never equals anything, so every node computes its inverse on the first frame.
         Array.Fill(_inverseOf, new Matrix4x4(float.NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
-        _structureVersion = _order.Length;
     }
 
     // Scale, rotation, translation composed directly (rows of R scaled by S, translation in the last row).

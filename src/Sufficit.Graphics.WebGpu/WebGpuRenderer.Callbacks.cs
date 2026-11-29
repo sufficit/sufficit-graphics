@@ -22,6 +22,8 @@ public sealed partial class WebGpuRenderer
             // Environments assigned after LoadAsync (an HDR still downloading, a runtime switch) are uploaded here.
             if (Owner is { } owner && !ReferenceEquals(owner.Lighting.Environment, owner._uploadedEnvironment))
                 await owner.SetEnvironmentAsync(owner.Lighting.Environment);
+            // The scene is live: pick up added, removed or edited content and upload what it needs before drawing.
+            if (Owner is { } live) await live.SyncSceneAsync();
             return Owner?.BuildFrame(width, height, full) ?? [];
         }
 
