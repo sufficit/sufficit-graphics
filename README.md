@@ -127,8 +127,8 @@ fixed (0, 0, radius) camera.
 | Morph targets | Yes (GPU, weights per frame from C#) | Not yet |
 | Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam | No |
 | Light effects | Spot-light shadows, volumetric fog with light cones and point-light halos | Babylon volumetric light (separate) |
-| Throughput | Frustum culling in C# (camera and light), automatic instancing of equal draws, timings per frame (C# and JS) in the stats | Babylon scene graph |
-| Missing | KHR material extensions, KTX2, point/spot shadows, second UV set, render bundles, delta packets | Morph targets |
+| Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), WASM AOT viewer, per-frame C#/JS timings | Babylon scene graph |
+| Missing | KHR material extensions, KTX2, point-light shadows, second UV set, render bundles, GPU culling | Morph targets |
 
 ## Conventions
 

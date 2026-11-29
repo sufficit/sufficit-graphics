@@ -15,10 +15,10 @@ public class WebGpuWindTests
         scene.Weather.Rain = .5f;
         scene.Weather.Time = 12;
         var camera = new OrbitCamera { Target = new(0, 2, 0), Radius = 12 };
-        var words = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, new GpuResources(scene)).Build(camera, 1, new SceneLighting { Shadows = false })).ToArray();
-        var objects = FrameBuilder.HeaderWords + FrameBuilder.GlobalWords;
-        var a = objects + 40;
-        var b = objects + FrameBuilder.ObjectWords + 40;
+        var packet = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(camera, 1, new SceneLighting { Shadows = false }));
+        var words = packet.Words;
+        var a = packet.Updated[0] + 40;
+        var b = packet.Updated[1] + 40;
         Assert.Equal(1, words[a]);                   // trunk bends with the crown's response
         Assert.Equal(words[a], words[b]);
         Assert.Equal(words[a + 1], words[b + 1]);    // same base

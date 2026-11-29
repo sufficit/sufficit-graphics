@@ -271,7 +271,7 @@
     private static async Task<(double, string)> GpuStats(WebGpuRenderer gpu)
     {
         var s = await gpu.StatsAsync();
-        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms");
+        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms");
     }
 
     private static async Task<(double, string)> BabylonStats(BabylonRenderer babylon)

@@ -9,7 +9,7 @@ internal static partial class WgslShaders
         };
 
         @vertex fn vs(v: VIn) -> VOut {
-          let o = objects[v.instance];
+          let o = objects[instances[v.instance]];
           let d = deform(v, o);
           var out: VOut;
           out.clip = g.viewProj * d[0];

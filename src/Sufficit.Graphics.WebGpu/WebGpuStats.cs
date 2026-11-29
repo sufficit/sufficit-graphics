@@ -8,4 +8,6 @@ namespace Sufficit.Graphics.WebGpu;
 /// <param name="Instances">Instances drawn in the main pass after culling.</param>
 /// <param name="CSharpMs">Smoothed time from requesting a frame to receiving its packet from C# (update plus encoding).</param>
 /// <param name="EncodeMs">Smoothed time the JS executor spends uploading and encoding GPU commands.</param>
-public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0);
+/// <param name="UpdatedObjects">Object slots re-sent in the last frame (only those that changed).</param>
+public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
+    int UpdatedObjects = 0);

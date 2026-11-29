@@ -2,6 +2,9 @@
   <PropertyGroup>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Ahead-of-time compile the published viewer: the per-frame C# (culling, batching, packets) runs native-speed WASM
+         instead of the IL interpreter. Debug builds stay interpreted for fast iteration. -->
+    <RunAOTCompilation Condition="'$(Configuration)' == 'Release'">true</RunAOTCompilation>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.0" />

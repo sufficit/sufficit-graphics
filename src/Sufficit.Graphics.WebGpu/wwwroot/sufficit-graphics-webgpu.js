@@ -29,7 +29,7 @@ class Executor {
       { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "comparison" } },
       { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { viewDimension: "cube" } },
       { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
-      { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: {} }] });
+      { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: {} }, storage(10)] });
     this.envSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
     this.envCube = device.createTexture({ size: [1, 1, 6], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
     this.envLut = device.createTexture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -107,9 +107,14 @@ class Executor {
         // A packet built before clear() refers to resources that no longer exist: drop it.
         const generation = this.generation;
         const started = performance.now();
-        const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height);
+        // Object slots are sent as deltas: after a dropped packet or a new buffer, ask C# for every slot.
+        const full = this.needFull === true;
+        const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height, full);
         const received = performance.now();
-        if (packet && packet.byteLength && generation === this.generation) this.execute(bytes(packet));
+        if (packet && packet.byteLength) {
+          if (generation === this.generation) { this.execute(bytes(packet)); if (full) this.needFull = false; }
+          else this.needFull = true;
+        }
         // Smoothed timings: C# frame (update + packet) and JS encoding/submission.
         this.stats.csharpMs = (this.stats.csharpMs ?? 0) * 0.9 + (received - started) * 0.1;
         this.stats.encodeMs = (this.stats.encodeMs ?? 0) * 0.9 + (performance.now() - received) * 0.1;
@@ -225,29 +230,45 @@ class Executor {
     const words = new Uint32Array(packet.buffer, packet.byteOffset, packet.byteLength / 4);
     const [HEADER, draws, objects, joints, weightCount, shadowDraws, GLOBALS] = [words[0], words[1], words[2], words[3], words[4], words[5], words[6]];
     const [OBJECT, DRAW, SHADOW_DRAW, reflectionDraws, waters, WATER, opaqueDraws, mirrored] = [words[8], words[9], words[10], words[11], words[12], words[13], words[14], words[15]];
+    const [runs, capacity, instanceCount] = [words[17], words[18], words[19]];
     this.ensureGlobals(GLOBALS * 4);
-    const objectOffset = (HEADER + GLOBALS * (1 + mirrored)) * 4, jointOffset = objectOffset + objects * OBJECT * 4;
-    const weightOffset = jointOffset + joints * 64, drawOffset = weightOffset + weightCount * 4, shadowOffset = drawOffset + draws * DRAW * 4;
+    const objectOffset = (HEADER + GLOBALS * (1 + mirrored)) * 4, jointOffset = objectOffset + (runs * 2 + objects * OBJECT) * 4;
+    const weightOffset = jointOffset + joints * 64, instanceOffset = weightOffset + weightCount * 4;
+    const drawOffset = instanceOffset + instanceCount * 4, shadowOffset = drawOffset + draws * DRAW * 4;
     const reflectionOffset = shadowOffset + shadowDraws * SHADOW_DRAW * 4, waterOffset = reflectionOffset + reflectionDraws * DRAW * 4;
     const device = this.device;
     device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
     if (mirrored) device.queue.writeBuffer(this.reflectionGlobals, 0, packet, (HEADER + GLOBALS) * 4, GLOBALS * 4);
-    const grew = this.ensureStorage("objectBuffer", Math.max(1, objects) * OBJECT * 4) | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64)
-      | this.ensureStorage("weightBuffer", Math.max(1, weightCount) * 4);
+    // The object buffer holds every slot; C# picks the capacity and resends all slots when it changes.
+    const slotsBytes = capacity * OBJECT * 4;
+    let grew = false;
+    if (!this.objectBuffer || this.objectBuffer.size !== slotsBytes) {
+      if (this.objectBuffer && !objects) this.needFull = true;
+      this.objectBuffer?.destroy();
+      this.objectBuffer = device.createBuffer({ size: slotsBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      grew = true;
+    }
+    grew = grew | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64) | this.ensureStorage("weightBuffer", Math.max(1, weightCount) * 4)
+      | this.ensureStorage("instanceBuffer", Math.max(1, instanceCount) * 4);
     if (grew || !this.bindGroup0) {
       const entries = (globals, shadowView) => [
         { binding: 0, resource: { buffer: globals } }, { binding: 1, resource: { buffer: this.objectBuffer } },
         { binding: 2, resource: { buffer: this.jointBuffer } }, { binding: 3, resource: { buffer: this.morphBuffer } },
         { binding: 4, resource: { buffer: this.weightBuffer } }, { binding: 5, resource: shadowView }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
-        { binding: 9, resource: this.envLut.createView() }];
+        { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } }];
       this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, this.shadowMap.createView()) });
       this.bindGroup0Shadow = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, this.shadowStandIn.createView()) });
       this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, this.shadowMap.createView()) });
     }
-    if (objects) device.queue.writeBuffer(this.objectBuffer, 0, packet, objectOffset, objects * OBJECT * 4);
+    for (let r = 0, o = objectOffset; r < runs; r++) {
+      const start = new Uint32Array(packet.buffer, packet.byteOffset + o, 2);
+      device.queue.writeBuffer(this.objectBuffer, start[0] * OBJECT * 4, packet, o + 8, start[1] * OBJECT * 4);
+      o += 8 + start[1] * OBJECT * 4;
+    }
     if (joints) device.queue.writeBuffer(this.jointBuffer, 0, packet, jointOffset, joints * 64);
     if (weightCount) device.queue.writeBuffer(this.weightBuffer, 0, packet, weightOffset, weightCount * 4);
+    if (instanceCount) device.queue.writeBuffer(this.instanceBuffer, 0, packet, instanceOffset, instanceCount * 4);
 
     const encoder = device.createCommandEncoder();
     const shadowPass = encoder.beginRenderPass({ colorAttachments: [],
@@ -303,6 +324,7 @@ class Executor {
     this.stats.draws = draws + shadowDraws + reflectionDraws + waters;
     this.stats.instances = words[7];
     this.stats.frameBytes = packet.byteLength;
+    this.stats.updated = objects;
   }
 
   // Builds the image-based lighting from C#-prepared data, running the C#-provided WGSL:
@@ -362,7 +384,7 @@ class Executor {
   }
 
   getStats() { return { adapter: this.adapter, draws: this.stats.draws, fps: this.stats.fps, frameBytes: this.stats.frameBytes, instances: this.stats.instances ?? 0,
-    csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0 }; }
+    csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0, updatedObjects: this.stats.updated ?? 0 }; }
 
   dispose() { this.disposed = true; cancelAnimationFrame(this.frameRequest); this.clear(); this.device.destroy(); }
 }

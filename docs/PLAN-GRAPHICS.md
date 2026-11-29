@@ -39,7 +39,13 @@ Published as a separate MIT repository so it can be shared publicly.
   - GPU projection and GGX prefilter with C# WGSL; BRDF LUT computed in C#; Fdez-Agüera multiple scattering.
   - `rgba16float` scene target and output pass (PBR Neutral, AgX, ACES, exact sRGB); optional skybox; fidelity preset.
 - [x] C15b. R6, first part: frustum culling in C# (camera and shadow frusta), automatic instancing of equal opaque draws and shadow casters, cached local bounds, flattened world update, Arvo AABB transform in the core.
-- [ ] C15c. R6, rest: delta packets (send only what changed; shadow instances reuse main entries), render bundles for static batches, GPU culling with indirect draws, WASM AOT for the viewer.
+- [x] C15c. R6, rest: delta packets and WASM AOT.
+  - Delta packets: persistent object slots, only changed slots re-sent as runs, and every pass draws through one
+    instance-index list, so shadow and mirror passes no longer duplicate objects. The executor asks for a full
+    resend after a dropped packet or a new buffer.
+  - The published viewer is compiled ahead of time with WASM AOT.
+  - Render bundles and GPU culling are deferred on measurements: the JS executor takes 0.1 ms per frame, so the
+    bottleneck is no longer there.
 - [ ] C16. Nature and light effects (requested 2026-11-28):
   - [x] C16a. Wind: `Weather.Wind` in the core (one formula for renderer and physics), GPU vegetation sway per material `WindResponse`, aerodynamic drag in the physics package.
   - [x] C16b. Water and mirror: `WaterSurface` component; Gerstner waves on the GPU, planar reflection pass (mirrored camera, clip plane), refraction with depth absorption, Fresnel and foam.
@@ -149,6 +155,13 @@ Published as a separate MIT repository so it can be shared publicly.
   - Limits: per-pixel jitter noise inside the cones (next: half resolution plus temporal accumulation), one shadowed
     light, no point-light shadows.
   - 204 tests pass.
+- C15c (2026-11-29):
+  - Forest (2,000 trees): 1,251 KiB per frame before, now 32 KiB on quiet frames and 708 KiB on the first one (no
+    shadow duplicates). Lake: 14.6 to 3.0 KiB. Night: 10.6 to 1.6 KiB.
+  - Browser C# time on the forest: 20.2 ms interpreted, 7.9 ms with AOT. UAL2 walking: 1.1 to 0.7 ms; its objects
+    are not re-sent because the joint matrices travel in their own section.
+  - Release benchmark: 4.07 ms. The inverse world matrix is now cached per node.
+  - All demos render as before. 206 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

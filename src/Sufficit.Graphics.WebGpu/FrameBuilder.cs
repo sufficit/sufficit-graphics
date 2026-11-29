@@ -32,14 +32,18 @@ internal sealed partial class FrameBuilder
     }
 
     private readonly List<Node> _lights;
-    private float[] _objectScratch = new float[ObjectWords * 64];
+    private readonly SlotStore _slots = new();
 
     /// <summary>Instances drawn in the last frame (after culling).</summary>
     internal int LastInstances { get; private set; }
 
+    /// <param name="camera">Camera.</param>
+    /// <param name="aspect">Viewport aspect ratio.</param>
+    /// <param name="lighting">Lighting.</param>
+    /// <param name="full">Resend every object slot (the executor lost or reallocated its copy).</param>
     // Hot per-frame loops: compile fully optimized up front (no tiering/OSR, see Collect).
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal byte[] Build(OrbitCamera camera, float aspect, SceneLighting lighting)
+    internal byte[] Build(OrbitCamera camera, float aspect, SceneLighting lighting, bool full = false)
     {
         UpdateWorld();
         var view = camera.View;
@@ -50,18 +54,20 @@ internal sealed partial class FrameBuilder
         var items = Collect(view, joints, out var sceneBounds);
         var shadow = PrepareShadow(lighting, lights, sceneBounds);
         var shadowFrustum = shadow.Enabled ? Frustum.FromMatrix(shadow.Matrix) : default;
-        var objects = new ObjectBuffer(_objectScratch);
         var weights = new List<float>();
+        WriteSlots(items, weights);
+        var instances = new List<uint>();
         var draws = new List<uint>();
         var shadowDraws = new List<uint>();
 
         // Opaque: cull, then batch equal draws into instanced draws.
-        AddOpaqueBatches(items, cameraFrustum, objects, weights, draws);
+        AddOpaqueBatches(items, cameraFrustum, instances, draws);
         var opaqueDraws = draws.Count / DrawWords;
         // Blended: one draw per item, farthest first (view space looks down -Z).
         foreach (var item in items.Where(i => i.Blend && cameraFrustum.Intersects(i.Bounds)).OrderBy(i => i.Depth))
         {
-            var first = AddObjects([item], objects, weights);
+            var first = (uint)instances.Count;
+            instances.Add((uint)item.Slot);
             draws.AddRange([(uint)item.Pipeline, (uint)item.Mesh, (uint)item.Material, first, 1]);
         }
         // Shadow casters: their own culling against the light frustum, batched by mesh (one depth-only pipeline).
@@ -72,27 +78,27 @@ internal sealed partial class FrameBuilder
             casters.Sort(static (a, b) => a.Mesh - b.Mesh);
             foreach (var (start, count) in Runs(casters, static (a, b) => a.Mesh == b.Mesh))
             {
-                var first = AddObjects(casters.GetRange(start, count), objects, weights);
+                var first = AddInstances(casters, start, count, instances);
                 shadowDraws.AddRange([(uint)casters[start].Mesh, first, (uint)count]);
             }
         }
-        var water = CollectWater(cameraFrustum, objects);
-        var reflection = PrepareReflection(water, view, camera.Projection(aspect), camera.Position, items, objects, weights);
-
-        _objectScratch = objects.Storage;
-        var objectCount = objects.Count / ObjectWords;
+        var water = CollectWater(cameraFrustum);
+        var reflection = PrepareReflection(water, view, camera.Projection(aspect), camera.Position, items, instances);
+        if (full) _slots.MarkAll();
+        var runs = _slots.TakeDirtyRuns();
+        var objectCount = runs.Sum(r => r.Count);
         LastInstances = Enumerable.Range(0, draws.Count / DrawWords).Sum(d => (int)draws[d * DrawWords + 4]);
         var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;
-        var words = new float[HeaderWords + GlobalWords + reflectionGlobals + objects.Count + joints.Count * 16 + weights.Count
-            + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words];
-        // Self-describing header: 0 header size, 1 draws, 2 objects, 3 joints, 4 weights, 5 shadow draws, 6 globals size,
-        // 7 instances, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws, 12 water surfaces,
-        // 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present, 16 rain drops,
-        // 17 to 19 reserved.
+        var words = new float[HeaderWords + GlobalWords + reflectionGlobals + runs.Count * 2 + objectCount * ObjectWords + joints.Count * 16
+            + weights.Count + instances.Count + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words];
+        // Self-describing header: 0 header size, 1 draws, 2 updated objects, 3 joints, 4 weights, 5 shadow draws,
+        // 6 globals size, 7 instances drawn, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws,
+        // 12 water surfaces, 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present,
+        // 16 rain drops, 17 object update runs, 18 object slot capacity, 19 instance indices.
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
             (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
-            RainDrops(_source.Weather.Rain), 0, 0, 0);
+            RainDrops(_source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count);
         var shadowsDrawn = shadowDraws.Count > 0;
         WriteGlobals(words.AsSpan(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowsDrawn);
         var offset = HeaderWords + GlobalWords;
@@ -104,11 +110,18 @@ internal sealed partial class FrameBuilder
             Set(mirrored, 260, new Vector4(0, 1, 0, -reflection.Level + .05f));
             offset += GlobalWords;
         }
-        Array.Copy(objects.Storage, 0, words, offset, objects.Count);
-        offset += objects.Count;
+        // Object updates: runs of [start, count, count entries], only the slots whose content changed.
+        foreach (var (start, count) in runs)
+        {
+            SetWords(words, offset, (uint)start, (uint)count);
+            offset += 2;
+            _slots.Entries(start, count).CopyTo(words.AsSpan(offset));
+            offset += count * ObjectWords;
+        }
         foreach (var joint in joints) { Write(words.AsSpan(offset, 16), joint); offset += 16; }
         weights.CopyTo(words, offset);
         offset += weights.Count;
+        foreach (var value in instances) words[offset++] = BitConverter.UInt32BitsToSingle(value);
         foreach (var value in draws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
         foreach (var value in shadowDraws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
         foreach (var value in reflection.Draws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
@@ -124,7 +137,7 @@ internal sealed partial class FrameBuilder
     internal static uint RainDrops(float rain) => (uint)(Math.Clamp(rain, 0, 1) * 12000);
 
     // Sorts the opaque items inside the frustum by (pipeline, material, mesh) and emits one instanced draw per run.
-    private void AddOpaqueBatches(List<Item> items, Frustum frustum, ObjectBuffer objects, List<float> weights, List<uint> draws)
+    private void AddOpaqueBatches(List<Item> items, Frustum frustum, List<uint> instances, List<uint> draws)
     {
         var opaque = new List<Item>(items.Count);
         foreach (var item in items) if (!item.Blend && frustum.Intersects(item.Bounds)) opaque.Add(item);
@@ -132,7 +145,7 @@ internal sealed partial class FrameBuilder
         foreach (var (start, count) in Runs(opaque, static (a, b) => a.Pipeline == b.Pipeline && a.Material == b.Material && a.Mesh == b.Mesh))
         {
             var key = opaque[start];
-            var first = AddObjects(opaque.GetRange(start, count), objects, weights);
+            var first = AddInstances(opaque, start, count, instances);
             draws.AddRange([(uint)key.Pipeline, (uint)key.Mesh, (uint)key.Material, first, (uint)count]);
         }
     }
@@ -147,7 +160,7 @@ internal sealed partial class FrameBuilder
         {
             if (!IsVisible(node)) continue;
             var model = World(node);
-            Matrix4x4.Invert(model, out var inverse);
+            var inverse = Inverse(node);
             var normal = Matrix4x4.Transpose(inverse);
             var skinned = node.Skin is { Joints.Count: > 0 };
             var jointOffset = (uint)joints.Count;
@@ -173,26 +186,34 @@ internal sealed partial class FrameBuilder
         return items;
     }
 
-    // Appends consecutive object entries (one per instance) and returns the first index.
-    // Hot per-frame loops: compile fully optimized up front (no tiering/OSR, see Collect).
+    // Builds every item's entry in its persistent slot; weights are rebuilt per frame in item order (stable offsets).
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private uint AddObjects(IEnumerable<Item> batch, ObjectBuffer objects, List<float> weights)
+    private void WriteSlots(List<Item> items, List<float> weights)
     {
-        var first = (uint)(objects.Count / ObjectWords);
-        foreach (var item in batch)
+        Span<float> entry = stackalloc float[ObjectWords];
+        foreach (var item in items)
         {
+            item.Slot = _slots.Slot((item.Node, item.Primitive));
             var morphOffset = _resources.MorphOffset(item.Primitive);
             var targets = morphOffset >= 0 ? item.Primitive.Targets.Count : 0;
             var nodeWeights = item.Node.MorphWeights ?? item.Node.Mesh!.MorphWeights;
             var weightOffset = (uint)weights.Count;
             for (var t = 0; t < targets; t++) weights.Add(t < nodeWeights.Length ? nodeWeights[t] : 0);
-            var span = objects.Append();
-            Write(span[..16], item.Model);
-            Write(span.Slice(16, 16), item.Normal);
-            SetWords(span, 32, item.JointOffset, item.Skinned ? 1u : 0u, (uint)Math.Max(0, morphOffset), (uint)targets,
+            entry.Clear();
+            Write(entry[..16], item.Model);
+            Write(entry.Slice(16, 16), item.Normal);
+            SetWords(entry, 32, item.JointOffset, item.Skinned ? 1u : 0u, (uint)Math.Max(0, morphOffset), (uint)targets,
                 (uint)item.Primitive.VertexCount, weightOffset, 0, 0);
-            (span[40], span[41], span[42], span[43]) = (item.Wind.X, item.Wind.Y, item.Wind.Z, item.Wind.W);
+            (entry[40], entry[41], entry[42], entry[43]) = (item.Wind.X, item.Wind.Y, item.Wind.Z, item.Wind.W);
+            _slots.Set(item.Slot, entry);
         }
+    }
+
+    // Appends the slots of a run of items to the instance index list and returns the first index (the draw's firstInstance).
+    private static uint AddInstances(List<Item> sorted, int start, int count, List<uint> instances)
+    {
+        var first = (uint)instances.Count;
+        for (var i = start; i < start + count; i++) instances.Add((uint)sorted[i].Slot);
         return first;
     }
 

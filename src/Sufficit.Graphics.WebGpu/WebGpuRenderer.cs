@@ -133,6 +133,6 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         };
     }
 
-    private byte[] BuildFrame(int width, int height) =>
-        _frame?.Build(Camera, height > 0 ? (float)width / height : 1, Lighting) ?? [];
+    private byte[] BuildFrame(int width, int height, bool full) =>
+        _frame?.Build(Camera, height > 0 ? (float)width / height : 1, Lighting, full) ?? [];
 }

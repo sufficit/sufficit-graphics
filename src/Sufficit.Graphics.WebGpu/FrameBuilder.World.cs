@@ -9,6 +9,9 @@ internal sealed partial class FrameBuilder
     private Node[] _order = [];
     private int[] _parent = [];
     private Matrix4x4[] _worldArray = [];
+    // Inverse world per node, recomputed only when the world matrix changed since the last frame.
+    private Matrix4x4[] _inverseArray = [];
+    private Matrix4x4[] _inverseOf = [];
     private readonly Dictionary<Node, int> _index = new(ReferenceEqualityComparer.Instance);
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
@@ -23,6 +26,17 @@ internal sealed partial class FrameBuilder
     }
 
     private Matrix4x4 World(Node node) => _worldArray[_index[node]];
+
+    private Matrix4x4 Inverse(Node node)
+    {
+        var i = _index[node];
+        if (!_inverseOf[i].Equals(_worldArray[i]))
+        {
+            Matrix4x4.Invert(_worldArray[i], out _inverseArray[i]);
+            _inverseOf[i] = _worldArray[i];
+        }
+        return _inverseArray[i];
+    }
 
     private int _structureVersion = -1;
 
@@ -55,6 +69,10 @@ internal sealed partial class FrameBuilder
         _order = [.. order];
         _parent = [.. parent];
         _worldArray = new Matrix4x4[_order.Length];
+        _inverseArray = new Matrix4x4[_order.Length];
+        _inverseOf = new Matrix4x4[_order.Length];
+        // NaN never equals anything, so every node computes its inverse on the first frame.
+        Array.Fill(_inverseOf, new Matrix4x4(float.NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
         _structureVersion = _order.Length;
     }
 

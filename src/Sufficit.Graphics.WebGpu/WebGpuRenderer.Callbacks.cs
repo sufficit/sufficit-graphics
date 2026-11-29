@@ -10,12 +10,16 @@ public sealed partial class WebGpuRenderer
         internal WebGpuRenderer? Owner { get; set; }
 
         /// <summary>Advances the application and returns the frame packet.</summary>
+        /// <param name="seconds">Elapsed time.</param>
+        /// <param name="width">Canvas width in pixels.</param>
+        /// <param name="height">Canvas height in pixels.</param>
+        /// <param name="full">The executor lost object slots (dropped packet or new buffer): resend all of them.</param>
         [JSInvokable]
-        public async ValueTask<byte[]> OnFrame(double seconds, int width, int height)
+        public async ValueTask<byte[]> OnFrame(double seconds, int width, int height, bool full = false)
         {
             Owner?.Scene?.Weather.Advance(seconds);
             if (onFrame is not null) await onFrame(seconds);
-            return Owner?.BuildFrame(width, height) ?? [];
+            return Owner?.BuildFrame(width, height, full) ?? [];
         }
 
         /// <summary>Pointer drag in pixels.</summary>

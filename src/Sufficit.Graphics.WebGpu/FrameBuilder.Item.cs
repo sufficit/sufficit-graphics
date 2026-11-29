@@ -11,5 +11,8 @@ internal sealed partial class FrameBuilder
     {
         /// <summary>Wind parameters: bend (shared by the whole plant), base height, reference height, own flutter.</summary>
         internal Vector4 Wind { get; set; }
+
+        /// <summary>Persistent GPU object slot.</summary>
+        internal int Slot { get; set; }
     }
 }

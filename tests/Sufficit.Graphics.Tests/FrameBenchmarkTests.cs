@@ -26,11 +26,14 @@ public class FrameBenchmarkTests(ITestOutputHelper output)
         return scene;
     }
 
+    private static int FirstFrameBytes;
+
     private static (int Draws, int Objects, int ShadowDraws, double Milliseconds) Measure(Scene scene, OrbitCamera camera)
     {
         var builder = new FrameBuilder(scene, new GpuResources(scene));
         var lighting = new SceneLighting { Environment = null };
-        builder.Build(camera, 1.5f, lighting); // warm-up
+        var firstBytes = builder.Build(camera, 1.5f, lighting).Length; // warm-up, every slot is new
+        FirstFrameBytes = firstBytes;
         var clock = Stopwatch.StartNew();
         byte[] packet = [];
         for (var i = 0; i < 20; i++) packet = builder.Build(camera, 1.5f, lighting);
@@ -44,7 +47,8 @@ public class FrameBenchmarkTests(ITestOutputHelper output)
         var scene = Forest(2000);
         var camera = new OrbitCamera { Target = new(0, 1, 0), Radius = 25, Beta = 1.2f, Far = 500 };
         var (draws, objects, shadows, ms) = Measure(scene, camera);
-        output.WriteLine($"2000 trees: {draws} draws, {objects} objects, {shadows} shadow draws, {ms:0.00} ms per frame build");
+        output.WriteLine($"2000 trees: {draws} draws, {objects} objects re-sent, {shadows} shadow draws, {ms:0.00} ms per frame build, " +
+            $"first packet {FirstFrameBytes / 1024.0:0} KiB");
         Assert.True(draws > 0);
     }
 }

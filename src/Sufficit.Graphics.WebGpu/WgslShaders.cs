@@ -44,6 +44,8 @@ internal static partial class WgslShaders
         @group(0) @binding(7) var specularEnv: texture_cube<f32>;
         @group(0) @binding(8) var envSampler: sampler;
         @group(0) @binding(9) var brdfLut: texture_2d<f32>;
+        // Draws index persistent object slots through this list (firstInstance points into it).
+        @group(0) @binding(10) var<storage, read> instances: array<u32>;
 
         struct VIn {
           @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,
@@ -123,7 +125,7 @@ internal static partial class WgslShaders
         }
 
         @vertex fn vsShadow(v: VIn) -> @builtin(position) vec4f {
-          return g.shadowViewProj * deform(v, objects[v.instance])[0];
+          return g.shadowViewProj * deform(v, objects[instances[v.instance]])[0];
         }
 
         """;
