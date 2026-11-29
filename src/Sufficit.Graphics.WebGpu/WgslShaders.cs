@@ -4,36 +4,12 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     /// <summary>Scene shader: glTF metallic-roughness PBR, punctual lights, shadows, GPU skinning and morph targets.</summary>
-    internal const string Scene = Common + Vertex + Fragment + Layers;
+    internal static string Scene => field ??= Common + Vertex + Fragment + Layers;
 
-    private const string Common = """
+    // The globals struct is generated from GlobalsLayout, the single definition shared with the frame builder.
+    private static string Common => field ??= """
         struct Light { position: vec4f, direction: vec4f, color: vec4f, cone: vec4f }; // cone: x outer cosine, y point-shadow slot + 1
-        struct Globals {
-          viewProj: mat4x4f,
-          cameraPos: vec4f,
-          skyColor: vec4f,     // hemispheric upper colour * intensity; w tone mapping (0 none, 1 Khronos PBR Neutral)
-          groundColor: vec4f,  // hemispheric lower colour * intensity
-          params: vec4f,       // x exposure, y 1/gamma, z light count, w shadow light index
-          shadowViewProj: mat4x4f, // first cascade (shadow passes read their own matrix, group 2)
-          shadowParams: vec4f, // x depth bias, y normal bias (world), z texel size, w enabled
-          lights: array<Light, 8>,
-          clear: vec4f,        // display-space background colour
-          ibl: vec4f,          // x intensity, y specular mip count - 1, z enabled, w rotation around +Y
-          sh: array<vec4f, 9>, // diffuse irradiance / π (SH9)
-          inverseViewProj: mat4x4f,
-          wind: vec4f,         // xyz direction * mean speed (m/s), w time (s)
-          windParams: vec4f,   // x gustiness, y gust frequency (Hz)
-          weather: vec4f,      // x rain 0..1, y wetness 0..1
-          fog: vec4f,          // rgb fog colour, w density at y = 0
-          fogParams: vec4f,    // x anisotropy, y height falloff (m)
-          clipPlane: vec4f,    // reflection pass: keep dot(n, p) + d >= 0 (zero vector disables)
-          cascades: array<mat4x4f, 4>,     // light projection per shadow cascade
-          cascadeInfo: array<vec4f, 4>,    // x far split (distance from the camera), y normal offset (m), z blend band (m)
-          ao: vec4f,           // ambient occlusion: x strength, y radius (m)
-          bloom: vec4f,        // x intensity, y threshold (linear luminance), z knee (fraction of the threshold), w scatter
-          pointShadowParams: vec4f,        // x shadowed point lights, y depth bias, z texel (1 / face size), w normal offset per metre
-          pointShadows: array<mat4x4f, 24>, // six face projections per shadowed point light (+X, -X, +Y, -Y, +Z, -Z)
-        };
+        """ + "\n" + GlobalsLayout.Wgsl + """
         struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // wind: bend, base y, reference height, flutter
         struct Material {
           baseColor: vec4f, emissive: vec4f, pbr: vec4f, flags: vec4f,

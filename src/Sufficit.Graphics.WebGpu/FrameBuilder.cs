@@ -14,7 +14,10 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 28, GlobalWords = 740, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
+    internal const int HeaderWords = 28, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
+
+    /// <summary>Size of the globals block in words (see <see cref="GlobalsLayout"/>).</summary>
+    internal static int GlobalWords => GlobalsLayout.Words;
 
     /// <summary>
     /// Main depth buffer: reverse-Z (near 1, far 0) in 32-bit float, cleared to 0 and tested with "greater". The executor
@@ -142,7 +145,7 @@ internal sealed partial class FrameBuilder
         // main draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the others render
         // point-shadow layer i - [21].
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
-            (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
+            (uint)(shadowDraws.Count / ShadowDrawWords), (uint)GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
             RainDrops(_source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count,
             water.Count > 0 || transmissive ? 1u : 0u, (uint)cascadePasses, lighting.Bloom > 0 ? 6u : 0u,
@@ -158,7 +161,7 @@ internal sealed partial class FrameBuilder
             var mirrored = words.Slice(offset, GlobalWords);
             WriteGlobals(mirrored, reflection.ViewProj, reflection.Eye, lighting, lights, shadow, shadowsDrawn, pointShadows);
             // Keep only what is above the water (a few centimetres of overlap hide the seam at the shore).
-            Set(mirrored, 260, new Vector4(0, 1, 0, -reflection.Level + .05f));
+            Set(mirrored, GlobalsLayout.ClipPlane, new Vector4(0, 1, 0, -reflection.Level + .05f));
             offset += GlobalWords;
         }
         // One light projection per shadow pass (the passes share the main globals).

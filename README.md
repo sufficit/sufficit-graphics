@@ -1,8 +1,12 @@
 # Sufficit.Graphics
 
-A C# 3D graphics library inspired by [Babylon.js](https://www.babylonjs.com/). You build, load
-and animate scenes in .NET. The scene model does not depend on the GPU backend, so the backend
-can be swapped.
+A 3D visualisation component for Blazor, written in C#: product viewers, configurators, digital
+twins and 3D dashboards without leaving .NET. You build, load, animate and edit scenes in C#; the
+library draws them with physically based rendering on WebGPU. The scene model does not depend on
+the GPU, so it also runs in tests and on servers.
+
+It is a component, not a game engine: no editor, no scripting runtime, no asset pipeline of its
+own. glTF is the asset format.
 
 - **Scene model in pure C#.** Nodes, meshes, PBR materials (metallic-roughness), textures,
   cameras, punctual lights, skins, morph targets, keyframe animation with cross-fade, and
@@ -14,12 +18,17 @@ can be swapped.
 - **Native WebGPU renderer for Blazor.** C# owns the WGSL shaders (metallic-roughness PBR),
   the camera, skinning matrices, transparency sorting and the per-frame draw list. A thin
   JavaScript layer only forwards resources and one binary packet per frame to `navigator.gpu`.
-- **Babylon.js backend for Blazor.** A compatibility backend: the C# scene stays
-  authoritative, Babylon.js draws it and skins on the GPU, with bones linked to the nodes you
-  animate in C#.
+  On WebAssembly the packet is read in place, with no copy and no asynchronous round trip.
+- **Live scenes.** Add, remove or replace nodes, meshes, materials and lights after loading, or
+  edit a material in place: the next frame shows it and only what is new is uploaded.
+- **Picking.** `Scene.Raycast` in the core, and an `OnPick` event on `<WebGpuView>` with the
+  node, the primitive and the point under the pointer.
+- **Babylon.js backend for Blazor (frozen).** A fallback for browsers without a WebGPU adapter.
+  It receives no new features and will be removed.
 
 [Live viewer](https://sufficit.github.io/sufficit-graphics/) ·
 [Plan](docs/PLAN-GRAPHICS.md) ·
+[Market evaluation and scope](docs/PLAN-MARKET-EVALUATION.md) ·
 [Similar projects and opportunities](docs/RESEARCH-SIMILAR-PROJECTS.md) ·
 [Renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md)
 
@@ -76,6 +85,21 @@ Blazor with the native WebGPU renderer (no third-party engine):
 <WebGpuView Scene="scene" OnFrame="dt => { player.Update((float)dt); return ValueTask.CompletedTask; }" />
 ```
 
+Click to pick, and change the scene while it is displayed:
+
+```razor
+<WebGpuView Scene="scene" OnPick="Picked" />
+
+@code {
+    void Picked(PointerPick pick)
+    {
+        if (pick.Hit is not { } hit) return;                       // the click missed every mesh
+        hit.Primitive.Material!.EmissiveFactor = new(1, .6f, .1f); // edited in place, uploaded on the next frame
+        scene.Add(new Node("marker") { Translation = hit.Point, Mesh = markerMesh });
+    }
+}
+```
+
 Blazor with the Babylon.js backend (Babylon.js must be on the page, for example
 `<script src="https://cdn.babylonjs.com/v9.38.0/babylon.js"></script>`):
 
@@ -106,12 +130,17 @@ dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
 The [viewer](https://sufficit.github.io/sufficit-graphics/) uses the native WebGPU renderer
 and falls back to Babylon.js when the browser has no WebGPU adapter; `?renderer=babylon`
 forces the compatibility backend. On the Khronos samples the two renderers differ
-by 1 to 3 levels out of 255 on average per channel without tone mapping. Against the Khronos
-glTF Render Fidelity path-traced goldens, `?preset=fidelity` scores -12.5 dB on MetalRoughSpheres,
-on par with three.js/model-viewer (-12.5) and ahead of Babylon.js (-11.9); see the
+by 1 to 3 levels out of 255 on average per channel without tone mapping.
+
+Fidelity is measured, not claimed. Over the 85 scenarios of the Khronos glTF Render Fidelity suite,
+scored against the Blender Cycles path-traced goldens (RMS colour distance in dB, lower is closer),
+the renderer averages -16.85. That is close to, and still behind, Babylon.js (-17.50), model-viewer
+on three.js (-17.55), the glTF Sample Viewer (-17.60) and Filament (-18.24). The largest gaps are
+missing features (a second UV set, sheen textures). Per-scenario numbers are in
+[FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md); the method is in the
 [renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md).
 
-Viewer query options: `demo=forest&count=N` (instancing and culling stress test), `demo=lake` (water, `calm=1` for
+Viewer query options: `demo=live` (a scene edited four times a second; click a shape to pick it), `demo=forest&count=N` (instancing and culling stress test), `demo=lake` (water, `calm=1` for
 a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `renderer=babylon`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
 `skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), `bg=r,g,b` (background, 0..1),
 `embed=1` (canvas only), `still=1` (rest pose), and `radius=` with `fov=` for a fixed (0, 0, radius) camera.
@@ -127,7 +156,7 @@ a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain
 | Morph targets | Yes (GPU, weights per frame from C#) | Not yet |
 | Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam | No |
 | Light effects | Cascaded sun shadows (up to 4, texel-snapped), spot-light shadows, alpha-tested shadow casters, volumetric fog with light cones and point-light halos | Babylon volumetric light (separate) |
-| Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), WASM AOT viewer, per-frame C#/JS timings | Babylon scene graph |
+| Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings | Babylon scene graph |
 | Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume` (factors), `unlit`, `emissive_strength` | Babylon PBR |
 | Missing | Textures of the KHR material extensions, KTX2, point-light shadows, second UV set, render bundles, GPU culling | Morph targets |
 

@@ -4,6 +4,18 @@ Public MIT library on NuGet (`Sufficit.Graphics*`): a C# 3D scene model, glTF/OB
 browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). First consumer:
 [Ultima](https://github.com/sufficit/sufficit-game-ultima).
 
+## Scope
+
+A Blazor PBR visualisation component (product viewers, configurators, digital twins, 3D dashboards), not a game
+engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MARKET-EVALUATION.md).
+
+- A feature enters this repository only if a visualiser would also use it. Game-only needs (ragdolls, stepping,
+  retargeting) live in Ultima or in a separate package. Ultima is the test bed, not the scope.
+- Rain, water, wind and volumetric fog are frozen: keep them working, do not extend them.
+- The Babylon.js backend is frozen and will be removed: no new features there.
+- Levels of detail, clustered lighting, GPU culling and render bundles wait for a real-GPU measurement that asks
+  for them (`tools/bench/gpu-bench.mjs`).
+
 ## Working agreement
 
 - Talk to the maintainer in Brazilian Portuguese. Write code, comments, docs, commit messages and UI text in English.
@@ -38,6 +50,19 @@ browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). 
   `FrameBuilder.Build`.
 - **Persistent object slots.** Objects are sent as deltas: only changed slots, in runs. The executor asks for
   `full` after a dropped packet or a new buffer. Keep entries deterministic so unchanged frames send nothing.
+- **The scene is live.** `FrameBuilder.Sync` hashes the identity of nodes, meshes, primitives, materials, skins and
+  lights every frame, flattens again when it changes and registers new resources in `GpuResources`; the renderer
+  uploads what lies beyond its cursors before the frame is built. Materials edited in place are found by comparing
+  their uniform. Anything a frame refers to must be registered in `Sync`, never lazily inside `Build`. Geometry edited
+  inside an existing primitive is not detected (assign a new primitive), and unused GPU resources are only freed by
+  `LoadAsync`.
+- **Frames are synchronous on WebAssembly.** The executor calls `FrameExports.Frame` and reads the packet in place
+  (`FrameExports.Packet`, a pinned view of the builder's buffer). `WebGpuRenderer.TryFrame` answers -1 when something
+  must be awaited (an asynchronous frame callback, an environment, an upload) and that frame goes through the
+  asynchronous `Callbacks.OnFrame`, which is also the only path on Blazor Server. Keep both paths equivalent.
+- **Steady frames allocate nothing.** `FrameBuilder` reuses its lists, pooled `Item` objects and the packet buffer
+  (`FrameBuilder.Scratch.cs`). No LINQ, no `new` and no boxing in per-frame code; `FrameAllocationTests` fails above
+  4 KiB per frame.
 - **Conventions.**
   - Right-handed, +Y up, metres.
   - `System.Numerics` row-vector matrices: glTF arrays map element by element, and WGSL reads the uploaded memory
@@ -74,10 +99,14 @@ browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). 
   flags: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
   validation errors.
-- Viewer query options: `renderer=babylon`, `demo=forest|lake|night`, `model=<url>`, `clip=`, `preset=fidelity`,
+- Viewer query options: `renderer=babylon`, `demo=live|forest|lake|night`, `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
   and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, packet size and the C#/JS time per frame.
+- Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--shots <dir>]` prints
+  adapter, frames per second, draws and C#/JS milliseconds per scenario, and clicks the canvas to check picking. On
+  the maintainer's desktop the flags `--enable-features=Vulkan --use-angle=vulkan --ignore-gpu-blocklist` give a real
+  adapter (AMD RDNA 2 integrated) in headless Chrome.
 - Visual regression: `tests/visual/fetch-models.sh <wwwroot>` then `node tests/visual/run.mjs <wwwroot>` (after
   `npm ci --prefix tests/visual`). The Pages workflow runs it and blocks the deploy on a regression. After an intended
   visual change, regenerate with `--update` and commit the new goldens with the change.
@@ -87,7 +116,7 @@ browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). 
   give the transparent background), `render-all.mjs` runs every scenario in parallel, and `tools/fidelity/score.mjs`
   scores goldens with the generator's metric. Latest results: [docs/FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md).
 - On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, and the viewer falls back to
-  Babylon.js. Real-GPU validation needs a WebGPU-enabled browser.
+  Babylon.js. Real-GPU validation uses the benchmark tool above, which starts Chrome with a Vulkan adapter.
 
 ## Where things are
 

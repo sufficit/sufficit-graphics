@@ -3,7 +3,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     /// <summary>Rain streaks generated on the GPU: no buffers, one instance per drop in a box that follows the camera.</summary>
-    internal const string Rain = Common + """
+    internal static string Rain => field ??= Common + """
         struct RainOut { @builtin(position) clip: vec4f, @location(0) side: f32, @location(1) along: f32, @location(2) light: vec3f };
 
         fn hash3(n: u32) -> vec3f {

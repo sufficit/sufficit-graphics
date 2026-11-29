@@ -6,7 +6,7 @@ internal static partial class WgslShaders
     /// Bloom chain: a 4-tap downsample with a soft threshold and Karis averaging on the first step (no fireflies), then a
     /// 9-tap tent upsample added onto each larger mip. Parameters come from the globals (intensity, threshold, knee).
     /// </summary>
-    internal const string Bloom = Common + """
+    internal static string Bloom => field ??= Common + """
         struct BloomParams { texel: vec2f, first: f32, unused: f32 };
         @group(1) @binding(0) var bloomSource: texture_2d<f32>;
         @group(1) @binding(1) var bloomSampler: sampler;

@@ -1,0 +1,82 @@
+using System.Text;
+
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// The one definition of the frame globals: the uniform block shared by every pass. The WGSL struct and the offsets
+/// used by <see cref="FrameBuilder"/> are both derived from <see cref="Fields"/>, so they cannot drift apart. Every
+/// field is a vec4f, a mat4x4f, or an array of them (all aligned to 16 bytes, so the block has no padding).
+/// To add a field: append it to <see cref="Fields"/>, expose its offset below and write it in <c>WriteGlobals</c>.
+/// </summary>
+internal static class GlobalsLayout
+{
+    private const int Vec4 = 4, Mat4 = 16, LightWords = 16;
+
+    // Name, WGSL type, size in 32-bit words, meaning. Order is the memory order.
+    private static readonly (string Name, string Type, int Words, string Note)[] Fields =
+    [
+        ("viewProj", "mat4x4f", Mat4, ""),
+        ("cameraPos", "vec4f", Vec4, ""),
+        ("skyColor", "vec4f", Vec4, "hemispheric upper colour * intensity; w tone mapping (0 none, 1 Khronos PBR Neutral)"),
+        ("groundColor", "vec4f", Vec4, "hemispheric lower colour * intensity"),
+        ("params", "vec4f", Vec4, "x exposure, y 1/gamma, z light count, w shadow light index"),
+        ("shadowViewProj", "mat4x4f", Mat4, "first cascade (shadow passes read their own matrix, group 2)"),
+        ("shadowParams", "vec4f", Vec4, "x depth bias, y cascade count, z texel size, w enabled"),
+        ("lights", $"array<Light, {FrameBuilder.MaxLights}>", LightWords * FrameBuilder.MaxLights, ""),
+        ("clear", "vec4f", Vec4, "display-space background colour"),
+        ("ibl", "vec4f", Vec4, "x intensity, y specular mip count - 1, z enabled, w rotation around +Y"),
+        ("sh", "array<vec4f, 9>", Vec4 * 9, "diffuse irradiance / π (SH9)"),
+        ("inverseViewProj", "mat4x4f", Mat4, ""),
+        ("wind", "vec4f", Vec4, "xyz direction * mean speed (m/s), w time (s)"),
+        ("windParams", "vec4f", Vec4, "x gustiness, y gust frequency (Hz)"),
+        ("weather", "vec4f", Vec4, "x rain 0..1, y wetness 0..1"),
+        ("fog", "vec4f", Vec4, "rgb fog colour, w density at y = 0"),
+        ("fogParams", "vec4f", Vec4, "x anisotropy, y height falloff (m)"),
+        ("clipPlane", "vec4f", Vec4, "reflection pass: keep dot(n, p) + d >= 0 (zero vector disables)"),
+        ("cascades", $"array<mat4x4f, {FrameBuilder.MaxCascades}>", Mat4 * FrameBuilder.MaxCascades, "light projection per shadow cascade"),
+        ("cascadeInfo", $"array<vec4f, {FrameBuilder.MaxCascades}>", Vec4 * FrameBuilder.MaxCascades,
+            "x far split (distance from the camera), y normal offset (m), z blend band (m)"),
+        ("ao", "vec4f", Vec4, "ambient occlusion: x strength, y radius (m)"),
+        ("bloom", "vec4f", Vec4, "x intensity, y threshold (linear luminance), z knee (fraction of the threshold), w scatter"),
+        ("pointShadowParams", "vec4f", Vec4, "x shadowed point lights, y depth bias, z texel (1 / face size), w normal offset per metre"),
+        ("pointShadows", $"array<mat4x4f, {FrameBuilder.MaxPointShadows * 6}>", Mat4 * FrameBuilder.MaxPointShadows * 6,
+            "six face projections per shadowed point light (+X, -X, +Y, -Y, +Z, -Z)"),
+    ];
+
+    /// <summary>Offsets in 32-bit words from the start of the block.</summary>
+    internal static readonly int ViewProj = Offset("viewProj"), CameraPos = Offset("cameraPos"), SkyColor = Offset("skyColor"),
+        GroundColor = Offset("groundColor"), Params = Offset("params"), ShadowViewProj = Offset("shadowViewProj"),
+        ShadowParams = Offset("shadowParams"), Lights = Offset("lights"), Clear = Offset("clear"), Ibl = Offset("ibl"), Sh = Offset("sh"),
+        InverseViewProj = Offset("inverseViewProj"), Wind = Offset("wind"), WindParams = Offset("windParams"), Weather = Offset("weather"),
+        Fog = Offset("fog"), FogParams = Offset("fogParams"), ClipPlane = Offset("clipPlane"), Cascades = Offset("cascades"),
+        CascadeInfo = Offset("cascadeInfo"), Ao = Offset("ao"), Bloom = Offset("bloom"), PointShadowParams = Offset("pointShadowParams"),
+        PointShadows = Offset("pointShadows");
+
+    /// <summary>Size of one light in words (see the WGSL <c>Light</c> struct).</summary>
+    internal const int Light = LightWords;
+
+    /// <summary>Size of the whole block in 32-bit words.</summary>
+    internal static readonly int Words = Fields.Sum(f => f.Words);
+
+    /// <summary>The WGSL <c>Globals</c> struct, generated from <see cref="Fields"/>.</summary>
+    internal static readonly string Wgsl = Declare();
+
+    private static int Offset(string name)
+    {
+        var offset = 0;
+        foreach (var field in Fields)
+        {
+            if (field.Name == name) return offset;
+            offset += field.Words;
+        }
+        throw new ArgumentException($"Unknown globals field '{name}'.", nameof(name));
+    }
+
+    private static string Declare()
+    {
+        var text = new StringBuilder("struct Globals {\n");
+        foreach (var (name, type, _, note) in Fields)
+            text.Append("  ").Append(name).Append(": ").Append(type).Append(',').Append(note.Length > 0 ? " // " + note : "").Append('\n');
+        return text.Append("};\n").ToString();
+    }
+}

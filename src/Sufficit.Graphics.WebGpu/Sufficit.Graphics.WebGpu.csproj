@@ -3,7 +3,7 @@
     <IsPackable>true</IsPackable>
     <!-- Required by the [JSExport] source generator (FrameExports). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <Description>Native WebGPU renderer for Sufficit.Graphics in Blazor. C# owns shaders (WGSL), camera, skinning and the per-frame draw list; a thin JavaScript layer only forwards commands to navigator.gpu.</Description>
+    <Description>Blazor 3D view component with a native WebGPU renderer for Sufficit.Graphics: PBR, live scene updates and picking. C# owns shaders (WGSL), camera, skinning and the per-frame draw list; a thin JavaScript layer only forwards commands to navigator.gpu.</Description>
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />

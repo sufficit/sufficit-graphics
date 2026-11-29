@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <Description>Babylon.js backend for Sufficit.Graphics in Blazor: mirrors a C# scene (meshes, PBR materials, lights, cameras, skins) into Babylon.js and keeps transforms driven from C#.</Description>
+    <Description>Frozen fallback for browsers without WebGPU; prefer Sufficit.Graphics.WebGpu. Babylon.js backend for Sufficit.Graphics in Blazor: mirrors a C# scene (meshes, PBR materials, lights, cameras, skins) into Babylon.js and keeps transforms driven from C#.</Description>
   </PropertyGroup>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
