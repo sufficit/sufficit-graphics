@@ -13,3 +13,5 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .view { position: relative; min-height: 0; }
 .status { padding: 6px 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .status .error { color: #ff8f8f; }
+.shell.embed { grid-template-rows: 0 1fr 0; }
+.shell.embed .bar, .shell.embed .status { visibility: hidden; height: 0; padding: 0; border: 0; overflow: hidden; }

@@ -7,7 +7,7 @@
 @inject HttpClient Http
 @inject NavigationManager Navigation
 
-<div class="shell">
+<div class="shell @(_query.ContainsKey("embed") ? "embed" : null)">
     <header class="bar">
         <h1>Sufficit.Graphics</h1>
         <span class="group">
@@ -169,6 +169,12 @@
             _ => renderer.Lighting.ToneMapping
         };
         renderer.Lighting.ShowEnvironment = _query.GetValueOrDefault("skybox") == "1";
+        // bg=r,g,b: background colour in display space (0..1), used by fidelity captures to recover alpha.
+        if (_query.GetValueOrDefault("bg")?.Split(',') is [var red, var green, var blue])
+        {
+            float Channel(string text) => float.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+            renderer.Lighting.Background = new System.Numerics.Vector3(Channel(red), Channel(green), Channel(blue));
+        }
         if (float.TryParse(_query.GetValueOrDefault("ao"), System.Globalization.CultureInfo.InvariantCulture, out var occlusion))
             renderer.Lighting.AmbientOcclusion = occlusion;
         if (float.TryParse(_query.GetValueOrDefault("envint"), System.Globalization.CultureInfo.InvariantCulture, out var environmentIntensity))
