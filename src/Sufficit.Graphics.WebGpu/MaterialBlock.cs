@@ -39,7 +39,10 @@ internal static partial class MaterialBlock
         Set(data, 36, new Vector4(m.SpecularColorFactor, m.TransmissionFactor));
         Set(data, 40, new Vector4(m.SheenColorFactor, m.SheenRoughnessFactor));
         Set(data, 44, new Vector4(m.AttenuationColor, float.IsFinite(m.AttenuationDistance) ? m.AttenuationDistance : 1e30f));
-        Set(data, 16, new Vector4(m.ClearcoatNormalTexture?.Scale ?? 1, 0, 0, 0));
+        Set(data, 16, new Vector4(m.ClearcoatNormalTexture?.Scale ?? 1, m.Dispersion, 0, 0));
+        var (sin, cos) = MathF.SinCos(m.AnisotropyRotation);
+        Set(data, 20, new Vector4(m.AnisotropyStrength, cos, sin, 0));
+        Set(data, 48, new Vector4(m.IridescenceFactor, m.IridescenceIor, m.IridescenceThicknessMinimum, m.IridescenceThicknessMaximum));
         Span<int> slotUnit = stackalloc int[SlotCount];
         Span<int> unitSlot = stackalloc int[UnitCount];
         Span<int> unitNeed = stackalloc int[UnitCount];

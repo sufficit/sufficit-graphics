@@ -55,6 +55,32 @@ public class GltfMaterialExtensionTests
     }
 
     [Fact]
+    public void IridescenceAnisotropyAndDispersionRoundTripThroughGlb()
+    {
+        var texture = new Texture { Image = new Image { Data = new byte[] { 0x89, (byte)'P', (byte)'N', (byte)'G', 0, 0, 0, 0 } } };
+        var material = new Material
+        {
+            IridescenceFactor = .8f, IridescenceIor = 1.5f, IridescenceThicknessMinimum = 50, IridescenceThicknessMaximum = 600,
+            IridescenceTexture = new() { Texture = texture }, IridescenceThicknessTexture = new() { Texture = texture },
+            AnisotropyStrength = .6f, AnisotropyRotation = 1.2f, AnisotropyTexture = new() { Texture = texture }, Dispersion = .4f
+        };
+        var scene = new Scene();
+        scene.Add(new Node { Mesh = MeshBuilder.ToMesh("m", MeshBuilder.Box(Vector3.One, material)) });
+        var m = GltfReader.Read(GltfWriter.ToGlb(scene)).Materials.Single();
+        Assert.Equal(.8f, m.IridescenceFactor);
+        Assert.Equal(1.5f, m.IridescenceIor);
+        Assert.Equal(50, m.IridescenceThicknessMinimum);
+        Assert.Equal(600, m.IridescenceThicknessMaximum);
+        Assert.NotNull(m.IridescenceTexture);
+        Assert.NotNull(m.IridescenceThicknessTexture);
+        Assert.Equal(.6f, m.AnisotropyStrength);
+        Assert.Equal(1.2f, m.AnisotropyRotation);
+        Assert.NotNull(m.AnisotropyTexture);
+        Assert.Equal(.4f, m.Dispersion);
+        Assert.Empty(m.Extras);
+    }
+
+    [Fact]
     public void SpecularGlossinessIsConvertedToMetallicRoughness()
     {
         var json = """

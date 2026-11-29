@@ -18,7 +18,8 @@ internal static partial class MaterialBlock
         0 => m.BaseColorTexture, 1 => m.MetallicRoughnessTexture, 2 => m.NormalTexture, 3 => m.OcclusionTexture, 4 => m.EmissiveTexture,
         5 => m.TransmissionTexture, 6 => m.ThicknessTexture, 7 => m.SpecularTexture, 8 => m.SpecularColorTexture,
         9 => m.ClearcoatTexture, 10 => m.ClearcoatRoughnessTexture, 11 => m.ClearcoatNormalTexture,
-        12 => m.SheenColorTexture, 13 => m.SheenRoughnessTexture, 17 => m.GlossinessTexture,
+        12 => m.SheenColorTexture, 13 => m.SheenRoughnessTexture, 14 => m.IridescenceTexture, 15 => m.IridescenceThicknessTexture,
+        16 => m.AnisotropyTexture, 17 => m.GlossinessTexture,
         _ => null
     };
 

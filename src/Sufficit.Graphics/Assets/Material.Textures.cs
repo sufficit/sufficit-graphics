@@ -34,7 +34,8 @@ public sealed partial class Material
         [
             BaseColorTexture, MetallicRoughnessTexture, NormalTexture, OcclusionTexture, EmissiveTexture, TransmissionTexture,
             ThicknessTexture, SpecularTexture, SpecularColorTexture, ClearcoatTexture, ClearcoatRoughnessTexture,
-            ClearcoatNormalTexture, SheenColorTexture, SheenRoughnessTexture, GlossinessTexture
+            ClearcoatNormalTexture, SheenColorTexture, SheenRoughnessTexture, IridescenceTexture, IridescenceThicknessTexture,
+            AnisotropyTexture, GlossinessTexture
         ];
         foreach (var reference in all)
             if (reference is not null) yield return reference;

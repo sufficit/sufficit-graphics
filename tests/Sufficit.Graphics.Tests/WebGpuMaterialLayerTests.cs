@@ -25,6 +25,22 @@ public class WebGpuMaterialLayerTests
     }
 
     [Fact]
+    public void MaterialBlockCarriesIridescenceAnisotropyAndDispersion()
+    {
+        var material = new Material
+        {
+            IridescenceFactor = .5f, IridescenceIor = 1.4f, IridescenceThicknessMinimum = 120, IridescenceThicknessMaximum = 480,
+            AnisotropyStrength = .7f, AnisotropyRotation = MathF.PI / 2, Dispersion = .3f
+        };
+        var b = MemoryMarshal.Cast<byte, float>(MaterialBlock.Build(material)).ToArray();
+        Assert.Equal([.5f, 1.4f, 120, 480], b[48..52]);
+        Assert.Equal(.7f, b[20]);
+        Assert.Equal(0, b[21], 5);                      // cos of the rotation
+        Assert.Equal(1, b[22], 5);                      // sin of the rotation
+        Assert.Equal(.3f, b[17]);
+    }
+
+    [Fact]
     public void TransmissiveDrawsWaitForTheSceneCopy()
     {
         var scene = new Scene();

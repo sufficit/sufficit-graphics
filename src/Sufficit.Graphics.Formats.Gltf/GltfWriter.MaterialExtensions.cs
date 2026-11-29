@@ -15,6 +15,9 @@ public sealed partial class GltfWriter
         if (m.SheenColorFactor != Vector3.Zero) yield return GltfExtensions.MaterialsSheen;
         if (m.TransmissionFactor > 0) yield return GltfExtensions.MaterialsTransmission;
         if (m.ThicknessFactor > 0 || float.IsFinite(m.AttenuationDistance)) yield return GltfExtensions.MaterialsVolume;
+        if (m.IridescenceFactor > 0) yield return GltfExtensions.MaterialsIridescence;
+        if (m.AnisotropyStrength > 0) yield return GltfExtensions.MaterialsAnisotropy;
+        if (m.Dispersion > 0) yield return GltfExtensions.MaterialsDispersion;
     }
 
     private void WritePbrExtensions(Utf8JsonWriter w, Material m)
@@ -50,6 +53,9 @@ public sealed partial class GltfWriter
                 case GltfExtensions.MaterialsTransmission:
                     w.WriteNumber("transmissionFactor", m.TransmissionFactor);
                     WriteTextureInfo(w, "transmissionTexture", m.TransmissionTexture);
+                    break;
+                case GltfExtensions.MaterialsIridescence or GltfExtensions.MaterialsAnisotropy or GltfExtensions.MaterialsDispersion:
+                    WriteOpticalExtension(w, name, m);
                     break;
                 case GltfExtensions.MaterialsVolume:
                     w.WriteNumber("thicknessFactor", m.ThicknessFactor);

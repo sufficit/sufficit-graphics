@@ -63,17 +63,30 @@ internal static partial class WgslShaders
         }
 
         // Light leaving the back of a transmissive surface: the opaque scene behind it, seen along the refracted ray
-        // through the volume's thickness, tinted by the base colour and Beer attenuation.
-        fn transmitted(world: vec3f, n: vec3f, v: vec3f, ior: f32, thickness: f32, base: vec3f, attenuation: vec4f) -> vec3f {
-          let refracted = refract(-v, n, 1.0 / max(ior, 1.0));
-          let exit = world + refracted * thickness;
-          let clip = g.viewProj * vec4f(exit, 1.0);
-          let uv = clamp(vec2f(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5), vec2f(0.001), vec2f(0.999));
-          var behind = textureSampleLevel(opaqueScene, envSampler, uv, 0.0).rgb;
+        // through the volume's thickness, tinted by the base colour and Beer attenuation. Dispersion (KHR_materials_dispersion)
+        // refracts red, green and blue with their own index of refraction.
+        fn transmitted(world: vec3f, n: vec3f, v: vec3f, ior: f32, thickness: f32, base: vec3f, attenuation: vec4f, dispersion: f32) -> vec3f {
+          var behind: vec3f;
+          if (dispersion > 0.0 && thickness > 0.0) {
+            let spread = (ior - 1.0) * 0.025 * dispersion;
+            behind = vec3f(refractedScene(world, n, v, ior - spread, thickness).r, refractedScene(world, n, v, ior, thickness).g,
+              refractedScene(world, n, v, ior + spread, thickness).b);
+          } else {
+            behind = refractedScene(world, n, v, ior, thickness);
+          }
           if (attenuation.w < 1e20 && thickness > 0.0) {
             behind *= pow(max(attenuation.rgb, vec3f(1e-4)), vec3f(thickness / max(attenuation.w, 1e-4)));
           }
           return behind * base;
+        }
+
+        // The opaque scene where the refracted ray leaves the volume.
+        fn refractedScene(world: vec3f, n: vec3f, v: vec3f, ior: f32, thickness: f32) -> vec3f {
+          let refracted = refract(-v, n, 1.0 / max(ior, 1.0));
+          let exit = world + refracted * thickness;
+          let clip = g.viewProj * vec4f(exit, 1.0);
+          let uv = clamp(vec2f(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5), vec2f(0.001), vec2f(0.999));
+          return textureSampleLevel(opaqueScene, envSampler, uv, 0.0).rgb;
         }
 
         """;

@@ -4,7 +4,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     /// <summary>Scene shader: glTF metallic-roughness PBR, punctual lights, shadows, GPU skinning and morph targets.</summary>
-    internal static string Scene => field ??= Common + Vertex + Fragment + Extensions + Layers;
+    internal static string Scene => field ??= Common + Vertex + Fragment + Brdf + Extensions + Iridescence + Layers;
 
     // The globals struct is generated from GlobalsLayout, the single definition shared with the frame builder.
     private static string Common => field ??= """
@@ -16,16 +16,18 @@ internal static partial class WgslShaders
         struct TexSlot { u: vec4f, v: vec4f };
         struct Material {
           baseColor: vec4f, emissive: vec4f, pbr: vec4f, flags: vec4f,
-          coatNormal: vec4f,   // x clear coat normal scale
-          spare1: vec4f, has: vec4f, has2: vec4f, // has2: emissive map, porosity, thickness
+          misc: vec4f,         // x clear coat normal scale, y dispersion
+          anisotropy: vec4f,   // strength, cos and sin of the rotation
+          has: vec4f, has2: vec4f, // has2: emissive map, porosity, thickness
           clearcoat: vec4f,    // factor, roughness, ior, specular factor
           specular: vec4f,     // specular colour, transmission
           sheen: vec4f,        // colour, roughness
           volume: vec4f,       // attenuation colour, attenuation distance (>= 1e30 means none)
-          spare2: vec4f, spare3: vec4f, spare4: vec4f, spare5: vec4f,
+          iridescence: vec4f,  // factor, film ior, thickness minimum and maximum (nm)
+          spare3: vec4f, spare4: vec4f, spare5: vec4f,
           // base colour, metallic-roughness, normal, occlusion, emissive; transmission, thickness, specular, specular
-          // colour, clear coat, clear coat roughness, clear coat normal, sheen colour, sheen roughness; 14-16 reserved;
-          // 17 glossiness (specular-glossiness materials)
+          // colour, clear coat, clear coat roughness, clear coat normal, sheen colour, sheen roughness, iridescence,
+          // iridescence thickness, anisotropy, glossiness (specular-glossiness materials)
           slots: array<TexSlot, 18>,
         };
 

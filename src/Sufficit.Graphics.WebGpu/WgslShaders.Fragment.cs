@@ -33,40 +33,6 @@ internal static partial class WgslShaders
           return mat3x3f(t * scale, -b * scale, n);
         }
 
-        fn brdf(n: vec3f, v: vec3f, l: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32) -> vec3f {
-          let h = normalize(l + v);
-          let nl = max(dot(n, l), 0.0);
-          let nv = max(abs(dot(n, v)), 1e-4);
-          let nh = max(dot(n, h), 0.0);
-          let vh = max(dot(v, h), 0.0);
-          let a = roughness * roughness;
-          let a2 = a * a;
-          let f = fresnel(f0, f90, vh);
-          let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
-          let vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-5);
-          let diffuse = (1.0 - f) * diffuseColor / PI;
-          // Babylon-compatible units: light intensity is radiance (no π factor on punctual lights).
-          return (diffuse + f * d * vis) * nl;
-        }
-
-        // Split-sum IBL with multiple-scattering compensation (Fdez-Agüera 2019).
-        fn ambientIbl(n: vec3f, v: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32) -> vec3f {
-          let nv = clamp(dot(n, v), 1e-4, 1.0);
-          let lut = textureSampleLevel(brdfLut, envSampler, vec2f(nv, roughness), 0.0).rg;
-          let fr = max(vec3f(1.0 - roughness), f0) - f0;
-          let ks = f0 + fr * pow(1.0 - nv, 5.0);
-          let fssEss = ks * lut.x + lut.y * f90;
-          let ems = 1.0 - (lut.x + lut.y);
-          let favg = f0 + (1.0 - f0) / 21.0;
-          let fmsEms = ems * fssEss * favg / (1.0 - favg * ems);
-          let kd = diffuseColor * (1.0 - fssEss - fmsEms);
-          let r = rotateY(reflect(-v, n), -g.ibl.w);
-          // Mip from perceptual roughness; below the shading clamp (0.04) mirrors stay on the sharpest mip.
-          let specular = textureSampleLevel(specularEnv, envSampler, r, max(roughness - 0.04, 0.0) / 0.96 * g.ibl.y).rgb;
-          let irradiance = irradianceSH(rotateY(n, -g.ibl.w));
-          return (fssEss * specular + (fmsEms + kd) * irradiance) * g.ibl.x;
-        }
-
         @fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
           // Each slot has its own UV set and transform. Sample everything before any branch: derivatives need uniform
           // control flow.
@@ -86,6 +52,9 @@ internal static partial class WgslShaders
           let sheenColorSample = extSample(12u, in.uv).rgb;
           let sheenRoughnessSample = extSample(13u, in.uv).a;
           let glossinessSample = extSample(17u, in.uv).a;
+          let iridescenceSample = extSample(14u, in.uv).r;
+          let filmSample = extSample(15u, in.uv).g;
+          let anisotropySample = extSample(16u, in.uv).rgb;
           var n = normalize(in.normal);
           if (!front) { n = -n; }
           let tbn = tangentFrame(n, in.world, uvNormal, in.tangent, front);
@@ -93,7 +62,16 @@ internal static partial class WgslShaders
           let geometric = n;
           // The clear coat has its own normal map; without one it follows the geometry, not the base normal map.
           var coatN = geometric;
-          if (hasExt(11u)) { coatN = normalize(tbn * normalize(vec3f(coatNormalSample.xy * m.coatNormal.x, coatNormalSample.z))); }
+          if (hasExt(11u)) { coatN = normalize(tbn * normalize(vec3f(coatNormalSample.xy * m.misc.x, coatNormalSample.z))); }
+          // KHR_materials_anisotropy: direction in tangent space (texture RG, rotated), strength (factor times B).
+          var lobe: Lobe;
+          var direction = vec2f(1.0, 0.0);
+          var anisotropy = m.anisotropy.x;
+          if (hasExt(16u)) { direction = anisotropySample.rg * 2.0 - 1.0; anisotropy *= anisotropySample.b; }
+          direction = vec2f(m.anisotropy.y * direction.x - m.anisotropy.z * direction.y, m.anisotropy.z * direction.x + m.anisotropy.y * direction.y);
+          lobe.t = normalize(tbn * vec3f(direction, 0.0));
+          lobe.b = cross(geometric, lobe.t);
+          lobe.aniso = clamp(anisotropy, 0.0, 1.0);
           // Screen-space variation of the geometric normal, for specular anti-aliasing (uniform control flow here).
           let dndx = dpdx(geometric);
           let dndy = dpdy(geometric);
@@ -149,6 +127,12 @@ internal static partial class WgslShaders
           if (m.flags.z < 0.5) {
             let v = normalize(g.cameraPos.xyz - in.world);
             let coatFresnel = coat * fresnel(vec3f(0.04), 1.0, dot(coatN, v)).x;
+            // KHR_materials_iridescence: thin-film Fresnel at the view angle, weighted by the iridescence strength.
+            let film = m.iridescence.x * iridescenceSample;
+            if (film > 0.0) {
+              let thickness = mix(m.iridescence.z, m.iridescence.w, filmSample);
+              lobe.irid = vec4f(iridescence(1.0, m.iridescence.y, clamp(dot(n, v), 1e-4, 1.0), thickness, f0), film);
+            }
             var direct = vec3f(0.0);
             let count = u32(g.params.z);
             for (var i = 0u; i < count; i++) {
@@ -171,13 +155,13 @@ internal static partial class WgslShaders
                 radiance *= attenuation;
               }
               let visibility = lightShadow(i, in.world, geometric, true);
-              var layered = brdf(n, v, l, diffuseColor, f0, f90, roughness) * sheenScale + sheenLobe(n, v, l, sheenColor, sheenRoughness);
+              var layered = brdf(n, v, l, diffuseColor, f0, f90, roughness, lobe) * sheenScale + sheenLobe(n, v, l, sheenColor, sheenRoughness);
               layered = layered * (1.0 - coatFresnel) + vec3f(coat * 0.04 * ggxSpecular(coatN, v, l, coatRoughness));
               direct += layered * radiance * visibility;
             }
             var ambient: vec3f;
             if (g.ibl.z > 0.5) {
-              ambient = ambientIbl(n, v, diffuseColor, f0, f90, roughness) * sheenScale;
+              ambient = ambientIbl(n, v, diffuseColor, f0, f90, roughness, lobe) * sheenScale;
               let irradiance = irradianceSH(rotateY(n, -g.ibl.w)) * g.ibl.x;
               ambient += sheenColor * irradiance * 0.3;
               let coatReflection = textureSampleLevel(specularEnv, envSampler, rotateY(reflect(-v, coatN), -g.ibl.w), coatRoughness * g.ibl.y).rgb;
@@ -191,7 +175,7 @@ internal static partial class WgslShaders
             // KHR_materials_transmission / volume: replace the diffuse share by the refracted opaque scene.
             let transmission = m.specular.w * transmissionSample;
             if (transmission > 0.0) {
-              let throughSurface = transmitted(in.world, n, v, ior, m.has2.z * thicknessSample * in.scale, base.rgb, m.volume);
+              let throughSurface = transmitted(in.world, n, v, ior, m.has2.z * thicknessSample * in.scale, base.rgb, m.volume, m.misc.y);
               let reflectance = fresnel(f0, f90, dot(n, v));
               // Transmission replaces the blend of the surface itself; a blended material's alpha still cuts holes.
               color = mix(color, throughSurface * (1.0 - reflectance) + color * reflectance, transmission * (1.0 - metallic));

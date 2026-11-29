@@ -10,6 +10,7 @@ public sealed partial class GltfReader
     private void ReadPbrExtensions(JsonElement element, Material material)
     {
         if (Extension(element, GltfExtensions.MaterialsPbrSpecularGlossiness) is { } specularGlossiness) ReadSpecularGlossiness(specularGlossiness, material);
+        ReadOpticalExtensions(element, material);
         if (Extension(element, GltfExtensions.MaterialsIor) is { } ior) material.Ior = Float(ior, "ior", 1.5f);
         if (Extension(element, GltfExtensions.MaterialsSpecular) is { } specular)
         {
