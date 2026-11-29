@@ -285,8 +285,9 @@ Two things learned about headless Chrome, now in `AGENTS.md` and in the tools:
   the GPU draws correctly: a clear to red reads back as red from a GPU buffer and as black from a canvas copy. Frames
   must be captured on the GPU there.
 
-The container is stopped and is to be destroyed (`pct destroy 3299 --purge` on `castrum-cloud`); the host was not
-changed.
+The container is stopped and stays available for another run; the maintainer decided to delete it after one day
+without use (from 2026-12-01). How to start, run and delete it is in `sufficit-servers/castrum-graphics-gpu-test/config.json`.
+The host was not changed.
 
 ## Decisions
 
