@@ -3,6 +3,12 @@
 Goal: a C# 3D graphics library, in the spirit of Babylon.js, where the scene,
 assets, animation and physics live in .NET and the GPU backend is replaceable.
 First consumer: [Ultima](https://github.com/sufficit/sufficit-game-ultima).
+
+Scope since 2026-11-29: a Blazor PBR visualisation component, not a game engine. Ultima is the test bed, not the
+scope; rain, water, wind and volumetric fog are frozen; the Babylon.js backend is frozen and will be retired. The
+decision, the admission rule and the follow-up checkpoints (M1 to M14: real-GPU numbers, live scenes, picking,
+synchronous frames, meshopt) are in [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md). Checkpoints below that
+only a game needs (C12, the physics follow-ups) stay open as records and are not scheduled here.
 Published as a separate MIT repository so it can be shared publicly.
 
 ## Packages

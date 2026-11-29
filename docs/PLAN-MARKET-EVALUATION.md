@@ -129,38 +129,110 @@ Sufficit.Graphics is a **Blazor PBR visualisation component**: product viewers, 
 
 ## Checkpoints
 
-Listed in priority order; identifiers are stable, so they are not sequential. Each one must record its evidence
-here when done.
+Listed in priority order; identifiers are stable, so they are not sequential. Each one records its evidence when done.
 
 - [ ] M1. Validate on a real GPU before adding features: frame rate and C#/JS times for `forest`, `lake`, `night`
-  and DamagedHelmet on at least one discrete and one integrated GPU, recorded in
-  [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md).
-- [ ] M2. Dynamic scenes: add and remove nodes, meshes, materials and lights after `LoadAsync` with incremental
-  uploads, without clearing the executor. Configurators and digital twins need this as much as a game does.
-- [ ] M14. Picking: ray casting against the C# scene (bounds, then triangles) with a pointer event on
-  `<WebGpuView>` that reports the node, the primitive and the hit point. Nothing exists today.
-- [ ] M3. Synchronous zero-copy interop: `[JSImport]`/`[JSExport]` with one pinned, reused packet buffer, and no
-  per-frame allocation in `FrameBuilder` (verified with an allocation test).
-- [ ] M5. Single definition for the globals layout: generate the WGSL struct and the C# offsets from one source,
-  and remove literal offsets.
+  and DamagedHelmet on at least one discrete and one integrated GPU.
+  - Partly done on 2026-11-29: one integrated GPU measured (see [Real GPU](#real-gpu-2026-11-29)). **Pending: a
+    discrete GPU**, and a second vendor.
+- [x] M2. Dynamic scenes (2026-11-29, `727746a`): nodes, meshes, materials and lights added, removed or replaced after
+  `LoadAsync` are followed on the next frame with incremental uploads; materials edited in place are detected.
+  - `FrameBuilder.Sync` hashes the identity of the structure each frame; `GpuResources.Include` and
+    `RefreshMaterials` register what is new; `WebGpuRenderer.UploadPendingAsync` uploads beyond its cursors; object
+    slots of removed nodes are reused.
+  - 5 tests in `WebGpuLiveSceneTests`. Browser: `demo=live` edits the scene four times a second (38 shapes added, 12
+    alive, 60 fps, 0 console errors) on the integrated GPU.
+  - Limits: geometry edited inside an existing primitive is not detected (assign a new primitive); GPU resources that
+    are no longer used are freed only by `LoadAsync`; water surfaces are fixed at load.
+- [x] M14. Picking (2026-11-29, `17dbe5c`): `Scene.Raycast` (bounds, then triangles; skinned pose; back faces skipped
+  unless double sided), `OrbitCamera.ScreenRay`, `WebGpuRenderer.Pick` and the `OnPick` event on `<WebGpuView>`.
+  - 6 tests in `PickingTests`. Browser: a click at the centre of the canvas reports `node_damagedHelmet_-6514 at
+    3.47 m` on DamagedHelmet and a crown at 324.41 m in the forest.
+  - Known gap found on the way: the renderer does not flip the winding of nodes with a negative determinant, so a
+    mirrored node is drawn inside out while picking treats it as glTF specifies.
+- [x] M3. Synchronous zero-copy interop and an allocation-free frame builder (2026-11-29, `5499896`).
+  - `FrameExports` (`[JSExport]`): the executor calls `Frame` and reads the packet in place through a pinned view;
+    frames that must await something answer -1 and take the asynchronous path, which is also what Blazor Server uses.
+  - `FrameBuilder` reuses lists, pooled items and the packet buffer, and looks slots up by reference identity. The
+    2,000-tree forest went from 1,291,408 to 881 bytes allocated per frame; `FrameAllocationTests` fails above 4 KiB.
+  - Effect measured on the integrated GPU: see [Real GPU](#real-gpu-2026-11-29). Small scenes gained 0.3 to 1.0 ms
+    per frame; the forest did not change with AOT, because its cost is the per-node work, not interop or allocation.
+- [x] M5. Single definition for the globals layout (2026-11-29, `2da0eff`): `GlobalsLayout` holds the field table; the
+  WGSL struct and the C# offsets are derived from it and array sizes follow `MaxLights`, `MaxCascades` and
+  `MaxPointShadows`. No literal offset is left in `FrameBuilder`. 3 tests in `GlobalsLayoutTests`; visual regression
+  unchanged (mean difference 0.00 in the five scenarios).
 - [ ] M6. Versioning: move to `0.x` or a prerelease suffix until the API settles, and stop publishing on every
-  push.
-- [ ] M8. Positioning: present the library as a Blazor PBR visualisation component in the README, state the
-  scope above, and show both fidelity numbers.
-- [ ] M10. Compressed assets: `EXT_meshopt_compression` decoder in C# and KTX2 transcoding. Assets supplied by
-  customers usually arrive compressed.
+  push. **Waiting for the maintainer**: versions up to 1.0.26 are on nuget.org and consumers that float on `1.*`
+  would not receive a `0.x` or a prerelease, so this changes how Ultima consumes the packages.
+- [x] M8. Positioning (2026-11-29, `2da0eff`): the README presents a Blazor visualisation component, states what it is
+  not, documents picking and live scenes, and reports the full Render Fidelity mean (-16.85 dB over 85 scenarios)
+  next to Babylon.js, model-viewer, the glTF Sample Viewer and Filament instead of one favourable model.
+- [ ] M10. Compressed assets.
+  - [x] `EXT_meshopt_compression` decoded in C# (2026-11-29, `2c89ee4`): `MeshoptDecoder` (attributes, triangles,
+    index sequences; octahedral, quaternion and exponential filters), wired into the glTF reader. Written from the
+    bitstream in the extension specification, bounds checked. Files from gltfpack 1.3.0 (`-c` and `-cc`) match the
+    uncompressed reference: positions, UVs and weights exactly, octahedral normals within 0.02, animation keys
+    within 0.0003 relative. Checked on an own sphere (committed fixture) and locally on DamagedHelmet, Fox, BrainStem
+    and AnimatedMorphCube. 6 tests plus the model comparison in `MeshoptTests`.
+  - [ ] KTX2 / Basis Universal textures. Needs a WebAssembly transcoder in the executor (a third-party binary) and
+    compressed texture formats per adapter. Not started.
+  - Not covered: `KHR_meshopt_compression` (codec version 1) and Draco.
 - [ ] M9. Close the DamagedHelmet gap, then register as a renderer in the Khronos glTF Render Fidelity project.
+  In progress in another work stream: the full run is in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md).
 - [ ] M7. Retire the Babylon.js backend (decided 2026-11-29). Until then it is frozen as the fallback for browsers
   without a WebGPU adapter: no new features. Remove `Sufficit.Graphics.Babylon`, its viewer fallback and its
   documentation once the WebGPU renderer covers enough; the coverage bar that triggers the removal is still to be
-  defined, and the viewer needs a clear "WebGPU not available" message in its place.
-- [ ] M11. Benchmarks with thresholds in CI (frame build time and packet size for the forest scene).
+  defined, and the viewer needs a clear "WebGPU not available" message in its place. The package description and the
+  README already mark it as frozen.
+- [x] M11. Benchmark budgets (2026-11-29, `10ce572`): `FrameBenchmarkTests.ForestFrame` fails when the 2,000-tree
+  forest needs more than 2 draws, re-sends objects on a quiet frame, exceeds 800 KiB on the first packet (706) or
+  24 KiB on a quiet one (19). The time ceiling (250 ms) is deliberately loose: shared runners and a saturated
+  development machine make a tight one flaky, so the deterministic budgets carry the weight.
 - [ ] M4. Passes as data: describe the render graph in the packet so that a new effect needs no new JavaScript
-  pass, and the executor stops growing. Lower priority while the effects are frozen.
+  pass, and the executor stops growing. Lower priority while the effects are frozen. Not started.
 - [ ] M13. Split `FrameBuilder` by responsibility (collection, culling and batching, shadows, encoding) into
-  separate types instead of partial files.
-- [ ] M12. Update [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) with KNI, Unity and the current
-  scope of WgpuSharp, settle the two unverified items above, and mark the opportunities that left the queue.
+  separate types instead of partial files. Not started: it moves most of the renderer while another work stream is
+  editing the same files.
+- [x] M12. Research updated (2026-11-29, `2da0eff`): [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) now
+  lists KNI, Unity 6.6 and Godot, records that WgpuSharp presents itself as an engine, settles Stride (no working
+  WebAssembly target) and Godot 4 (no C# web export), and marks the opportunities that left the queue. Multithreaded
+  WebAssembly in .NET 10 stays unsettled; the renderer does not depend on it.
+
+## Real GPU (2026-11-29)
+
+Machine: the maintainer's desktop, AMD Granite Ridge integrated graphics (adapter reported as `amd rdna-2`), headless
+Chrome with `--enable-features=Vulkan --use-angle=vulkan`, 1280x720, `tools/bench/gpu-bench.mjs`. Frames per second
+stop at the 60 Hz refresh rate; the C# and JS columns are the informative ones.
+
+WebAssembly AOT build, before (`c484c81`) and after M2, M3 and M14 (`5499896`):
+
+| Scenario | fps | Draws | Instances | C# ms before | C# ms after | JS ms |
+|---|---|---|---|---|---|---|
+| forest (2,000 trees) | 60 | 3 | 4,001 | 4.8 | 4.8 | 0.3 |
+| forest with wind | 60 | 3 | 4,001 | 4.4 | 4.9 | 0.2 |
+| lake | 60 | 30 | 24 | 0.4 | 0.1 | 0.2 |
+| night | 23 to 25 | 37 | 59 | 0.7 | 0.4 | 0.3 |
+| live (scene edited every 250 ms) | 60 | 53 | 14 | n/a | 0.2 | 0.3 |
+| DamagedHelmet | 60 | 5 | 2 | 0.2 | 0.2 | 0.4 |
+
+Interpreted build (no AOT), same commits: forest 16.9 to 14.9 ms, lake 1.3 to 0.3 ms, DamagedHelmet 0.9 to 0.3 ms,
+live 1.1 to 0.6 ms.
+
+What the numbers say:
+
+- The renderer holds 60 fps on an integrated GPU in every scenario except `night`.
+- `night` is limited by the GPU, not by C# (0.4 ms): 23 to 25 fps with volumetric fog, a spot shadow and point-light
+  cube shadows at 1280x720. With the effects frozen, the fix is a quality setting for integrated GPUs (lower
+  volumetric steps and point-shadow resolution), not new features. Open item.
+- The forest costs 4.8 ms of C# for 4,000 nodes with AOT and about 15 ms interpreted: applications with thousands of
+  moving nodes need the AOT build. The remaining cost is per-node work (world matrices, bounds, slot comparison,
+  sorting, six shadow passes), which is where a future optimisation should look.
+- The frame rate shown by the viewer counted animation ticks instead of drawn frames; fixed in `17dbe5c`.
+- With the frame rate limit removed the scenarios other than `night` ran at 81 to 130 fps, but that run shared the
+  machine with other work, so those figures are indicative only.
+
+Not measured: a discrete GPU, another vendor, a phone or tablet. A later run on this machine was discarded because
+the load average was above 150 (another job was rendering in parallel).
 
 ## Decisions
 
@@ -170,6 +242,8 @@ here when done.
 ## Decisions pending from the maintainer
 
 - The coverage bar that triggers the removal of the Babylon.js backend (M7).
+- Versioning (M6): keep `1.0.<run>` on every push, or move to prereleases and publish on tags.
+- KTX2 (M10): whether to ship a third-party Basis Universal transcoder with the WebGPU package.
 
 ## Sources
 
