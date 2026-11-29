@@ -38,8 +38,8 @@ public sealed class SceneLighting
     /// <summary>Display gamma.</summary>
     public float Gamma { get; set; } = 2.2f;
     /// <summary>
-    /// Cast shadows: cascades from the first directional light (or the default sun), else the first spot light, plus
-    /// cube shadows for up to <see cref="PointShadows"/> point lights.
+    /// Cast shadows: cascades from the first directional light (or the default sun), plus perspective shadows for up to
+    /// <see cref="SpotShadows"/> spot lights and cube shadows for up to <see cref="PointShadows"/> point lights.
     /// </summary>
     public bool Shadows { get; set; } = true;
     /// <summary>Bloom intensity added before tone mapping (0 disables the bloom passes).</summary>
@@ -64,6 +64,13 @@ public sealed class SceneLighting
     /// squared distance to the camera.
     /// </summary>
     public int PointShadows { get; set; } = 2;
+    /// <summary>
+    /// Spot lights that get shadows (0 to 8), one map layer each. The renderer picks the strongest ones whose cone reaches
+    /// the screen, by intensity over the squared distance to the camera.
+    /// </summary>
+    public int SpotShadows { get; set; } = 4;
+    /// <summary>Resolution of each spot-light shadow map in texels.</summary>
+    public int SpotShadowMapSize { get; set; } = 1024;
     /// <summary>Resolution of each point-light shadow face in texels.</summary>
     public int PointShadowMapSize { get; set; } = 512;
     /// <summary>Distance from the camera covered by directional-light shadows, in metres.</summary>

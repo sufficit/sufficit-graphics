@@ -31,7 +31,8 @@ class Executor {
       { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
       { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: {} }, storage(10),
       { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: {} },
-      { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } }] });
+      { binding: 12, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } },
+      { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } }] });
     // Scene depth as decided by C# (reverse-Z: float depth, cleared to the far value, "greater" test).
     this.depthState = options.depth;
     this.envSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
@@ -41,8 +42,8 @@ class Executor {
     this.outputPipeline = device.createRenderPipeline({ layout: "auto", vertex: { module: this.outputModule, entryPoint: "vsOutput" },
       fragment: { module: this.outputModule, entryPoint: "fsOutput", targets: [{ format }] } });
     this.shadowSize = options.shadowMapSize || 2048;
-    // Shadow arrays are sized from the packet header (cascade layers; point-light faces and layers): see shadowTargets().
-    this.shadowMap = null; this.pointShadowMap = null;
+    // Shadow arrays are sized from the packet header (cascade layers; spot and point-light sizes and layers): see shadowTargets().
+    this.shadowMap = null; this.pointShadowMap = null; this.spotShadowMap = null;
     // The shadow pass cannot sample the map it renders into: it binds a 1x1 stand-in instead.
     this.shadowStandIn = device.createTexture({ size: [1, 1, 1], format: "depth16unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     this.shadowSampler = device.createSampler({ compare: "less", magFilter: "linear", minFilter: "linear" });
@@ -250,7 +251,7 @@ class Executor {
   }
 
   // Shadow arrays sized from the header: cascade layers at the configured size, point-light faces at their own size.
-  shadowTargets(cascadeLayers, pointSize, pointLayers) {
+  shadowTargets(cascadeLayers, pointSize, pointLayers, spotSize, spotLayers) {
     const device = this.device;
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
     if (!this.shadowMap || this.shadowMap.depthOrArrayLayers !== cascadeLayers) {
@@ -262,6 +263,11 @@ class Executor {
     if (!this.pointShadowMap || this.pointShadowMap.width !== pointSize || this.pointShadowMap.depthOrArrayLayers !== pointLayers) {
       this.pointShadowMap?.destroy();
       this.pointShadowMap = device.createTexture({ size: [pointSize, pointSize, pointLayers], format: "depth16unorm", usage });
+      this.bindGroup0 = null; this.outputGroup = null;
+    }
+    if (!this.spotShadowMap || this.spotShadowMap.width !== spotSize || this.spotShadowMap.depthOrArrayLayers !== spotLayers) {
+      this.spotShadowMap?.destroy();
+      this.spotShadowMap = device.createTexture({ size: [spotSize, spotSize, spotLayers], format: "depth16unorm", usage });
       this.bindGroup0 = null; this.outputGroup = null;
     }
   }
@@ -315,8 +321,8 @@ class Executor {
     const [runs, capacity, instanceCount] = [words[17], words[18], words[19]];
     // Water and transmissive materials refract a copy of the opaque scene: split the main pass around the copy.
     const split = waters > 0 || words[20] === 1;
-    const cascades = words[21], pointFaces = words[23], passes = cascades + pointFaces;
-    this.shadowTargets(words[26], words[24], words[25]);
+    const cascades = words[21], spots = words[27], pointFaces = words[23], passes = cascades + spots + pointFaces;
+    this.shadowTargets(words[26], words[24], words[25], words[28], words[29]);
     this.ensureGlobals(GLOBALS * 4);
     // After the globals: one 16-word light projection per shadow pass (cascades first, then point-light faces).
     const passOffset = (HEADER + GLOBALS * (1 + mirrored)) * 4;
@@ -346,19 +352,20 @@ class Executor {
     grew = grew | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64) | this.ensureStorage("weightBuffer", Math.max(1, weightCount) * 4)
       | this.ensureStorage("instanceBuffer", Math.max(1, instanceCount) * 4);
     if (grew || !this.bindGroup0) {
-      const entries = (globals, shadowView, pointView) => [
+      const entries = (globals, shadowView, pointView, spotView) => [
         { binding: 0, resource: { buffer: globals } }, { binding: 1, resource: { buffer: this.objectBuffer } },
         { binding: 2, resource: { buffer: this.jointBuffer } }, { binding: 3, resource: { buffer: this.morphBuffer } },
         { binding: 4, resource: { buffer: this.weightBuffer } }, { binding: 5, resource: shadowView }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
         { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } },
-        { binding: 11, resource: this.sceneColor.createView() }, { binding: 12, resource: pointView }];
+        { binding: 11, resource: this.sceneColor.createView() }, { binding: 12, resource: pointView }, { binding: 13, resource: spotView }];
       const shadowArray = this.shadowMap.createView({ dimension: "2d-array" });
       const pointArray = this.pointShadowMap.createView({ dimension: "2d-array" });
+      const spotArray = this.spotShadowMap.createView({ dimension: "2d-array" });
       const standIn = this.shadowStandIn.createView({ dimension: "2d-array" });
-      this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, shadowArray, pointArray) });
-      this.bindGroup0Shadow = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, standIn, standIn) });
-      this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, shadowArray, pointArray) });
+      this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, shadowArray, pointArray, spotArray) });
+      this.bindGroup0Shadow = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, standIn, standIn, standIn) });
+      this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, shadowArray, pointArray, spotArray) });
     }
     for (let r = 0, o = objectOffset; r < runs; r++) {
       const start = new Uint32Array(packet.buffer, packet.byteOffset + o, 2);
@@ -370,10 +377,12 @@ class Executor {
     if (instanceCount) device.queue.writeBuffer(this.instanceBuffer, 0, packet, instanceOffset, instanceCount * 4);
 
     const encoder = device.createCommandEncoder();
-    // One depth pass per cascade into its layer of the cascade array, then one per point-light face into the cube array.
+    // One depth pass per cascade into its layer of the cascade array, one per spot light into the spot array, then one per
+    // point-light face into the cube array.
     const layer = (texture, i) => texture.createView({ dimension: "2d", baseArrayLayer: i, arrayLayerCount: 1 });
     for (let c = 0, o = shadowOffset / 4 + passes; c < passes; c++) {
-      const target = c < cascades ? layer(this.shadowMap, c) : layer(this.pointShadowMap, c - cascades);
+      const target = c < cascades ? layer(this.shadowMap, c) : c < cascades + spots ? layer(this.spotShadowMap, c - cascades)
+        : layer(this.pointShadowMap, c - cascades - spots);
       o = this.shadowPass(encoder, target, c, words, o, words[shadowOffset / 4 + c], SHADOW_DRAW);
     }
     if (mirrored) reflectionPass(this, encoder, words, reflectionOffset / 4, reflectionDraws, DRAW);
@@ -405,7 +414,8 @@ class Executor {
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
         { binding: 5, resource: this.shadowMap.createView({ dimension: "2d-array" }) }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
-        { binding: 12, resource: this.pointShadowMap.createView({ dimension: "2d-array" }) }] }),
+        { binding: 12, resource: this.pointShadowMap.createView({ dimension: "2d-array" }) },
+        { binding: 13, resource: this.spotShadowMap.createView({ dimension: "2d-array" }) }] }),
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
         { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];
     const output = encoder.beginRenderPass({ colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });

@@ -8,7 +8,8 @@ internal static partial class WgslShaders
 
     // The globals struct is generated from GlobalsLayout, the single definition shared with the frame builder.
     private static string Common => field ??= """
-        struct Light { position: vec4f, direction: vec4f, color: vec4f, cone: vec4f }; // cone: x outer cosine, y point-shadow slot + 1
+        // cone: x outer cosine, y point-shadow slot + 1, z spot-shadow slot + 1, w spot-shadow texel width per metre
+        struct Light { position: vec4f, direction: vec4f, color: vec4f, cone: vec4f };
         """ + "\n" + GlobalsLayout.Wgsl + """
         struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // wind: bend, base y, reference height, flutter
         // One texture slot: KHR_texture_transform rows (u.xyz, v.xyz), UV set in u.w, texture unit (core: bound) in v.w.
@@ -40,6 +41,8 @@ internal static partial class WgslShaders
         @group(0) @binding(11) var opaqueScene: texture_2d<f32>;
         // Point-light cube shadows: six layers per light, in the order of pointShadows.
         @group(0) @binding(12) var pointShadowMap: texture_depth_2d_array;
+        // Spot-light shadows: one layer per light, in the order of spotShadows.
+        @group(0) @binding(13) var spotShadowMap: texture_depth_2d_array;
 
         struct VIn {
           @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec4f, // TEXCOORD_0 in xy, TEXCOORD_1 in zw
@@ -171,11 +174,36 @@ internal static partial class WgslShaders
           return sum / 9.0;
         }
 
-        // Shadow visibility of light i at a point: the cascades (or spot map) for the shadow light, the cube for point lights.
+        // Spot-light shadow: one perspective layer through the cone. Texels widen with the distance to the light, and so
+        // does the normal offset.
+        fn spotShadow(slot: u32, light: Light, world: vec3f, n: vec3f) -> f32 {
+          if (slot >= u32(g.spotShadowParams.x)) { return 1.0; }
+          let lifted = world + n * (g.spotShadowParams.w * light.cone.w * distance(world, light.position.xyz));
+          let p = g.spotShadows[slot] * vec4f(lifted, 1.0);
+          if (p.w <= 0.0) { return 1.0; }
+          let ndc = p.xyz / p.w;
+          let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+          if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || ndc.z > 1.0) { return 1.0; }
+          var sum = 0.0;
+          for (var y = -1; y <= 1; y++) {
+            for (var x = -1; x <= 1; x++) {
+              sum += textureSampleCompareLevel(spotShadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * g.spotShadowParams.z, i32(slot), ndc.z - g.spotShadowParams.y);
+            }
+          }
+          return sum / 9.0;
+        }
+
+        // Shadow visibility of light i at a point: the cascades for the shadow light, the spot map or the cube otherwise.
         fn lightShadow(i: u32, world: vec3f, n: vec3f) -> f32 {
           let light = g.lights[i];
           if (i32(i) == i32(g.params.w)) { return shadow(world, n); }
+          return localShadow(light, world, n);
+        }
+
+        // Shadow visibility of a point or spot light (its slots are in cone.y and cone.z).
+        fn localShadow(light: Light, world: vec3f, n: vec3f) -> f32 {
           if (light.position.w == 1.0 && light.cone.y > 0.5) { return pointShadow(u32(light.cone.y + 0.5) - 1u, light.position.xyz, world, n); }
+          if (light.position.w == 2.0 && light.cone.z > 0.5) { return spotShadow(u32(light.cone.z + 0.5) - 1u, light, world, n); }
           return 1.0;
         }
 

@@ -9,7 +9,7 @@ internal sealed class PacketReader
     internal PacketReader(byte[] packet)
     {
         Words = MemoryMarshal.Cast<byte, float>(packet).ToArray();
-        // Main and mirror globals, then one 16-word light projection per shadow pass (cascades, then point-light faces).
+        // Main and mirror globals, then one 16-word light projection per shadow pass (cascades, spot lights, point-light faces).
         var offset = (int)U(0) + (int)U(6) * (1 + (int)U(15)) + 16 * ShadowPasses;
         for (var r = 0; r < U(17); r++)
         {
@@ -27,8 +27,8 @@ internal sealed class PacketReader
 
     internal float[] Words { get; }
 
-    /// <summary>Shadow passes: cascades (or the spot light) plus point-light faces.</summary>
-    internal int ShadowPasses => (int)U(21) + (int)U(23);
+    /// <summary>Shadow passes: cascades, spot lights and point-light faces.</summary>
+    internal int ShadowPasses => (int)U(21) + (int)U(27) + (int)U(23);
 
     /// <summary>Start of the per-pass shadow draw counts (the shadow draws follow them).</summary>
     internal int ShadowCountsOffset => DrawsOffset + Header(1) * FrameBuilder.DrawWords;

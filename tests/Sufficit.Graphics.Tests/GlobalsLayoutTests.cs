@@ -22,7 +22,9 @@ public class GlobalsLayoutTests
         Assert.Equal(328, GlobalsLayout.CascadeInfo);
         Assert.Equal(352, GlobalsLayout.PointShadowParams);
         Assert.Equal(356, GlobalsLayout.PointShadows);
-        Assert.Equal(740, GlobalsLayout.Words);
+        Assert.Equal(740, GlobalsLayout.SpotShadowParams);
+        Assert.Equal(744, GlobalsLayout.SpotShadows);
+        Assert.Equal(872, GlobalsLayout.Words);
         Assert.Equal(GlobalsLayout.Words, FrameBuilder.GlobalWords);
     }
 
@@ -34,6 +36,7 @@ public class GlobalsLayoutTests
         Assert.Contains($"lights: array<Light, {FrameBuilder.MaxLights}>,", wgsl);
         Assert.Contains($"cascades: array<mat4x4f, {FrameBuilder.MaxCascades}>,", wgsl);
         Assert.Contains($"pointShadows: array<mat4x4f, {FrameBuilder.MaxPointShadows * 6}>,", wgsl);
+        Assert.Contains($"spotShadows: array<mat4x4f, {FrameBuilder.MaxSpotShadows}>,", wgsl);
     }
 
     [Fact]

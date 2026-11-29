@@ -95,8 +95,8 @@ public class WebGpuShadowTests
         Assert.Equal(12, p.Header(25));                 // two budgeted lights by default
         Assert.Equal(1, p.Words[G + 352]);              // one shadowed point light
         Assert.Equal(1, p.Words[G + 52 + 13]);          // the light points at cube slot 0
-        // The crate at +X of the light lands inside the +X face (pass after the spot/cascade passes) and in front of it.
-        var cascades = p.Header(21);
+        // The crate at +X of the light lands inside the +X face (pass after the cascade and spot passes) and in front of it.
+        var cascades = p.Header(21) + p.Header(27);
         var face = p.ShadowPassMatrix(cascades);
         var clip = Vector4.Transform(new Vector4(1.5f, .5f, 0, 1), face);
         Assert.True(clip.W > 0);

@@ -9,7 +9,7 @@ internal sealed partial class FrameBuilder
     /// (distance from the camera), texel size in metres (scales the normal offset) and blend band before the split (m).
     /// </summary>
     private readonly record struct ShadowSetup(bool Enabled, int LightIndex, Matrix4x4[] Matrices, float[] Splits, float[] TexelWorld,
-        float[] Bands, bool Perspective = false)
+        float[] Bands)
     {
         internal static ShadowSetup Disabled(int index) => new(false, index, [], [], [], []);
     }

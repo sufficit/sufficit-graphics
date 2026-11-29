@@ -14,7 +14,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 28, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
+    internal const int HeaderWords = 30, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
 
     /// <summary>Size of the globals block in words (see <see cref="GlobalsLayout"/>).</summary>
     internal static int GlobalWords => GlobalsLayout.Words;
@@ -82,6 +82,7 @@ internal sealed partial class FrameBuilder
             if (lights.Count < MaxLights && IsVisible(light)) lights.Add(light);
         var items = Collect(view, joints, out var sceneBounds);
         var shadow = PrepareShadow(lighting, lights, sceneBounds, camera, aspect);
+        var spotShadows = PrepareSpotShadows(lighting, lights, cameraFrustum, camera.Position);
         var pointShadows = PreparePointShadows(lighting, lights, cameraFrustum, camera.Position);
         WriteSlots(items, weights);
 
@@ -105,7 +106,7 @@ internal sealed partial class FrameBuilder
             instances.Add((uint)item.Slot);
             AddDraw(draws, (uint)item.Pipeline, (uint)item.Mesh, (uint)item.Material, first, 1);
         }
-        // Shadow passes: one per cascade (or the spot light), then six per point light. Casters are culled by the pass
+        // Shadow passes: one per cascade, one per spot light, then six per point light. Casters are culled by the pass
         // frustum and batched by (masked material, mesh); alpha-masked casters keep their material so the shadow pipeline
         // can cut their silhouettes. A point light's own fixture does not cast.
         if (shadow.Enabled)
@@ -115,6 +116,12 @@ internal sealed partial class FrameBuilder
                 passMatrices.Add(matrix);
             }
         var cascadePasses = shadowCounts.Count;
+        foreach (var spot in spotShadows)
+        {
+            shadowCounts.Add(AddShadowPass(items, spot.Matrix, null, instances, shadowDraws));
+            passMatrices.Add(spot.Matrix);
+        }
+        var spotPasses = spotShadows.Count;
         foreach (var point in pointShadows)
             foreach (var matrix in point.Faces)
             {
@@ -139,27 +146,29 @@ internal sealed partial class FrameBuilder
         // 6 globals size, 7 instances drawn, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws,
         // 12 water surfaces, 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present,
         // 16 rain drops, 17 object update runs, 18 object slot capacity, 19 instance indices, 20 opaque scene copy needed,
-        // 21 cascade (or spot) shadow passes, 22 bloom mip levels (0 disables bloom), 23 point-shadow face passes (six per
-        // light, after the cascades), 24 point-shadow face size in texels, 25 point-shadow layer capacity (six per budgeted light, at least one), 26 cascade
-        // layer capacity, 27 reserved. Every shadow pass has a 16-word matrix after the globals, a draw count after the
-        // main draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the others render
-        // point-shadow layer i - [21].
+        // 21 cascade shadow passes, 22 bloom mip levels (0 disables bloom), 23 point-shadow face passes (six per light, after
+        // the spot passes), 24 point-shadow face size in texels, 25 point-shadow layer capacity (six per budgeted light, at
+        // least one), 26 cascade layer capacity, 27 spot-shadow passes (after the cascades), 28 spot-shadow map size in
+        // texels, 29 spot-shadow layer capacity (the budget, at least one). Every shadow pass has a 16-word matrix after the
+        // globals, a draw count after the main draws and its draws in the shadow draw list; pass i < [21] renders cascade
+        // layer i, the next [27] render spot layer i - [21], the others point-shadow layer i - [21] - [27].
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
             (uint)(shadowDraws.Count / ShadowDrawWords), (uint)GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
             RainDrops(_source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count,
             water.Count > 0 || transmissive ? 1u : 0u, (uint)cascadePasses, lighting.Bloom > 0 ? 6u : 0u,
-            (uint)(shadowCounts.Count - cascadePasses), (uint)Math.Max(16, lighting.PointShadowMapSize),
-            (uint)Math.Max(1, Math.Clamp(lighting.PointShadows, 0, MaxPointShadows) * 6), MaxCascades, 0);
+            (uint)(shadowCounts.Count - cascadePasses - spotPasses), (uint)Math.Max(16, lighting.PointShadowMapSize),
+            (uint)Math.Max(1, Math.Clamp(lighting.PointShadows, 0, MaxPointShadows) * 6), MaxCascades, (uint)spotPasses,
+            (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)Math.Max(1, Math.Clamp(lighting.SpotShadows, 0, MaxSpotShadows)));
         // The cascade shadow lookup is on when any cascade drew a caster.
         var shadowsDrawn = false;
         for (var pass = 0; pass < cascadePasses; pass++) shadowsDrawn |= shadowCounts[pass] > 0;
-        WriteGlobals(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowsDrawn, pointShadows);
+        WriteGlobals(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowsDrawn, pointShadows, spotShadows);
         var offset = HeaderWords + GlobalWords;
         if (reflection.Enabled)
         {
             var mirrored = words.Slice(offset, GlobalWords);
-            WriteGlobals(mirrored, reflection.ViewProj, reflection.Eye, lighting, lights, shadow, shadowsDrawn, pointShadows);
+            WriteGlobals(mirrored, reflection.ViewProj, reflection.Eye, lighting, lights, shadow, shadowsDrawn, pointShadows, spotShadows);
             // Keep only what is above the water (a few centimetres of overlap hide the seam at the shore).
             Set(mirrored, GlobalsLayout.ClipPlane, new Vector4(0, 1, 0, -reflection.Level + .05f));
             offset += GlobalWords;

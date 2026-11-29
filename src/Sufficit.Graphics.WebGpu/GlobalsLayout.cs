@@ -41,6 +41,8 @@ internal static class GlobalsLayout
         ("pointShadowParams", "vec4f", Vec4, "x shadowed point lights, y depth bias, z texel (1 / face size), w normal offset per metre"),
         ("pointShadows", $"array<mat4x4f, {FrameBuilder.MaxPointShadows * 6}>", Mat4 * FrameBuilder.MaxPointShadows * 6,
             "six face projections per shadowed point light (+X, -X, +Y, -Y, +Z, -Z)"),
+        ("spotShadowParams", "vec4f", Vec4, "x shadowed spot lights, y depth bias, z texel (1 / map size), w normal bias (texels)"),
+        ("spotShadows", $"array<mat4x4f, {FrameBuilder.MaxSpotShadows}>", Mat4 * FrameBuilder.MaxSpotShadows, "one projection per shadowed spot light"),
     ];
 
     /// <summary>Offsets in 32-bit words from the start of the block.</summary>
@@ -50,7 +52,7 @@ internal static class GlobalsLayout
         InverseViewProj = Offset("inverseViewProj"), Wind = Offset("wind"), WindParams = Offset("windParams"), Weather = Offset("weather"),
         Fog = Offset("fog"), FogParams = Offset("fogParams"), ClipPlane = Offset("clipPlane"), Cascades = Offset("cascades"),
         CascadeInfo = Offset("cascadeInfo"), Ao = Offset("ao"), Bloom = Offset("bloom"), PointShadowParams = Offset("pointShadowParams"),
-        PointShadows = Offset("pointShadows");
+        PointShadows = Offset("pointShadows"), SpotShadowParams = Offset("spotShadowParams"), SpotShadows = Offset("spotShadows");
 
     /// <summary>Size of one light in words (see the WGSL <c>Light</c> struct).</summary>
     internal const int Light = LightWords;

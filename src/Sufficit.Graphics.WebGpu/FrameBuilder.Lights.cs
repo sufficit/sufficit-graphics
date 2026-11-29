@@ -5,8 +5,8 @@ namespace Sufficit.Graphics.WebGpu;
 
 internal sealed partial class FrameBuilder
 {
-    // Shadow light: the default sun when the scene has no lights, else the first directional light (cascades), else the
-    // first spot light (one perspective projection through its cone).
+    // Cascade shadow light: the default sun when the scene has no lights, else the first directional light. Spot lights
+    // have their own budget (PrepareSpotShadows) and point lights theirs (PreparePointShadows).
     private ShadowSetup PrepareShadow(SceneLighting lighting, List<Node> lights, BoundingBox casters, OrbitCamera camera, float aspect)
     {
         if (!lighting.Shadows) return ShadowSetup.Disabled(-1);
@@ -15,29 +15,12 @@ internal sealed partial class FrameBuilder
         for (var i = 0; i < lights.Count; i++)
             if (lights[i].Light!.Kind == LightKind.Directional)
                 return Cascades(i, Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, World(lights[i]))), camera, aspect, lighting, casters);
-        var spotIndex = lights.FindIndex(l => l.Light!.Kind == LightKind.Spot);
-        return spotIndex >= 0 ? SpotShadow(lights[spotIndex], spotIndex, casters, lighting) : ShadowSetup.Disabled(-1);
-    }
-
-    private ShadowSetup SpotShadow(Node node, int index, BoundingBox casters, SceneLighting lighting)
-    {
-        var world = World(node);
-        var position = world.Translation;
-        var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
-        var light = node.Light!;
-        var reach = light.Range ?? (casters.IsEmpty ? 50 : Vector3.Distance(position, casters.Center) + casters.Size.Length() * .5f);
-        var up = MathF.Abs(Vector3.Dot(direction, Vector3.UnitY)) > .99f ? Vector3.UnitX : Vector3.UnitY;
-        var view = Matrix4x4.CreateLookAt(position, position + direction, up);
-        var fov = Math.Clamp(light.OuterConeAngle * 2 + .1f, .1f, 3f);
-        var matrix = view * Matrix4x4.CreatePerspectiveFieldOfView(fov, 1, Math.Max(.05f, reach * .002f), Math.Max(1, reach));
-        // Texel for the normal offset: the cone width a third of the way into its reach.
-        var texel = 2 * MathF.Tan(fov / 2) * reach / 3 / lighting.ShadowMapSize;
-        return new ShadowSetup(true, index, [matrix], [float.MaxValue], [texel], [0], Perspective: true);
+        return ShadowSetup.Disabled(-1);
     }
 
     // Offsets come from GlobalsLayout, which also generates the WGSL struct.
     private void WriteGlobals(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, List<Node> lights, ShadowSetup shadow,
-        bool shadowsDrawn, List<PointShadow> pointShadows)
+        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows)
     {
         Write(g.Slice(GlobalsLayout.ViewProj, 16), viewProj);
         Set(g, GlobalsLayout.CameraPos, new Vector4(cameraPosition, 1));
@@ -57,11 +40,14 @@ internal sealed partial class FrameBuilder
             var light = lights[i].Light!;
             var world = World(lights[i]);
             var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
+            var spot = SpotSlot(spotShadows, i);
             WriteLight(g.Slice(GlobalsLayout.Lights + count * GlobalsLayout.Light, GlobalsLayout.Light), (int)light.Kind, world.Translation, direction, light.Range ?? 0,
                 light.Color * light.Intensity, MathF.Cos(light.InnerConeAngle), MathF.Cos(light.OuterConeAngle),
-                pointShadows.FindIndex(p => p.LightIndex == i) + 1);
+                PointSlot(pointShadows, i), spot, spot > 0 ? spotShadows[spot - 1].TexelPerMetre : 0);
             count++;
         }
+        Set(g, GlobalsLayout.SpotShadowParams, new Vector4(spotShadows.Count, lighting.ShadowBias * .1f, 1f / Math.Max(16, lighting.SpotShadowMapSize), lighting.ShadowNormalBias));
+        for (var s = 0; s < spotShadows.Count; s++) Write(g.Slice(GlobalsLayout.SpotShadows + s * 16, 16), spotShadows[s].Matrix);
         Set(g, GlobalsLayout.PointShadowParams, new Vector4(pointShadows.Count, lighting.ShadowBias * .1f, 1f / Math.Max(16, lighting.PointShadowMapSize), PointNormalOffset(lighting)));
         for (var p = 0; p < pointShadows.Count; p++)
             for (var f = 0; f < 6; f++) Write(g.Slice(GlobalsLayout.PointShadows + (p * 6 + f) * 16, 16), pointShadows[p].Faces[f]);
@@ -71,9 +57,7 @@ internal sealed partial class FrameBuilder
         var enabled = shadow.Enabled && shadowsDrawn;
         var cascades = enabled ? shadow.Matrices.Length : 0;
         if (enabled) Write(g.Slice(GlobalsLayout.ShadowViewProj, 16), shadow.Matrices[0]);
-        // Perspective depth is non-linear: a tenth of the bias, the normal offset does the rest.
-        var bias = shadow.Perspective ? lighting.ShadowBias * .1f : lighting.ShadowBias;
-        Set(g, GlobalsLayout.ShadowParams, new Vector4(bias, cascades, 1f / lighting.ShadowMapSize, enabled ? 1 : 0));
+        Set(g, GlobalsLayout.ShadowParams, new Vector4(lighting.ShadowBias, cascades, 1f / lighting.ShadowMapSize, enabled ? 1 : 0));
         Set(g, GlobalsLayout.Ao, new Vector4(lighting.AmbientOcclusion, lighting.AmbientOcclusionRadius, 0, 0));
         Set(g, GlobalsLayout.Bloom, new Vector4(lighting.Bloom, lighting.BloomThreshold, .5f, lighting.BloomScatter));
         for (var i = 0; i < cascades; i++)
@@ -98,14 +82,22 @@ internal sealed partial class FrameBuilder
         Set(g, GlobalsLayout.ClipPlane, Vector4.Zero);
     }
 
-    // cone: x outer cosine, y point-shadow slot + 1 (0 when the light has no cube shadow).
+    // cone: x outer cosine, y point-shadow slot + 1 (0 when the light has no cube shadow), z spot-shadow slot + 1,
+    // w spot-shadow texel width per metre from the light.
     private static void WriteLight(Span<float> d, int kind, Vector3 position, Vector3 direction, float range, Vector3 radiance, float innerCos, float outerCos,
-        int pointShadow = 0)
+        int pointShadow = 0, int spotShadow = 0, float spotTexel = 0)
     {
         Set(d, 0, new Vector4(position, kind));
         Set(d, 4, new Vector4(direction, range));
         Set(d, 8, new Vector4(radiance, innerCos));
-        Set(d, 12, new Vector4(outerCos, pointShadow, 0, 0));
+        Set(d, 12, new Vector4(outerCos, pointShadow, spotShadow, spotTexel));
+    }
+
+    // Slot + 1 of light i among the point-light cube shadows (0 when it has none).
+    private static int PointSlot(List<PointShadow> shadows, int light)
+    {
+        for (var p = 0; p < shadows.Count; p++) if (shadows[p].LightIndex == light) return p + 1;
+        return 0;
     }
 
     /// <summary>Orthographic light projection fitted around the shadow casters in the current pose.</summary>
