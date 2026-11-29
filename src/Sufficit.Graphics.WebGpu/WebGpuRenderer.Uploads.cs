@@ -25,12 +25,15 @@ public sealed partial class WebGpuRenderer
     // Uploads everything beyond the cursors, in dependency order: textures, materials, meshes, morph deltas, pipelines.
     private async ValueTask UploadPendingAsync(GpuResources resources)
     {
+        // Textures decode in parallel (image decoders, KTX2 workers); materials need all of them, so wait for the batch.
+        var textures = new List<Task>();
         for (var i = _uploaded.Textures; i < resources.Textures.Count; i++)
         {
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
-            await _handle.InvokeVoidAsync("createTexture", i, texture.Image.Data.ToArray(), texture.Image.MimeType, srgb,
-                (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest);
+            textures.Add(_handle.InvokeVoidAsync("createTexture", i, texture.Image.Data.ToArray(), texture.Image.MimeType, srgb,
+                (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest).AsTask());
         }
+        await Task.WhenAll(textures);
         // Edited materials are created again under the same id; new ones follow.
         foreach (var id in resources.ChangedMaterials)
             if (id < _uploaded.Materials) await _handle.InvokeVoidAsync("createMaterial", id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
