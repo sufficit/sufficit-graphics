@@ -111,7 +111,10 @@ Published as a separate MIT repository so it can be shared publicly.
     - The fidelity preset kept bloom and SSAO; the references have neither.
     - A zero orbit radius produced no image; animated models were captured mid-clip (`still=1` keeps the rest pose,
       like every reference).
-  - Mean before the fixes: -15.00 dB. Submitting to Khronos waits for the maintainer's decision.
+  - Mean before the fixes: -15.00 dB.
+  - Submitted on 2026-11-29 as [KhronosGroup/glTF-Render-Fidelity-Generator#6](https://github.com/KhronosGroup/glTF-Render-Fidelity-Generator/pull/6)
+    from the `sufficit/glTF-Render-Fidelity-Generator` fork (goldens in Git LFS). After acceptance: the `engines.json`
+    entry in the website repository.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
