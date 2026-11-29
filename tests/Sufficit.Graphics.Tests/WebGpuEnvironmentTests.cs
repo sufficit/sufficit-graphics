@@ -38,7 +38,8 @@ public class WebGpuEnvironmentTests
         var w = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, new GpuResources(scene)).Build(new OrbitCamera(), 1, lighting)).ToArray();
         Assert.Equal(0, w[G + 30]);  // no punctual light
         Assert.Equal(0, w[G + 51]);  // no shadows
-        Assert.Equal((float)ToneMapping.None, w[G + 23]);
+        Assert.Equal((float)ToneMapping.Aces, w[G + 23]);
+        Assert.Equal(1 / .6f, w[G + 28], 4); // exposure, like Babylon.js's fidelity harness
         Assert.Equal(0, w[G + 180]); // black background
     }
 }

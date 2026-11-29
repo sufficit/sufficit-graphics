@@ -81,15 +81,18 @@ public sealed class SceneLighting
 
     /// <summary>
     /// Matches the Khronos glTF Render Fidelity scenes: neutral environment only (no sun, no shadows),
-    /// no tone mapping (like the path-traced goldens), no bloom or ambient occlusion, black background.
+    /// ACES tone mapping at exposure 1/0.6 (the Cycles goldens desaturate strong colours; Babylon.js's harness uses
+    /// the same setting), no bloom or ambient occlusion, black background.
     /// </summary>
     public void UseFidelityPreset()
     {
         Environment ??= EnvironmentMap.Neutral();
         SunIntensity = 0;
         Shadows = false;
-        // The path-traced goldens use Blender's Standard view transform: no tone mapping.
-        ToneMapping = ToneMapping.None;
+        // The Cycles goldens are not a plain linear transform: an unlit (1, 0.22, 0) shows as (239, 150, 38). ACES at
+        // exposure 1/0.6 reproduces that roll-off (UnlitTest -19.9 to -31.7 dB, eight-scenario mean -19.5 to -22.2 dB).
+        ToneMapping = ToneMapping.Aces;
+        Exposure = 1 / .6f;
         Background = Vector3.Zero;
         // The references have no screen-space effects; bloom would also bleed the background into the model.
         Bloom = 0;

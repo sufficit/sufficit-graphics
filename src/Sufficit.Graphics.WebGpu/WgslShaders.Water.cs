@@ -63,7 +63,7 @@ internal static partial class WgslShaders
             let life = fract(g.wind.w * (0.8 + hash(cell + 3.1) * 0.6) + hash(cell + 1.9));
             let toCenter = local - offset * 0.6;
             let r = length(toCenter);
-            let ring = sin((r - life * 0.5) * 60.0) * (1.0 - life) * smoothstep(0.5, 0.0, abs(r - life * 0.5) * 8.0);
+            let ring = sin((r - life * 0.5) * 60.0) * (1.0 - life) * (1.0 - smoothstep(0.0, 0.5, abs(r - life * 0.5) * 8.0));
             if (hash(cell + 5.7) < rain) { tilt += normalize(toCenter + 1e-5) * ring; }
           }
           return normalize(n + vec3f(tilt.x, 0.0, tilt.y) * 0.35);

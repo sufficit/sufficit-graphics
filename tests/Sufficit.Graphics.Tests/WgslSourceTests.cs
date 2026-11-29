@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Sufficit.Graphics.WebGpu;
 
@@ -53,6 +54,20 @@ public partial class WgslSourceTests
         // Balanced braces catch most splicing mistakes between C# fragments.
         Assert.Equal(source.Count(c => c == '{'), source.Count(c => c == '}'));
     }
+
+    [Theory]
+    [MemberData(nameof(Shaders))]
+    public void SmoothstepEdgesAreIncreasing(string shader)
+    {
+        // WGSL rejects constant edges with low >= high (Chrome reports it as a shader error); use 1 - smoothstep(a, b, x).
+        var reversed = ConstantSmoothstep().Matches(Source(shader))
+            .Where(m => double.Parse(m.Groups["low"].Value, CultureInfo.InvariantCulture) >= double.Parse(m.Groups["high"].Value, CultureInfo.InvariantCulture))
+            .Select(m => m.Value).ToArray();
+        Assert.True(reversed.Length == 0, $"{shader} has reversed smoothstep edges: {string.Join(", ", reversed)}");
+    }
+
+    [GeneratedRegex(@"smoothstep\(\s*(?<low>-?\d+(?:\.\d+)?)\s*,\s*(?<high>-?\d+(?:\.\d+)?)\s*,")]
+    private static partial Regex ConstantSmoothstep();
 
     [GeneratedRegex(@"\b(?:let|var|const|fn)\s+(?<name>[A-Za-z_]\w*)")]
     private static partial Regex Declarations();
