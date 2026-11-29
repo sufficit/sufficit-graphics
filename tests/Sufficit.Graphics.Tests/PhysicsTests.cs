@@ -96,6 +96,27 @@ public class PhysicsTests
     }
 
     [Fact]
+    public void IdleControllerKeepsTheRenderedLean()
+    {
+        var balance = new BalanceController { Profile = BalanceProfile.Drunk };
+        var input = new BalanceInput(new Vector3(0, .95f, 0), new(-.09f, 0), new(.09f, 0), new(.08f, .14f), Speed: 0, Delta: 1d / 120);
+        balance.Impulse(new Vector2(300, 0), 70, .95);
+        for (var i = 0; i < 360 && balance.State != BalanceState.Fallen; i++) balance.Advance(input);
+        Assert.Equal(BalanceState.Fallen, balance.State);
+        var fallen = balance.Lean;
+        balance.Advance(input with { Delta = 1d / 300 });
+        balance.Advance(input with { Delta = 1d / 45 });
+        Assert.Equal(fallen, balance.Lean);
+
+        balance.Reset();
+        balance.Impulse(new Vector2(20, 0), 70, .95);
+        balance.Advance(input with { Delta = 1d / 200 });
+        var upright = balance.Lean;
+        balance.Advance(input with { Delta = 1d / 70, Upright = false });
+        Assert.Equal(upright, balance.Lean);
+    }
+
+    [Fact]
     public void ProfilesBlend()
     {
         var half = BalanceProfile.Lerp(BalanceProfile.Normal, BalanceProfile.Drunk, .5);

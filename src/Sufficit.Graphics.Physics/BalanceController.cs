@@ -62,8 +62,9 @@ public sealed class BalanceController
     /// <summary>Advances the simulation and returns the new state.</summary>
     public BalanceState Advance(in BalanceInput input)
     {
-        var steps = _stepper.Advance(input.Delta);
+        // Time is not accumulated while the controller is idle, so the interpolated lean stays frozen.
         if (!input.Upright || State == BalanceState.Fallen) return State;
+        var steps = _stepper.Advance(input.Delta);
         var profile = Profile;
         var center = input.CenterOfMass;
         var height = Math.Clamp(center.Y, .2f, 2f);
@@ -72,7 +73,7 @@ public sealed class BalanceController
         for (var s = 0; s < steps; s++)
         {
             _previousLean = _lean;
-            _clock += dt;
+            _clock += _stepper.Step;
             var noise = new Vector2((float)Math.Sin(_clock * 2.7 + _phase), (float)Math.Sin(_clock * 3.9 + .5 + _phase));
             if (input.Supported)
             {
@@ -87,7 +88,7 @@ public sealed class BalanceController
             Margin = SupportPolygon.CapsuleMargin(CapturePoint, input.LeftFoot, input.RightFoot, input.SoleHalfExtents);
             var reach = profile.StepRecovery + Math.Min(.33, input.Speed * .15);
             var excess = -Margin - reach;
-            _overreach = excess > 0 ? _overreach + dt : Math.Max(0, _overreach - 2 * dt);
+            _overreach = excess > 0 ? _overreach + _stepper.Step : Math.Max(0, _overreach - 2 * _stepper.Step);
             if (_overreach >= profile.FallGrace || _lean.LengthSquared() > .65f)
             {
                 var direction = CapturePoint - new Vector2(center.X, center.Z);
