@@ -113,8 +113,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   validation errors.
 - Viewer query options: `demo=live|forest|lake|night|lights` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
-  and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
-  instances, updated objects, packet size and the C#/JS time per frame.
+  cost experiments (`shadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
+  instances, updated objects, resident and released GPU resources, packet size and the C#/JS time per frame.
 - Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--shots <dir>]` prints
   adapter, frames per second, draws and C#/JS milliseconds per scenario, and clicks the canvas to check picking. On
   the maintainer's desktop its flags give a real adapter (AMD RDNA 2 integrated) in headless Chrome.
