@@ -6,6 +6,7 @@
 //        SUFFICIT_GRAPHICS_VIEWER  published viewer: a local wwwroot directory or a URL
 //                                  (default https://sufficit.github.io/sufficit-graphics/)
 //        SUFFICIT_GRAPHICS_SETTLE  milliseconds to wait after the first frame (default 6000)
+//        SUFFICIT_GRAPHICS_QUERY   extra viewer query options for experiments (for example envrot=90)
 // Last modified: 2026-11-29
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
@@ -63,13 +64,13 @@ const { width, height } = scenario.dimensions;
 const { theta, phi, radius } = scenario.orbit;
 const { x, y, z } = scenario.target;
 const query = new URLSearchParams({
-  embed: "1", preset: "fidelity",
+  embed: "1", preset: "fidelity", still: "1",
   model: `/fidelity-model/${basename(model)}`, env: `/fidelity-environment/${basename(lighting)}`,
   radius: String(radius), fov: String(scenario.verticalFoV), elev: String(90 - phi), azim: String(theta),
   tx: String(x), ty: String(y), tz: String(z), skybox: scenario.renderSkybox ? "1" : "0"
 });
 
-const browser = await puppeteer.launch({ headless: true, args: [
+const browser = await puppeteer.launch({ headless: true, protocolTimeout: 900000, args: [
   "--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=swiftshader", "--use-webgpu-adapter=swiftshader",
   "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const capture = async (background) => {
@@ -77,11 +78,19 @@ const capture = async (background) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
   await page.setViewport({ width, height, deviceScaleFactor: 2 });
-  await page.goto(`${origin}${prefix}?${query}&bg=${background}`);
-  await page.waitForFunction(() => /fps/.test(document.querySelector(".status")?.textContent ?? "")
-    || document.querySelector(".status .error") != null, { timeout: 600000 });
+  const extra = process.env.SUFFICIT_GRAPHICS_QUERY ? `&${process.env.SUFFICIT_GRAPHICS_QUERY}` : "";
+  await page.goto(`${origin}${prefix}?${query}&bg=${background}${extra}`);
+  // Ready when something is drawn and "IBL ready" shows (the scenario HDR is decoded and its irradiance and
+  // prefiltered cube are in use), or when the viewer reports an error.
+  await page.waitForFunction(() => {
+    const text = document.querySelector(".status")?.textContent ?? "";
+    return (/IBL ready/.test(text) && /[1-9]\d* draws/.test(text)) || document.querySelector(".status .error") != null;
+  }, { timeout: 600000 });
   const failure = await page.$eval(".status", (status) => status.querySelector(".error")?.textContent ?? null);
   if (failure != null) throw new Error(failure);
+  // The viewer falls back to its demo when a model cannot be read; the status names the loaded file.
+  const status = await page.$eval(".status", (element) => element.textContent ?? "");
+  if (!status.includes(basename(model))) throw new Error(`Model not loaded: ${status.slice(0, 200)}`);
   await new Promise((ok) => setTimeout(ok, settle));
   const canvas = await page.$("canvas");
   const image = PNG.sync.read(Buffer.from(await canvas.screenshot()));

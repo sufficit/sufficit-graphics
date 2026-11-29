@@ -165,7 +165,10 @@ the `TANGENT` attribute when present instead of always deriving the frame from s
 - **Asset compression.** KTX2/Basis transcoding (WASM), and `EXT_meshopt_compression` decoding in
   C#.
 
-### R7. Fidelity as a test (CI goldens done 2026-11-29)
+### R7. Fidelity as a test (CI goldens and the full local suite done 2026-11-29)
+
+Full-suite results: [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md) (-16.85 dB mean against Cycles; Babylon.js -17.50).
+
 
 - Add a "fidelity" preset matching the Render Fidelity scenes (neutral environment, no ground,
   front camera, linear output).

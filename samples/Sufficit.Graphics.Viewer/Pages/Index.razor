@@ -66,6 +66,7 @@
     private bool _webGpu;
     private readonly WebGpuViewOptions _gpuOptions = new();
     private Dictionary<string, string> _query = [];
+    private bool _environmentPending;
     private bool FrameOnLoad => !_query.ContainsKey("radius");
     private string? _status, _error, _notice;
     private double _statusClock;
@@ -188,8 +189,11 @@
         {
             var camera = renderer.Camera;
             float Axis(string key) => float.TryParse(_query.GetValueOrDefault(key), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
+            // A zero radius puts the eye on the target (MetalRoughSpheresNoTextures): keep a tiny radius so the view
+            // direction stays defined, and a far plane that still reaches the scene around the eye.
+            radius = Math.Max(radius, .001f);
             (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (new System.Numerics.Vector3(Axis("tx"), Axis("ty"), Axis("tz")), radius, MathF.PI / 2, MathF.PI / 2);
-            (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, radius * 100, radius * .05f, radius * 40);
+            (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, Math.Max(radius * 100, 100), radius * .05f, radius * 40);
             if (float.TryParse(_query.GetValueOrDefault("fov"), System.Globalization.CultureInfo.InvariantCulture, out var fov)) camera.FieldOfView = fov * MathF.PI / 180;
             // elev: degrees above the horizon; azim: degrees around +Y from +Z.
             if (float.TryParse(_query.GetValueOrDefault("elev"), System.Globalization.CultureInfo.InvariantCulture, out var elevation)) camera.Beta = MathF.PI / 2 - elevation * MathF.PI / 180;
@@ -197,6 +201,7 @@
         }
         if (_query.GetValueOrDefault("env") is { Length: > 0 } env)
         {
+            _environmentPending = true;
             if (env == "none") renderer.Lighting.Environment = null;
             else
             {
@@ -216,6 +221,7 @@
                 }
                 catch (Exception e) { _error = $"Could not load environment {env}: {e.Message}"; }
             }
+            _environmentPending = false;
         }
     }
 
@@ -272,15 +278,18 @@
         {
             var index = clip is null ? 0 : Math.Max(0, scene.Animations.FindIndex(a => string.Equals(a.Name, clip, StringComparison.OrdinalIgnoreCase)));
             _clipIndex = index;
-            _player.Play(scene.Animations[index]);
+            // still=1: keep the rest pose, like the Render Fidelity goldens.
+            if (!_query.ContainsKey("still")) _player.Play(scene.Animations[index]);
         }
         _status = $"{name}: parsed in C# in {clock.ElapsedMilliseconds} ms · {scene.CountTriangles():N0} triangles · {scene.Animations.Count} clips";
     }
 
-    private static async Task<(double, string)> GpuStats(WebGpuRenderer gpu)
+    private async Task<(double, string)> GpuStats(WebGpuRenderer gpu)
     {
         var s = await gpu.StatsAsync();
-        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms");
+        // "IBL ready": the requested environment (env=) is decoded and in use; captures wait for it.
+        var ready = !_environmentPending && gpu.EnvironmentReady ? " · IBL ready" : "";
+        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{ready}");
     }
 
     private static async Task<(double, string)> BabylonStats(BabylonRenderer babylon)

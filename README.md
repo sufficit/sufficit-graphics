@@ -114,7 +114,7 @@ on par with three.js/model-viewer (-12.5) and ahead of Babylon.js (-11.9); see t
 Viewer query options: `demo=forest&count=N` (instancing and culling stress test), `demo=lake` (water, `calm=1` for
 a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `renderer=babylon`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
 `skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), `bg=r,g,b` (background, 0..1),
-`embed=1` (canvas only), and `radius=` with `fov=` for a fixed (0, 0, radius) camera.
+`embed=1` (canvas only), `still=1` (rest pose), and `radius=` with `fov=` for a fixed (0, 0, radius) camera.
 
 | | `WebGpu` (own) | `Babylon` |
 |---|---|---|

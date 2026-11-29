@@ -96,6 +96,22 @@ Published as a separate MIT repository so it can be shared publicly.
     diffs and the summary are uploaded as the `visual-regression` artifact. Khronos models are downloaded in the job.
   - Update goldens with `node tests/visual/run.mjs <wwwroot> --update` after an intended visual change.
   - Still open: registering as a renderer in the Khronos Render Fidelity generator.
+- [x] C15j. R7 (second part): the full Render Fidelity suite, run locally (2026-11-29).
+  - `tools/fidelity/render.mjs` implements the generator's command-renderer protocol: it serves the viewer and the
+    scenario files, captures over black and over white to recover a transparent background, and waits for the model
+    and "IBL ready". `render-all.mjs` runs the 85 scenarios 8 at a time (about 10 minutes); `score.mjs` reproduces
+    the generator's metric.
+  - Result: -16.85 dB mean against Blender Cycles, versus Babylon.js -17.50, model-viewer -17.55, glTF Sample
+    Viewer -17.60 and Filament -18.24 (lower is closer). Full table in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md).
+  - Bugs found and fixed:
+    - An environment assigned after `LoadAsync` (an HDR still downloading, or a runtime switch) never reached the
+      GPU. The frame loop now uploads it, and `WebGpuRenderer.EnvironmentReady` reports when it is in use.
+    - The Radiance decoder added half a step to the mantissa, so gegl's black pixels (zero mantissa, non-zero
+      exponent) became light: `spot1Lux.hdr` decoded with a mean of 37 instead of 0.05.
+    - The fidelity preset kept bloom and SSAO; the references have neither.
+    - A zero orbit radius produced no image; animated models were captured mid-clip (`still=1` keeps the rest pose,
+      like every reference).
+  - Mean before the fixes: -15.00 dB. Submitting to Khronos waits for the maintainer's decision.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)

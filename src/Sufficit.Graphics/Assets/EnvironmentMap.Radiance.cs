@@ -21,13 +21,14 @@ public sealed partial class EnvironmentMap
             offset = ReadScanline(data, offset, scanline, width);
             for (var x = 0; x < width; x++)
             {
+                // m · 2^(e - 136), as stb_image and three.js decode it. No half-step offset: some writers (gegl) store
+                // black as a zero mantissa with a non-zero exponent, which the offset would turn into bright light.
                 var e = scanline[x * 4 + 3];
                 var scale = e == 0 ? 0 : MathF.ScaleB(1f, e - 136);
                 var i = (y * width + x) * 3;
-                rgb[i] = (scanline[x * 4] + .5f) * scale;
-                rgb[i + 1] = (scanline[x * 4 + 1] + .5f) * scale;
-                rgb[i + 2] = (scanline[x * 4 + 2] + .5f) * scale;
-                if (e == 0) rgb[i] = rgb[i + 1] = rgb[i + 2] = 0;
+                rgb[i] = scanline[x * 4] * scale;
+                rgb[i + 1] = scanline[x * 4 + 1] * scale;
+                rgb[i + 2] = scanline[x * 4 + 2] * scale;
             }
         }
         return new EnvironmentMap(width, height, rgb);

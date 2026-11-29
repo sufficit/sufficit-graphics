@@ -75,7 +75,7 @@ browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). 
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
   validation errors.
 - Viewer query options: `renderer=babylon`, `demo=forest|lake|night`, `model=<url>`, `clip=`, `preset=fidelity`,
-  `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
+  `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
   and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, packet size and the C#/JS time per frame.
 - Visual regression: `tests/visual/fetch-models.sh <wwwroot>` then `node tests/visual/run.mjs <wwwroot>` (after
@@ -84,7 +84,8 @@ browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). 
 - Fidelity: compare against the Khronos glTF Render Fidelity goldens using their scenario (HDR, camera at
   (0, 0, r), 45° fov, `preset=fidelity`), and report RMS dB against Blender Cycles next to the other engines.
   `tools/fidelity/render.mjs` is our renderer for the Khronos generator (command protocol; black and white captures
-  give the transparent background), and `tools/fidelity/score.mjs` scores goldens with the generator's metric.
+  give the transparent background), `render-all.mjs` runs every scenario in parallel, and `tools/fidelity/score.mjs`
+  scores goldens with the generator's metric. Latest results: [docs/FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md).
 - On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, and the viewer falls back to
   Babylon.js. Real-GPU validation needs a WebGPU-enabled browser.
 

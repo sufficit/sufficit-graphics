@@ -19,6 +19,9 @@ public sealed partial class WebGpuRenderer
         {
             Owner?.Scene?.Weather.Advance(seconds);
             if (onFrame is not null) await onFrame(seconds);
+            // Environments assigned after LoadAsync (an HDR still downloading, a runtime switch) are uploaded here.
+            if (Owner is { } owner && !ReferenceEquals(owner.Lighting.Environment, owner._uploadedEnvironment))
+                await owner.SetEnvironmentAsync(owner.Lighting.Environment);
             return Owner?.BuildFrame(width, height, full) ?? [];
         }
 

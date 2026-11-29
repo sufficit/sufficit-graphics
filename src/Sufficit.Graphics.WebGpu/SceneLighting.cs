@@ -81,7 +81,7 @@ public sealed class SceneLighting
 
     /// <summary>
     /// Matches the Khronos glTF Render Fidelity scenes: neutral environment only (no sun, no shadows),
-    /// no tone mapping (like the path-traced goldens), black background.
+    /// no tone mapping (like the path-traced goldens), no bloom or ambient occlusion, black background.
     /// </summary>
     public void UseFidelityPreset()
     {
@@ -91,5 +91,8 @@ public sealed class SceneLighting
         // The path-traced goldens use Blender's Standard view transform: no tone mapping.
         ToneMapping = ToneMapping.None;
         Background = Vector3.Zero;
+        // The references have no screen-space effects; bloom would also bleed the background into the model.
+        Bloom = 0;
+        AmbientOcclusion = 0;
     }
 }
