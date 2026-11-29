@@ -52,4 +52,4 @@ jobs:
           user: ${{ vars.NUGET_USER }}
       - name: Publish to nuget.org
         if: github.event_name == 'push' && vars.NUGET_PUBLISH == 'true'
-        run: dotnet nuget push "artifacts/*.nupkg" --skip-duplicate --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "artifacts/*.nupkg" --skip-duplicate --timeout 1200 --source https://api.nuget.org/v3/index.json --api-key ${{ steps.login.outputs.NUGET_API_KEY }}
