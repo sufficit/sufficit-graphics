@@ -153,7 +153,7 @@ internal static partial class WgslShaders
                 }
                 radiance *= attenuation;
               }
-              let visibility = lightShadow(i, in.world, geometric);
+              let visibility = lightShadow(i, in.world, geometric, true);
               var layered = brdf(n, v, l, diffuseColor, f0, f90, roughness) * sheenScale + sheenLobe(n, v, l, m.sheen.rgb, m.sheen.w);
               layered = layered * (1.0 - coatFresnel) + vec3f(coat * 0.04 * ggxSpecular(geometric, v, l, coatRoughness));
               direct += layered * radiance * visibility;

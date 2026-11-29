@@ -27,7 +27,7 @@ internal static partial class WgslShaders
             if (light.position.w == 2.0) { attenuation *= smoothstep(light.cone.x, light.color.w, dot(light.direction.xyz, -l)); }
             radiance *= attenuation;
           }
-          let visibility = lightShadow(i, p, vec3f(0.0));
+          let visibility = lightShadow(i, p, vec3f(0.0), false);
           return radiance * visibility * phaseHG(dot(view, -l), g.fogParams.x);
         }
 

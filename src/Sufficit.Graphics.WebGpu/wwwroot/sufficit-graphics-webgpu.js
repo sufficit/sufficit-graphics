@@ -66,16 +66,20 @@ class Executor {
     initWater(this, options);
     initBloom(this, options);
     this.frameBuffers = [];
-    this.shadowPipelines = [
+    // Shadow map formats decided by C#: cascades and local (spot and point) lights; one solid and one masked pipeline each.
+    this.shadowFormats = options.shadowFormats;
+    const shadowPipelines = (format) => [
       device.createRenderPipeline({ layout: this.shadowPipelineLayout,
         vertex: { module: this.module, entryPoint: "vsShadow", buffers: this.vertexLayout() },
         primitive: { topology: "triangle-list", cullMode: "none" },
-        depthStencil: { format: "depth16unorm", depthWriteEnabled: true, depthCompare: "less" } }),
+        depthStencil: { format, depthWriteEnabled: true, depthCompare: "less" } }),
       device.createRenderPipeline({ layout: this.shadowPipelineLayout,
         vertex: { module: this.module, entryPoint: "vsShadowMasked", buffers: this.vertexLayout() },
         fragment: { module: this.module, entryPoint: "fsShadowMasked", targets: [] },
         primitive: { topology: "triangle-list", cullMode: "none" },
-        depthStencil: { format: "depth16unorm", depthWriteEnabled: true, depthCompare: "less" } })];
+        depthStencil: { format, depthWriteEnabled: true, depthCompare: "less" } })];
+    this.shadowPipelines = { [this.shadowFormats.cascade]: shadowPipelines(this.shadowFormats.cascade) };
+    this.shadowPipelines[this.shadowFormats.local] ??= shadowPipelines(this.shadowFormats.local);
     this.shadowPassBuffer = null;
     this.stats = { draws: 0, fps: 0, frameBytes: 0 };
     this.input();
@@ -256,24 +260,23 @@ class Executor {
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
     if (!this.shadowMap || this.shadowMap.depthOrArrayLayers !== cascadeLayers) {
       this.shadowMap?.destroy();
-      // 16-bit depth keeps four 2048 layers at 32 MB.
-      this.shadowMap = device.createTexture({ size: [this.shadowSize, this.shadowSize, cascadeLayers], format: "depth16unorm", usage });
+      this.shadowMap = device.createTexture({ size: [this.shadowSize, this.shadowSize, cascadeLayers], format: this.shadowFormats.cascade, usage });
       this.bindGroup0 = null; this.outputGroup = null;
     }
     if (!this.pointShadowMap || this.pointShadowMap.width !== pointSize || this.pointShadowMap.depthOrArrayLayers !== pointLayers) {
       this.pointShadowMap?.destroy();
-      this.pointShadowMap = device.createTexture({ size: [pointSize, pointSize, pointLayers], format: "depth16unorm", usage });
+      this.pointShadowMap = device.createTexture({ size: [pointSize, pointSize, pointLayers], format: this.shadowFormats.local, usage });
       this.bindGroup0 = null; this.outputGroup = null;
     }
     if (!this.spotShadowMap || this.spotShadowMap.width !== spotSize || this.spotShadowMap.depthOrArrayLayers !== spotLayers) {
       this.spotShadowMap?.destroy();
-      this.spotShadowMap = device.createTexture({ size: [spotSize, spotSize, spotLayers], format: "depth16unorm", usage });
+      this.spotShadowMap = device.createTexture({ size: [spotSize, spotSize, spotLayers], format: this.shadowFormats.local, usage });
       this.bindGroup0 = null; this.outputGroup = null;
     }
   }
 
   // Draws one shadow pass's casters into a depth layer; masked casters cut their silhouette.
-  shadowPass(encoder, target, pass, words, o, count, SHADOW_DRAW) {
+  shadowPass(encoder, target, pipelines, pass, words, o, count, SHADOW_DRAW) {
     const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
       view: target, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
     shadowPass.setBindGroup(0, this.bindGroup0Shadow);
@@ -282,7 +285,7 @@ class Executor {
     let pipeline = -1;
     for (let i = 0; i < count; i++, o += SHADOW_DRAW) {
       const [p, m, mat, first, instances] = [words[o], words[o + 1], words[o + 2], words[o + 3], words[o + 4]];
-      if (p !== pipeline) { shadowPass.setPipeline(this.shadowPipelines[p]); pipeline = p; }
+      if (p !== pipeline) { shadowPass.setPipeline(pipelines[p]); pipeline = p; }
       shadowPass.setBindGroup(1, this.materials[p ? mat : 0]);
       const g = this.meshes[m];
       g.vertex.forEach((b, slot) => shadowPass.setVertexBuffer(slot, b));
@@ -383,7 +386,8 @@ class Executor {
     for (let c = 0, o = shadowOffset / 4 + passes; c < passes; c++) {
       const target = c < cascades ? layer(this.shadowMap, c) : c < cascades + spots ? layer(this.spotShadowMap, c - cascades)
         : layer(this.pointShadowMap, c - cascades - spots);
-      o = this.shadowPass(encoder, target, c, words, o, words[shadowOffset / 4 + c], SHADOW_DRAW);
+      const pipelines = this.shadowPipelines[c < cascades ? this.shadowFormats.cascade : this.shadowFormats.local];
+      o = this.shadowPass(encoder, target, pipelines, c, words, o, words[shadowOffset / 4 + c], SHADOW_DRAW);
     }
     if (mirrored) reflectionPass(this, encoder, words, reflectionOffset / 4, reflectionDraws, DRAW);
 

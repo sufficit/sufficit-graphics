@@ -149,61 +149,81 @@ internal static partial class WgslShaders
         }
 
         // Point-light cube shadow: the face is the major axis of the light-to-point vector, projected with that face's
-        // matrix from C#. Faces are slightly wider than 90 degrees, so the 3x3 filter stays inside one layer.
-        fn pointShadow(slot: u32, lightPos: vec3f, world: vec3f, n: vec3f) -> f32 {
+        // matrix from C#. Faces are a few texels wider than 90 degrees, so the filter stays inside one layer.
+        fn pointShadow(slot: u32, lightPos: vec3f, world: vec3f, n: vec3f, fine: bool) -> f32 {
           if (slot >= u32(g.pointShadowParams.x)) { return 1.0; }
           let d = world - lightPos;
           let a = abs(d);
           var face = select(5u, 4u, d.z > 0.0);
           if (a.x >= a.y && a.x >= a.z) { face = select(1u, 0u, d.x > 0.0); } else if (a.y >= a.z) { face = select(3u, 2u, d.y > 0.0); }
-          // Texels widen with the distance to the light: so does the normal offset.
-          let lifted = world + n * (g.pointShadowParams.w * max(a.x, max(a.y, a.z)));
-          let p = g.pointShadows[slot * 6u + face] * vec4f(lifted, 1.0);
-          if (p.w <= 0.0) { return 1.0; }
-          let ndc = p.xyz / p.w;
-          if (ndc.z > 1.0) { return 1.0; }
-          let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-          let layer = i32(slot * 6u + face);
-          var sum = 0.0;
-          for (var y = -1; y <= 1; y++) {
-            for (var x = -1; x <= 1; x++) {
-              let tap = clamp(uv + vec2f(f32(x), f32(y)) * g.pointShadowParams.z, vec2f(0.0), vec2f(1.0));
-              sum += textureSampleCompareLevel(pointShadowMap, shadowSampler, tap, layer, ndc.z - g.pointShadowParams.y);
-            }
-          }
-          return sum / 9.0;
+          // A texel's width in metres grows with the distance along the face axis.
+          let receiver = localReceiver(world, n, lightPos, g.pointShadowParams.w * max(a.x, max(a.y, a.z)));
+          let projection = g.pointShadows[slot * 6u + face];
+          let p = projection * vec4f(receiver[0], 1.0);
+          let q = projection * vec4f(receiver[1], 1.0);
+          if (p.w <= 0.0 || q.w <= 0.0) { return 1.0; }
+          let depth = q.z / q.w;
+          if (depth > 1.0) { return 1.0; }
+          let uv = vec2f(p.x / p.w * 0.5 + 0.5, 0.5 - p.y / p.w * 0.5);
+          return localFilter(pointShadowMap, uv, i32(slot * 6u + face), depth, g.pointShadowParams.z, fine);
         }
 
-        // Spot-light shadow: one perspective layer through the cone. Texels widen with the distance to the light, and so
-        // does the normal offset.
-        fn spotShadow(slot: u32, light: Light, world: vec3f, n: vec3f) -> f32 {
+        // Spot-light shadow: one perspective layer through the cone.
+        fn spotShadow(slot: u32, light: Light, world: vec3f, n: vec3f, fine: bool) -> f32 {
           if (slot >= u32(g.spotShadowParams.x)) { return 1.0; }
-          let lifted = world + n * (g.spotShadowParams.w * light.cone.w * distance(world, light.position.xyz));
-          let p = g.spotShadows[slot] * vec4f(lifted, 1.0);
-          if (p.w <= 0.0) { return 1.0; }
-          let ndc = p.xyz / p.w;
-          let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-          if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || ndc.z > 1.0) { return 1.0; }
-          var sum = 0.0;
-          for (var y = -1; y <= 1; y++) {
-            for (var x = -1; x <= 1; x++) {
-              sum += textureSampleCompareLevel(spotShadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * g.spotShadowParams.z, i32(slot), ndc.z - g.spotShadowParams.y);
-            }
-          }
-          return sum / 9.0;
+          let receiver = localReceiver(world, n, light.position.xyz, light.cone.w * max(dot(world - light.position.xyz, light.direction.xyz), 0.0));
+          let projection = g.spotShadows[slot];
+          let p = projection * vec4f(receiver[0], 1.0);
+          let q = projection * vec4f(receiver[1], 1.0);
+          if (p.w <= 0.0 || q.w <= 0.0) { return 1.0; }
+          let depth = q.z / q.w;
+          let uv = vec2f(p.x / p.w * 0.5 + 0.5, 0.5 - p.y / p.w * 0.5);
+          if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || depth > 1.0) { return 1.0; }
+          return localFilter(spotShadowMap, uv, i32(slot), depth, g.spotShadowParams.z, fine);
         }
+
+        // Receiver points for a local-light shadow lookup, from the texel width at the point (m): [0] lifted along the
+        // normal (more at grazing angles), where the map is read, and [1] that point moved towards the light by a
+        // slope-scaled bias, whose depth is compared. Biases in metres along the light ray stay valid with perspective depth.
+        fn localReceiver(world: vec3f, n: vec3f, lightPos: vec3f, texelWorld: f32) -> array<vec3f, 2> {
+          let l = normalize(lightPos - world);
+          let nl = select(1.0, clamp(dot(n, l), 0.0, 1.0), dot(n, n) > 0.5);
+          let sine = sqrt(max(1.0 - nl * nl, 0.0));
+          let slope = min(sine / max(nl, 1e-3), 4.0);
+          let lifted = world + n * (g.localShadowBias.z * texelWorld * sine);
+          return array<vec3f, 2>(lifted, lifted + l * (texelWorld * (g.localShadowBias.x + g.localShadowBias.y * slope)));
+        }
+
+        // Percentage-closer filter over a 16-tap Poisson disc (each tap is a bilinear comparison); coarse lookups (fog
+        // marching) take a single tap.
+        fn localFilter(map: texture_depth_2d_array, uv: vec2f, layer: i32, depth: f32, texel: f32, fine: bool) -> f32 {
+          if (!fine) { return textureSampleCompareLevel(map, shadowSampler, uv, layer, depth); }
+          var sum = 0.0;
+          for (var k = 0; k < 16; k++) {
+            let tap = clamp(uv + poissonDisc[k] * (g.localShadowBias.w * texel), vec2f(0.0), vec2f(1.0));
+            sum += textureSampleCompareLevel(map, shadowSampler, tap, layer, depth);
+          }
+          return sum / 16.0;
+        }
+
+        var<private> poissonDisc: array<vec2f, 16> = array<vec2f, 16>(
+          vec2f(-0.9420, -0.3991), vec2f(0.9456, -0.7689), vec2f(-0.0942, -0.9294), vec2f(0.3450, 0.2939),
+          vec2f(-0.9159, 0.4577), vec2f(-0.8154, -0.8791), vec2f(-0.3828, 0.2768), vec2f(0.9748, 0.7565),
+          vec2f(0.4432, -0.9751), vec2f(0.5374, -0.4737), vec2f(-0.2650, -0.4189), vec2f(0.7920, 0.1909),
+          vec2f(-0.2419, 0.9971), vec2f(-0.8141, 0.9144), vec2f(0.1998, 0.7864), vec2f(0.1438, -0.1410));
 
         // Shadow visibility of light i at a point: the cascades for the shadow light, the spot map or the cube otherwise.
-        fn lightShadow(i: u32, world: vec3f, n: vec3f) -> f32 {
+        // fine: filtered lookup for surfaces; fog marching takes one tap per step for local lights.
+        fn lightShadow(i: u32, world: vec3f, n: vec3f, fine: bool) -> f32 {
           let light = g.lights[i];
           if (i32(i) == i32(g.params.w)) { return shadow(world, n); }
-          return localShadow(light, world, n);
+          return localShadow(light, world, n, fine);
         }
 
         // Shadow visibility of a point or spot light (its slots are in cone.y and cone.z).
-        fn localShadow(light: Light, world: vec3f, n: vec3f) -> f32 {
-          if (light.position.w == 1.0 && light.cone.y > 0.5) { return pointShadow(u32(light.cone.y + 0.5) - 1u, light.position.xyz, world, n); }
-          if (light.position.w == 2.0 && light.cone.z > 0.5) { return spotShadow(u32(light.cone.z + 0.5) - 1u, light, world, n); }
+        fn localShadow(light: Light, world: vec3f, n: vec3f, fine: bool) -> f32 {
+          if (light.position.w == 1.0 && light.cone.y > 0.5) { return pointShadow(u32(light.cone.y + 0.5) - 1u, light.position.xyz, world, n, fine); }
+          if (light.position.w == 2.0 && light.cone.z > 0.5) { return spotShadow(u32(light.cone.z + 0.5) - 1u, light, world, n, fine); }
           return 1.0;
         }
 

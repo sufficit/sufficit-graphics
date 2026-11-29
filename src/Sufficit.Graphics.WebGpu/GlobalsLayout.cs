@@ -38,11 +38,12 @@ internal static class GlobalsLayout
             "x far split (distance from the camera), y normal offset (m), z blend band (m)"),
         ("ao", "vec4f", Vec4, "ambient occlusion: x strength, y radius (m)"),
         ("bloom", "vec4f", Vec4, "x intensity, y threshold (linear luminance), z knee (fraction of the threshold), w scatter"),
-        ("pointShadowParams", "vec4f", Vec4, "x shadowed point lights, y depth bias, z texel (1 / face size), w normal offset per metre"),
+        ("pointShadowParams", "vec4f", Vec4, "x shadowed point lights, z texel (1 / face size), w texel width per metre from the light"),
         ("pointShadows", $"array<mat4x4f, {FrameBuilder.MaxPointShadows * 6}>", Mat4 * FrameBuilder.MaxPointShadows * 6,
             "six face projections per shadowed point light (+X, -X, +Y, -Y, +Z, -Z)"),
-        ("spotShadowParams", "vec4f", Vec4, "x shadowed spot lights, y depth bias, z texel (1 / map size), w normal bias (texels)"),
+        ("spotShadowParams", "vec4f", Vec4, "x shadowed spot lights, z texel (1 / map size)"),
         ("spotShadows", $"array<mat4x4f, {FrameBuilder.MaxSpotShadows}>", Mat4 * FrameBuilder.MaxSpotShadows, "one projection per shadowed spot light"),
+        ("localShadowBias", "vec4f", Vec4, "point and spot lights, in texels: x depth bias, y slope bias, z normal offset, w filter radius"),
     ];
 
     /// <summary>Offsets in 32-bit words from the start of the block.</summary>
@@ -52,7 +53,8 @@ internal static class GlobalsLayout
         InverseViewProj = Offset("inverseViewProj"), Wind = Offset("wind"), WindParams = Offset("windParams"), Weather = Offset("weather"),
         Fog = Offset("fog"), FogParams = Offset("fogParams"), ClipPlane = Offset("clipPlane"), Cascades = Offset("cascades"),
         CascadeInfo = Offset("cascadeInfo"), Ao = Offset("ao"), Bloom = Offset("bloom"), PointShadowParams = Offset("pointShadowParams"),
-        PointShadows = Offset("pointShadows"), SpotShadowParams = Offset("spotShadowParams"), SpotShadows = Offset("spotShadows");
+        PointShadows = Offset("pointShadows"), SpotShadowParams = Offset("spotShadowParams"), SpotShadows = Offset("spotShadows"),
+        LocalShadowBias = Offset("localShadowBias");
 
     /// <summary>Size of one light in words (see the WGSL <c>Light</c> struct).</summary>
     internal const int Light = LightWords;

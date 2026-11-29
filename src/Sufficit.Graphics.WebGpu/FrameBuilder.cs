@@ -27,6 +27,18 @@ internal sealed partial class FrameBuilder
 
     /// <summary>Depth clear value matching <see cref="DepthCompare"/> (the far plane).</summary>
     internal const float DepthClear = 0;
+
+    /// <summary>
+    /// Shadow map formats: 16-bit cascades (four 2048 layers in 32 MB); 32-bit float for spot and point lights, whose
+    /// perspective depth loses precision with distance in 16 bits.
+    /// </summary>
+    internal const string CascadeShadowFormat = "depth16unorm", LocalShadowFormat = "depth32float";
+
+    /// <summary>
+    /// Spot and point-light shadow biases, in texels at the receiver: constant and slope-scaled depth bias along the light
+    /// ray, and the radius of the Poisson filter. The normal offset is <see cref="SceneLighting.ShadowNormalBias"/>.
+    /// </summary>
+    internal const float LocalShadowDepthBias = 1, LocalShadowSlopeBias = 1, LocalShadowFilterRadius = 1.5f;
     private readonly Scene _scene;
     private readonly Scene _source;
     private readonly GpuResources _resources;

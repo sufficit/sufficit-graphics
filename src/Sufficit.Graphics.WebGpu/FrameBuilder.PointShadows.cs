@@ -8,6 +8,10 @@ internal sealed partial class FrameBuilder
     /// <summary>Most point lights with cube shadows in one frame (six layers each).</summary>
     internal const int MaxPointShadows = 4;
 
+    // Faces are widened so that three texels on each side lie beyond 90°: the Poisson filter (1.5 texels, plus the bilinear
+    // footprint) stays inside one face.
+    private const float PointFaceMargin = 6;
+
     // Face directions and up vectors in the shader's order (+X, -X, +Y, -Y, +Z, -Z); the shader picks the face by the
     // major axis and projects with that face's matrix, so the up vectors only need to be consistent.
     private static readonly (Vector3 Forward, Vector3 Up)[] CubeFaces =
@@ -19,7 +23,7 @@ internal sealed partial class FrameBuilder
     /// <summary>
     /// Picks up to <see cref="SceneLighting.PointShadows"/> point lights whose reach is on screen, strongest first
     /// (intensity over the squared distance to the camera), and builds the six face projections of each. Faces are
-    /// slightly wider than 90° so the 3x3 filter never reads past a face edge.
+    /// three texels per side wider than 90° so the filter never reads past a face edge.
     /// </summary>
     private List<PointShadow> PreparePointShadows(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
     {
@@ -39,7 +43,7 @@ internal sealed partial class FrameBuilder
         }
         candidates.Sort(static (a, b) => b.Score.CompareTo(a.Score));
         var size = Math.Max(16, lighting.PointShadowMapSize);
-        var fov = 2 * MathF.Atan(1 + 3f / size);
+        var fov = 2 * MathF.Atan(1 + PointFaceMargin / size);
         foreach (var (index, node, position, reach, _) in candidates.Take(budget))
         {
             var projection = Matrix4x4.CreatePerspectiveFieldOfView(fov, 1, Math.Max(.02f, reach * .005f), reach);
@@ -63,7 +67,7 @@ internal sealed partial class FrameBuilder
     private static bool IsFixture(Item item, PointShadow light) =>
         ReferenceEquals(item.Node, light.Node) || ReferenceEquals(item.Node, light.Node.Parent);
 
-    /// <summary>Normal offset of a point-light shadow per metre of distance to the light: texels widen linearly.</summary>
-    private static float PointNormalOffset(SceneLighting lighting) =>
-        lighting.ShadowNormalBias * 2 * (1 + 3f / Math.Max(16, lighting.PointShadowMapSize)) / Math.Max(16, lighting.PointShadowMapSize);
+    /// <summary>Width of a point-light shadow texel per metre along the face axis: texels widen linearly with distance.</summary>
+    internal static float PointTexelPerMetre(SceneLighting lighting) =>
+        2 * (1 + PointFaceMargin / Math.Max(16, lighting.PointShadowMapSize)) / Math.Max(16, lighting.PointShadowMapSize);
 }

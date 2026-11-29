@@ -46,9 +46,10 @@ internal sealed partial class FrameBuilder
                 PointSlot(pointShadows, i), spot, spot > 0 ? spotShadows[spot - 1].TexelPerMetre : 0);
             count++;
         }
-        Set(g, GlobalsLayout.SpotShadowParams, new Vector4(spotShadows.Count, lighting.ShadowBias * .1f, 1f / Math.Max(16, lighting.SpotShadowMapSize), lighting.ShadowNormalBias));
+        Set(g, GlobalsLayout.SpotShadowParams, new Vector4(spotShadows.Count, 0, 1f / Math.Max(16, lighting.SpotShadowMapSize), 0));
+        Set(g, GlobalsLayout.LocalShadowBias, new Vector4(LocalShadowDepthBias, LocalShadowSlopeBias, lighting.ShadowNormalBias, LocalShadowFilterRadius));
         for (var s = 0; s < spotShadows.Count; s++) Write(g.Slice(GlobalsLayout.SpotShadows + s * 16, 16), spotShadows[s].Matrix);
-        Set(g, GlobalsLayout.PointShadowParams, new Vector4(pointShadows.Count, lighting.ShadowBias * .1f, 1f / Math.Max(16, lighting.PointShadowMapSize), PointNormalOffset(lighting)));
+        Set(g, GlobalsLayout.PointShadowParams, new Vector4(pointShadows.Count, 0, 1f / Math.Max(16, lighting.PointShadowMapSize), PointTexelPerMetre(lighting)));
         for (var p = 0; p < pointShadows.Count; p++)
             for (var f = 0; f < 6; f++) Write(g.Slice(GlobalsLayout.PointShadows + (p * 6 + f) * 16, 16), pointShadows[p].Faces[f]);
         Set(g, GlobalsLayout.Params, new Vector4(lighting.Exposure, 1 / lighting.Gamma, count, shadow.LightIndex));

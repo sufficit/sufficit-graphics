@@ -86,4 +86,24 @@ public class WebGpuSpotShadowTests
             Assert.True(Vector3.Distance(center, rim) <= radius + 1e-3f);
         }
     }
+
+    [Fact]
+    public void LocalShadowsUseFloatDepthAndTexelScaledBiases()
+    {
+        Assert.Equal("depth32float", FrameBuilder.LocalShadowFormat);
+        Assert.Equal("depth16unorm", FrameBuilder.CascadeShadowFormat);
+        var scene = Lamps((new(0, 5, 0), 100));
+        var lighting = new SceneLighting { PointShadowMapSize = 256, ShadowNormalBias = 2 };
+        var p = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(new OrbitCamera { Radius = 14, Beta = 1.1f }, 1, lighting));
+        Assert.Equal(1f / 1024, p.Words[G + GlobalsLayout.SpotShadowParams + 2], 6);
+        Assert.Equal(2 * (1 + 6f / 256) / 256, p.Words[G + GlobalsLayout.PointShadowParams + 3], 6);   // point texel width per metre
+        Assert.Equal(FrameBuilder.LocalShadowDepthBias, p.Words[G + GlobalsLayout.LocalShadowBias]);
+        Assert.Equal(FrameBuilder.LocalShadowSlopeBias, p.Words[G + GlobalsLayout.LocalShadowBias + 1]);
+        Assert.Equal(2, p.Words[G + GlobalsLayout.LocalShadowBias + 2]);
+        Assert.Equal(FrameBuilder.LocalShadowFilterRadius, p.Words[G + GlobalsLayout.LocalShadowBias + 3]);
+        // The spot's texel width per metre matches its projection: 2 tan(fov / 2) / size.
+        var clip = Vector4.Transform(new Vector4(.1f, 4, 0, 1), p.ShadowPassMatrix(0));   // 1 m below the lamp, 10 cm aside
+        var tan = .1f / new Vector2(clip.X / clip.W, clip.Y / clip.W).Length();
+        Assert.Equal(2 * tan / 1024, p.Words[G + 52 + 15], 5);
+    }
 }
