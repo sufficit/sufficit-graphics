@@ -4,6 +4,24 @@ internal static partial class WgslShaders
 {
     // KHR material layers: clear coat (GGX, F0 0.04), sheen (Charlie distribution, Neubelt visibility) and transmission.
     private const string Layers = """
+        // Shadow pass for alpha-masked casters: cut the silhouette with the base colour alpha.
+        struct MaskedShadowOut { @builtin(position) clip: vec4f, @location(0) uv: vec2f };
+
+        @vertex fn vsShadowMasked(v: VIn) -> MaskedShadowOut {
+          var out: MaskedShadowOut;
+          out.clip = g.shadowViewProj * deform(v, objects[instances[v.instance]])[0];
+          out.uv = v.uv;
+          return out;
+        }
+
+        @fragment fn fsShadowMasked(in: MaskedShadowOut) {
+          let uvBase = vec2f(dot(m.uv0.xyz, vec3f(in.uv, 1.0)), dot(m.uv1.xyz, vec3f(in.uv, 1.0)));
+          var alpha = m.baseColor.a;
+          let sampled = textureSample(baseTex, samp, uvBase).a;
+          if (m.has.x > 0.5) { alpha *= sampled; }
+          if (alpha < m.flags.y) { discard; }
+        }
+
         fn fresnel(f0: vec3f, f90: f32, cosine: f32) -> vec3f { return f0 + (vec3f(f90) - f0) * pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0); }
 
         fn ggxSpecular(n: vec3f, v: vec3f, l: vec3f, roughness: f32) -> f32 {

@@ -5,28 +5,34 @@ namespace Sufficit.Graphics.WebGpu;
 
 internal sealed partial class FrameBuilder
 {
-    // Shadow light: the default sun when the scene has no lights, else the first directional light, else the first spot
-    // light (perspective projection through its cone).
-    private ShadowSetup PrepareShadow(SceneLighting lighting, List<Node> lights, BoundingBox casters)
+    // Shadow light: the default sun when the scene has no lights, else the first directional light (cascades), else the
+    // first spot light (one perspective projection through its cone).
+    private ShadowSetup PrepareShadow(SceneLighting lighting, List<Node> lights, BoundingBox casters, OrbitCamera camera, float aspect)
     {
-        if (lighting.Shadows && !lights.Any(l => l.Light!.Kind == LightKind.Directional) && !(lights.Count == 0 && lighting.SunIntensity > 0))
-        {
-            var spotIndex = lights.FindIndex(l => l.Light!.Kind == LightKind.Spot);
-            if (spotIndex >= 0) return SpotShadow(lights[spotIndex], spotIndex, casters);
-        }
-        Vector3? direction = null;
-        var index = -1;
-        if (lights.Count == 0 && lighting.SunIntensity > 0) (direction, index) = (Vector3.Normalize(lighting.SunDirection), 0);
-        else
-            for (var i = 0; i < lights.Count; i++)
-                if (lights[i].Light!.Kind == LightKind.Directional)
-                {
-                    (direction, index) = (Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, World(lights[i]))), i);
-                    break;
-                }
-        if (!lighting.Shadows || direction is null) return new ShadowSetup(false, index, Matrix4x4.Identity, 0);
-        var matrix = ShadowMatrix(direction.Value, casters, out var radius);
-        return new ShadowSetup(true, index, matrix, radius);
+        if (!lighting.Shadows) return ShadowSetup.Disabled(-1);
+        if (lights.Count == 0)
+            return lighting.SunIntensity > 0 ? Cascades(0, Vector3.Normalize(lighting.SunDirection), camera, aspect, lighting, casters) : ShadowSetup.Disabled(-1);
+        for (var i = 0; i < lights.Count; i++)
+            if (lights[i].Light!.Kind == LightKind.Directional)
+                return Cascades(i, Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, World(lights[i]))), camera, aspect, lighting, casters);
+        var spotIndex = lights.FindIndex(l => l.Light!.Kind == LightKind.Spot);
+        return spotIndex >= 0 ? SpotShadow(lights[spotIndex], spotIndex, casters, lighting) : ShadowSetup.Disabled(-1);
+    }
+
+    private ShadowSetup SpotShadow(Node node, int index, BoundingBox casters, SceneLighting lighting)
+    {
+        var world = World(node);
+        var position = world.Translation;
+        var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
+        var light = node.Light!;
+        var reach = light.Range ?? (casters.IsEmpty ? 50 : Vector3.Distance(position, casters.Center) + casters.Size.Length() * .5f);
+        var up = MathF.Abs(Vector3.Dot(direction, Vector3.UnitY)) > .99f ? Vector3.UnitX : Vector3.UnitY;
+        var view = Matrix4x4.CreateLookAt(position, position + direction, up);
+        var fov = Math.Clamp(light.OuterConeAngle * 2 + .1f, .1f, 3f);
+        var matrix = view * Matrix4x4.CreatePerspectiveFieldOfView(fov, 1, Math.Max(.05f, reach * .002f), Math.Max(1, reach));
+        // Texel for the normal offset: the cone width a third of the way into its reach.
+        var texel = 2 * MathF.Tan(fov / 2) * reach / 3 / lighting.ShadowMapSize;
+        return new ShadowSetup(true, index, [matrix], [float.MaxValue], [texel], Perspective: true);
     }
 
     // Globals layout (floats): 0 viewProj, 16 cameraPos, 20 sky (w: tone mapping), 24 ground, 28 params (exposure, 1/gamma, lights, shadow light),
@@ -57,12 +63,19 @@ internal sealed partial class FrameBuilder
         }
         Set(g, 28, new Vector4(lighting.Exposure, 1 / lighting.Gamma, count, shadow.LightIndex));
 
+        // 32 shadow matrix of the pass (cascade 0 here; each cascade's globals copy overrides it), 48 shadow params
+        // (bias, cascade count, texel, enabled), 264 cascade matrices, 328 cascade info (far split, normal offset).
         var enabled = shadow.Enabled && shadowsDrawn;
-        if (enabled) Write(g.Slice(32, 16), shadow.Matrix);
-        var texelWorld = enabled ? 2 * shadow.Radius / lighting.ShadowMapSize : 0;
+        var cascades = enabled ? shadow.Matrices.Length : 0;
+        if (enabled) Write(g.Slice(32, 16), shadow.Matrices[0]);
         // Perspective depth is non-linear: a tenth of the bias, the normal offset does the rest.
         var bias = shadow.Perspective ? lighting.ShadowBias * .1f : lighting.ShadowBias;
-        Set(g, 48, new Vector4(bias, lighting.ShadowNormalBias * texelWorld, 1f / lighting.ShadowMapSize, enabled ? 1 : 0));
+        Set(g, 48, new Vector4(bias, cascades, 1f / lighting.ShadowMapSize, enabled ? 1 : 0));
+        for (var i = 0; i < cascades; i++)
+        {
+            Write(g.Slice(264 + i * 16, 16), shadow.Matrices[i]);
+            Set(g, 328 + i * 4, new Vector4(shadow.Splits[i], lighting.ShadowNormalBias * shadow.TexelWorld[i], 0, 0));
+        }
 
         Set(g, 180, new Vector4(lighting.Background, lighting.ShowEnvironment ? 1 : 0));
         Set(g, 184, new Vector4(lighting.EnvironmentIntensity, Math.Max(0, lighting.EnvironmentMipLevels - 1), ibl ? 1 : 0, lighting.EnvironmentRotation));
@@ -78,21 +91,6 @@ internal sealed partial class FrameBuilder
         Set(g, 252, new Vector4(weather.FogColor, weather.FogDensity));
         Set(g, 256, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, 0, 0));
         Set(g, 260, Vector4.Zero);
-    }
-
-    private ShadowSetup SpotShadow(Node node, int index, BoundingBox casters)
-    {
-        var world = World(node);
-        var position = world.Translation;
-        var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
-        var light = node.Light!;
-        var reach = light.Range ?? (casters.IsEmpty ? 50 : Vector3.Distance(position, casters.Center) + casters.Size.Length() * .5f);
-        var up = MathF.Abs(Vector3.Dot(direction, Vector3.UnitY)) > .99f ? Vector3.UnitX : Vector3.UnitY;
-        var view = Matrix4x4.CreateLookAt(position, position + direction, up);
-        var fov = Math.Clamp(light.OuterConeAngle * 2 + .1f, .1f, 3f);
-        var matrix = view * Matrix4x4.CreatePerspectiveFieldOfView(fov, 1, Math.Max(.05f, reach * .002f), Math.Max(1, reach));
-        // Radius for the normal offset: the cone half-width a third of the way into its reach.
-        return new ShadowSetup(true, index, matrix, MathF.Tan(fov / 2) * reach / 3, Perspective: true);
     }
 
     private static void WriteLight(Span<float> d, int kind, Vector3 position, Vector3 direction, float range, Vector3 radiance, float innerCos, float outerCos)

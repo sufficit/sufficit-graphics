@@ -33,9 +33,10 @@ public class WebGpuTests
         Assert.Equal(FrameBuilder.ObjectWords, p.Header(8));
         Assert.Equal(3, p.Header(1));  // draws
         Assert.Equal(3, p.Header(2));  // one slot per (node, primitive), sent on the first frame
-        Assert.Equal(1, p.Header(5));  // shadow casters: only the opaque box
+        Assert.Equal(3, p.Header(21)); // three shadow cascades
+        Assert.Equal(3, p.Header(5));  // shadow casters: only the opaque box, once per cascade
         Assert.Equal(3, p.Header(7));  // instances drawn
-        Assert.Equal(4, p.Header(19)); // instance indices: 3 drawn + 1 shadow caster, no duplicated objects
+        Assert.Equal(6, p.Header(19)); // instance indices: 3 drawn + 3 shadow (one per cascade), no duplicated objects
         Assert.Equal(64, p.Header(18));
         // Camera position sits in the globals after the view-projection matrix.
         Assert.Equal(10, p.Words[FrameBuilder.HeaderWords + 18], 3);
@@ -88,7 +89,7 @@ public class WebGpuTests
 
         var quiet = new PacketReader(builder.Build(camera, 1, new SceneLighting()));
         Assert.Equal(0, quiet.Header(2));
-        Assert.True(quiet.Words.Length < first.Words.Length / 5);
+        Assert.True(quiet.Words.Length < first.Words.Length / 3);
 
         scene.Nodes[7].Translation += new Vector3(0, 1, 0);  // tree 7 and its crown move
         var moved = new PacketReader(builder.Build(camera, 1, new SceneLighting()));

@@ -14,7 +14,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 24, GlobalWords = 264, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
+    internal const int HeaderWords = 24, GlobalWords = 344, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
     private readonly Scene _scene;
     private readonly Scene _source;
     private readonly GpuResources _resources;
@@ -52,8 +52,7 @@ internal sealed partial class FrameBuilder
         var lights = _lights.Where(IsVisible).Take(MaxLights).ToList();
         var joints = new List<Matrix4x4>();
         var items = Collect(view, joints, out var sceneBounds);
-        var shadow = PrepareShadow(lighting, lights, sceneBounds);
-        var shadowFrustum = shadow.Enabled ? Frustum.FromMatrix(shadow.Matrix) : default;
+        var shadow = PrepareShadow(lighting, lights, sceneBounds, camera, aspect);
         var weights = new List<float>();
         WriteSlots(items, weights);
         var instances = new List<uint>();
@@ -70,18 +69,25 @@ internal sealed partial class FrameBuilder
             instances.Add((uint)item.Slot);
             draws.AddRange([(uint)item.Pipeline, (uint)item.Mesh, (uint)item.Material, first, 1]);
         }
-        // Shadow casters: their own culling against the light frustum, batched by mesh (one depth-only pipeline).
+        // Shadow casters per cascade: culled by the cascade's frustum, batched by (masked material, mesh). Alpha-masked
+        // casters keep their material so the shadow pipeline can cut their silhouettes.
+        var shadowCounts = new List<uint>();
         if (shadow.Enabled)
-        {
-            var casters = new List<Item>(items.Count);
-            foreach (var item in items) if (!item.Blend && CastsShadow(item.Node, item.Primitive) && shadowFrustum.Intersects(item.Bounds)) casters.Add(item);
-            casters.Sort(static (a, b) => a.Mesh - b.Mesh);
-            foreach (var (start, count) in Runs(casters, static (a, b) => a.Mesh == b.Mesh))
+            foreach (var matrix in shadow.Matrices)
             {
-                var first = AddInstances(casters, start, count, instances);
-                shadowDraws.AddRange([(uint)casters[start].Mesh, first, (uint)count]);
+                var frustum = Frustum.FromMatrix(matrix);
+                var casters = new List<Item>(items.Count);
+                foreach (var item in items) if (!item.Blend && CastsShadow(item.Node, item.Primitive) && frustum.Intersects(item.Bounds)) casters.Add(item);
+                casters.Sort(static (a, b) => ShadowKey(a) != ShadowKey(b) ? ShadowKey(a) - ShadowKey(b) : a.Mesh - b.Mesh);
+                var before = shadowDraws.Count;
+                foreach (var (start, count) in Runs(casters, static (a, b) => ShadowKey(a) == ShadowKey(b) && a.Mesh == b.Mesh))
+                {
+                    var first = AddInstances(casters, start, count, instances);
+                    var masked = ShadowKey(casters[start]) >= 0;
+                    shadowDraws.AddRange([masked ? 1u : 0u, (uint)casters[start].Mesh, (uint)Math.Max(0, ShadowKey(casters[start])), first, (uint)count]);
+                }
+                shadowCounts.Add((uint)((shadowDraws.Count - before) / ShadowDrawWords));
             }
-        }
         var water = CollectWater(cameraFrustum);
         var reflection = PrepareReflection(water, view, camera.Projection(aspect), camera.Position, items, instances);
         if (full) _slots.MarkAll();
@@ -89,18 +95,19 @@ internal sealed partial class FrameBuilder
         var objectCount = runs.Sum(r => r.Count);
         LastInstances = Enumerable.Range(0, draws.Count / DrawWords).Sum(d => (int)draws[d * DrawWords + 4]);
         var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;
-        var words = new float[HeaderWords + GlobalWords + reflectionGlobals + runs.Count * 2 + objectCount * ObjectWords + joints.Count * 16
+        var cascadeGlobals = shadowCounts.Count * GlobalWords;
+        var words = new float[HeaderWords + GlobalWords + reflectionGlobals + cascadeGlobals + shadowCounts.Count + runs.Count * 2 + objectCount * ObjectWords + joints.Count * 16
             + weights.Count + instances.Count + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words];
         // Self-describing header: 0 header size, 1 draws, 2 updated objects, 3 joints, 4 weights, 5 shadow draws,
         // 6 globals size, 7 instances drawn, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws,
         // 12 water surfaces, 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present,
         // 16 rain drops, 17 object update runs, 18 object slot capacity, 19 instance indices, 20 opaque scene copy needed,
-        // 21 to 23 reserved.
+        // 21 shadow cascades rendered, 22 to 23 reserved.
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
             (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
             RainDrops(_source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count,
-            water.Count > 0 || items.Any(i => i.Blend && i.Primitive.Material?.TransmissionFactor > 0) ? 1u : 0u, 0, 0, 0);
+            water.Count > 0 || items.Any(i => i.Blend && i.Primitive.Material?.TransmissionFactor > 0) ? 1u : 0u, (uint)shadowCounts.Count, 0, 0);
         var shadowsDrawn = shadowDraws.Count > 0;
         WriteGlobals(words.AsSpan(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowsDrawn);
         var offset = HeaderWords + GlobalWords;
@@ -110,6 +117,13 @@ internal sealed partial class FrameBuilder
             WriteGlobals(mirrored, reflection.ViewProj, reflection.Eye, lighting, lights, shadow, shadowsDrawn);
             // Keep only what is above the water (a few centimetres of overlap hide the seam at the shore).
             Set(mirrored, 260, new Vector4(0, 1, 0, -reflection.Level + .05f));
+            offset += GlobalWords;
+        }
+        // One globals block per cascade: the main block with that cascade's matrix as the shadow-pass projection.
+        for (var i = 0; i < shadowCounts.Count; i++)
+        {
+            words.AsSpan(HeaderWords, GlobalWords).CopyTo(words.AsSpan(offset, GlobalWords));
+            Write(words.AsSpan(offset + 32, 16), shadow.Matrices[i]);
             offset += GlobalWords;
         }
         // Object updates: runs of [start, count, count entries], only the slots whose content changed.
@@ -125,6 +139,7 @@ internal sealed partial class FrameBuilder
         offset += weights.Count;
         foreach (var value in instances) words[offset++] = BitConverter.UInt32BitsToSingle(value);
         foreach (var value in draws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
+        foreach (var value in shadowCounts) words[offset++] = BitConverter.UInt32BitsToSingle(value);
         foreach (var value in shadowDraws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
         foreach (var value in reflection.Draws) words[offset++] = BitConverter.UInt32BitsToSingle(value);
         foreach (var (surface, objectIndex) in water)
@@ -271,6 +286,9 @@ internal sealed partial class FrameBuilder
         }
         return box;
     }
+
+    // Material id for alpha-masked casters (their silhouette is cut in the shadow pass), -1 for solid ones.
+    private static int ShadowKey(Item item) => item.Primitive.Material?.AlphaMode == AlphaMode.Mask ? item.Material : -1;
 
     // Only filled triangles cast shadows; the helper ground plane only receives them.
     private static bool CastsShadow(Node node, MeshPrimitive primitive) =>

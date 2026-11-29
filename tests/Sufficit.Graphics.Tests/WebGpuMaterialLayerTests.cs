@@ -36,6 +36,6 @@ public class WebGpuMaterialLayerTests
         Assert.Equal(1, p.Header(14));              // only the wall is opaque
         Assert.Equal(2, p.Header(1));
         Assert.Contains(resources.Pipelines, pipeline => pipeline.Blend);
-        Assert.Equal(1, p.Header(5));               // the glass is not a shadow caster
+        Assert.Equal(p.Header(21), p.Header(5));    // the wall casts once per cascade; the glass is not a shadow caster
     }
 }

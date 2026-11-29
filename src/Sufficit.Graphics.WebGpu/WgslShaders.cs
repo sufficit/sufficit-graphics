@@ -27,6 +27,8 @@ internal static partial class WgslShaders
           fog: vec4f,          // rgb fog colour, w density at y = 0
           fogParams: vec4f,    // x anisotropy, y height falloff (m)
           clipPlane: vec4f,    // reflection pass: keep dot(n, p) + d >= 0 (zero vector disables)
+          cascades: array<mat4x4f, 4>,     // light projection per shadow cascade
+          cascadeInfo: array<vec4f, 4>,    // x far split (distance from the camera), y normal offset (m)
         };
         struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // wind: bend, base y, reference height, flutter
         struct Material {
@@ -43,7 +45,7 @@ internal static partial class WgslShaders
         @group(0) @binding(2) var<storage, read> joints: array<mat4x4f>;
         @group(0) @binding(3) var<storage, read> deltas: array<vec4f>;
         @group(0) @binding(4) var<storage, read> weights: array<f32>;
-        @group(0) @binding(5) var shadowMap: texture_depth_2d;
+        @group(0) @binding(5) var shadowMap: texture_depth_2d_array;
         @group(0) @binding(6) var shadowSampler: sampler_comparison;
         @group(0) @binding(7) var specularEnv: texture_cube<f32>;
         @group(0) @binding(8) var envSampler: sampler;
@@ -115,16 +117,25 @@ internal static partial class WgslShaders
             + c[7].rgb * (1.092548 * n.x * n.z) + c[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y)), vec3f(0.0));
         }
 
+        // Cascaded lookup: the cascade is picked by distance to the camera; 3x3 PCF in its layer of the shadow array.
         fn shadow(world: vec3f, n: vec3f) -> f32 {
           if (g.shadowParams.w < 0.5) { return 1.0; }
-          let p = g.shadowViewProj * vec4f(world + n * g.shadowParams.y, 1.0);
+          let count = u32(g.shadowParams.y);
+          let distanceToCamera = distance(world, g.cameraPos.xyz);
+          var c = 0u;
+          loop {
+            if (c + 1u >= count || distanceToCamera <= g.cascadeInfo[c].x) { break; }
+            c += 1u;
+          }
+          if (distanceToCamera > g.cascadeInfo[count - 1u].x) { return 1.0; }
+          let p = g.cascades[c] * vec4f(world + n * g.cascadeInfo[c].y, 1.0);
           let ndc = p.xyz / p.w;
           let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
           if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || ndc.z > 1.0) { return 1.0; }
           var sum = 0.0;
           for (var y = -1; y <= 1; y++) {
             for (var x = -1; x <= 1; x++) {
-              sum += textureSampleCompareLevel(shadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * g.shadowParams.z, ndc.z - g.shadowParams.x);
+              sum += textureSampleCompareLevel(shadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * g.shadowParams.z, i32(c), ndc.z - g.shadowParams.x);
             }
           }
           return sum / 9.0;

@@ -25,7 +25,7 @@ class Executor {
     this.layout0 = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, buffer: { type: "uniform" } },
       storage(1), storage(2), storage(3), storage(4),
-      { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth" } },
+      { binding: 5, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } },
       { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "comparison" } },
       { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { viewDimension: "cube" } },
       { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
@@ -38,9 +38,10 @@ class Executor {
     this.outputPipeline = device.createRenderPipeline({ layout: "auto", vertex: { module: this.outputModule, entryPoint: "vsOutput" },
       fragment: { module: this.outputModule, entryPoint: "fsOutput", targets: [{ format }] } });
     this.shadowSize = options.shadowMapSize || 2048;
-    this.shadowMap = device.createTexture({ size: [this.shadowSize, this.shadowSize], format: "depth32float", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    // One layer per shadow cascade (16-bit depth keeps four 2048 layers at 32 MB).
+    this.shadowMap = device.createTexture({ size: [this.shadowSize, this.shadowSize, 4], format: "depth16unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     // The shadow pass cannot sample the map it renders into: it binds a 1x1 stand-in instead.
-    this.shadowStandIn = device.createTexture({ size: [1, 1], format: "depth32float", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    this.shadowStandIn = device.createTexture({ size: [1, 1, 1], format: "depth16unorm", usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     this.shadowSampler = device.createSampler({ compare: "less", magFilter: "linear", minFilter: "linear" });
     this.morphBuffer = device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     const tex = (binding) => ({ binding, visibility: GPUShaderStage.FRAGMENT, texture: {} });
@@ -55,10 +56,17 @@ class Executor {
     this.defaultSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" });
     this.objectBuffer = null; this.jointBuffer = null; this.weightBuffer = null; this.bindGroup0 = null;
     initWater(this, options);
-    this.shadowPipeline = device.createRenderPipeline({ layout: this.pipelineLayout,
-      vertex: { module: this.module, entryPoint: "vsShadow", buffers: this.vertexLayout() },
-      primitive: { topology: "triangle-list", cullMode: "none" },
-      depthStencil: { format: "depth32float", depthWriteEnabled: true, depthCompare: "less" } });
+    this.shadowPipelines = [
+      device.createRenderPipeline({ layout: this.pipelineLayout,
+        vertex: { module: this.module, entryPoint: "vsShadow", buffers: this.vertexLayout() },
+        primitive: { topology: "triangle-list", cullMode: "none" },
+        depthStencil: { format: "depth16unorm", depthWriteEnabled: true, depthCompare: "less" } }),
+      device.createRenderPipeline({ layout: this.pipelineLayout,
+        vertex: { module: this.module, entryPoint: "vsShadowMasked", buffers: this.vertexLayout() },
+        fragment: { module: this.module, entryPoint: "fsShadowMasked", targets: [] },
+        primitive: { topology: "triangle-list", cullMode: "none" },
+        depthStencil: { format: "depth16unorm", depthWriteEnabled: true, depthCompare: "less" } })];
+    this.cascadeGlobals = [0, 1, 2, 3].map(() => device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.stats = { draws: 0, fps: 0, frameBytes: 0 };
     this.input();
     this.loop();
@@ -234,14 +242,17 @@ class Executor {
     const [runs, capacity, instanceCount] = [words[17], words[18], words[19]];
     // Water and transmissive materials refract a copy of the opaque scene: split the main pass around the copy.
     const split = waters > 0 || words[20] === 1;
+    const cascades = words[21];
     this.ensureGlobals(GLOBALS * 4);
-    const objectOffset = (HEADER + GLOBALS * (1 + mirrored)) * 4, jointOffset = objectOffset + (runs * 2 + objects * OBJECT) * 4;
+    const objectOffset = (HEADER + GLOBALS * (1 + mirrored + cascades)) * 4, jointOffset = objectOffset + (runs * 2 + objects * OBJECT) * 4;
     const weightOffset = jointOffset + joints * 64, instanceOffset = weightOffset + weightCount * 4;
     const drawOffset = instanceOffset + instanceCount * 4, shadowOffset = drawOffset + draws * DRAW * 4;
-    const reflectionOffset = shadowOffset + shadowDraws * SHADOW_DRAW * 4, waterOffset = reflectionOffset + reflectionDraws * DRAW * 4;
+    const reflectionOffset = shadowOffset + (cascades + shadowDraws * SHADOW_DRAW) * 4, waterOffset = reflectionOffset + reflectionDraws * DRAW * 4;
     const device = this.device;
     device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
     if (mirrored) device.queue.writeBuffer(this.reflectionGlobals, 0, packet, (HEADER + GLOBALS) * 4, GLOBALS * 4);
+    for (let i = 0; i < cascades; i++)
+      device.queue.writeBuffer(this.cascadeGlobals[i], 0, packet, (HEADER + GLOBALS * (1 + mirrored + i)) * 4, GLOBALS * 4);
     // The object buffer holds every slot; C# picks the capacity and resends all slots when it changes.
     const slotsBytes = capacity * OBJECT * 4;
     let grew = false;
@@ -261,9 +272,11 @@ class Executor {
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
         { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } },
         { binding: 11, resource: this.sceneColor.createView() }];
-      this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, this.shadowMap.createView()) });
-      this.bindGroup0Shadow = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, this.shadowStandIn.createView()) });
-      this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, this.shadowMap.createView()) });
+      const shadowArray = this.shadowMap.createView({ dimension: "2d-array" });
+      const standIn = this.shadowStandIn.createView({ dimension: "2d-array" });
+      this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, shadowArray) });
+      this.bindGroup0Cascades = this.cascadeGlobals.map((buffer) => device.createBindGroup({ layout: this.layout0, entries: entries(buffer, standIn) }));
+      this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, shadowArray) });
     }
     for (let r = 0, o = objectOffset; r < runs; r++) {
       const start = new Uint32Array(packet.buffer, packet.byteOffset + o, 2);
@@ -275,20 +288,24 @@ class Executor {
     if (instanceCount) device.queue.writeBuffer(this.instanceBuffer, 0, packet, instanceOffset, instanceCount * 4);
 
     const encoder = device.createCommandEncoder();
-    const shadowPass = encoder.beginRenderPass({ colorAttachments: [],
-      depthStencilAttachment: { view: this.shadowMap.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
-    if (shadowDraws) {
-      shadowPass.setPipeline(this.shadowPipeline);
-      shadowPass.setBindGroup(0, this.bindGroup0Shadow);
+    // One depth pass per cascade, into its layer of the shadow array; masked casters cut their silhouette.
+    for (let c = 0, o = shadowOffset / 4 + cascades; c < cascades; c++) {
+      const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
+        view: this.shadowMap.createView({ dimension: "2d", baseArrayLayer: c, arrayLayerCount: 1 }), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
+      shadowPass.setBindGroup(0, this.bindGroup0Cascades[c]);
       shadowPass.setBindGroup(1, this.materials[0]);
-      for (let i = 0, o = shadowOffset / 4; i < shadowDraws; i++, o += SHADOW_DRAW) {
-        const g = this.meshes[words[o]];
+      let pipeline = -1;
+      for (let i = 0; i < words[shadowOffset / 4 + c]; i++, o += SHADOW_DRAW) {
+        const [p, m, mat, first, count] = [words[o], words[o + 1], words[o + 2], words[o + 3], words[o + 4]];
+        if (p !== pipeline) { shadowPass.setPipeline(this.shadowPipelines[p]); pipeline = p; }
+        shadowPass.setBindGroup(1, this.materials[p ? mat : 0]);
+        const g = this.meshes[m];
         g.vertex.forEach((b, slot) => shadowPass.setVertexBuffer(slot, b));
         shadowPass.setIndexBuffer(g.index, "uint32");
-        shadowPass.drawIndexed(g.indexCount, words[o + 2], 0, 0, words[o + 1]);
+        shadowPass.drawIndexed(g.indexCount, count, 0, 0, first);
       }
+      shadowPass.end();
     }
-    shadowPass.end();
     if (mirrored) reflectionPass(this, encoder, words, reflectionOffset / 4, reflectionDraws, DRAW);
 
     // Alpha 0 marks background pixels; the output pass paints them with the clear colour.
@@ -315,7 +332,7 @@ class Executor {
 
     this.outputGroup ??= [
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
-        { binding: 5, resource: this.shadowMap.createView() }, { binding: 6, resource: this.shadowSampler },
+        { binding: 5, resource: this.shadowMap.createView({ dimension: "2d-array" }) }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler }] }),
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView }, { binding: 1, resource: this.depth.createView() }] })];
     const output = encoder.beginRenderPass({ colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });

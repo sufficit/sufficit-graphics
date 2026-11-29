@@ -55,6 +55,12 @@ Published as a separate MIT repository so it can be shared publicly.
   - [x] C16d. Focal and non-focal lights: spot-light shadows, volumetric in-scattering (light cones and point-light halos) with height fog.
 - [x] C15d. R3: KHR material extensions (factors): `ior`, `specular`, `clearcoat`, `sheen`, `transmission` and `volume` in the core material, glTF reader/writer and the WebGPU shader (clear coat GGX lobe, Charlie sheen, refraction of a copy of the opaque scene with Beer attenuation).
 - [ ] C15e. R3 follow-ups: the extension textures (transmission, thickness, specular, clear coat, sheen); a blurred scene copy for rough transmission; transmissive shadows; iridescence, anisotropy, dispersion; brighter-than-reference dielectric reflections on SpecularTest (metals match).
+- [x] C15f. R5: cascaded shadow maps.
+  - Directional lights get up to 4 cascades (default 3, 80 m) with the practical split, bounding-sphere
+    orthographic projections snapped to texels, per-cascade caster culling and globals, and a 16-bit depth array.
+  - Spot lights use one perspective layer.
+  - Alpha-masked casters cut their silhouette in a second shadow pipeline.
+- [ ] C15g. R5 follow-ups: reverse-Z depth for kilometre-scale worlds, cascade blending, point-light (cube) shadows.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
@@ -176,6 +182,12 @@ Published as a separate MIT repository so it can be shared publicly.
   - The specular cube went from 256 to 512 and from 128 to 256 (MetalRoughSpheres stays at -12.52 dB). Mirrors use
     the sharpest mip.
   - 215 tests pass.
+- C15f (2026-11-29):
+  - Forest close-up: crisp shadows near the camera, still present far away.
+  - Night spot shadow unchanged; the AlphaBlendModeTest cutout panels cast cut silhouettes on the backboard.
+  - Tests check splits, finer texels in near cascades and masked casters keeping their material.
+  - The executor reads cascade counts from the packet (no layout constants).
+  - 219 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

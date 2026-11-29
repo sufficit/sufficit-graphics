@@ -39,6 +39,10 @@ public sealed class SceneLighting
     public float Gamma { get; set; } = 2.2f;
     /// <summary>Cast shadows from the first directional light (or the default sun).</summary>
     public bool Shadows { get; set; } = true;
+    /// <summary>Cascades for directional-light shadows (1 to 4).</summary>
+    public int ShadowCascades { get; set; } = 3;
+    /// <summary>Distance from the camera covered by directional-light shadows, in metres.</summary>
+    public float ShadowDistance { get; set; } = 80;
     /// <summary>Shadow map resolution in texels.</summary>
     public int ShadowMapSize { get; set; } = 2048;
     /// <summary>Constant depth bias in light clip space.</summary>

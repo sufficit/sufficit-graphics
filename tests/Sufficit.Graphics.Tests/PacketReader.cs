@@ -9,7 +9,7 @@ internal sealed class PacketReader
     internal PacketReader(byte[] packet)
     {
         Words = MemoryMarshal.Cast<byte, float>(packet).ToArray();
-        var offset = (int)U(0) + (int)U(6) * (1 + (int)U(15));
+        var offset = (int)U(0) + (int)U(6) * (1 + (int)U(15) + (int)U(21)); // main, mirror and per-cascade globals
         for (var r = 0; r < U(17); r++)
         {
             var (start, count) = ((int)U(offset), (int)U(offset + 1));
