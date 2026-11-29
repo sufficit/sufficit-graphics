@@ -113,45 +113,62 @@ whether multithreaded WebAssembly shipped in .NET 10 (sources conflict).
 - **Versioning.** 21 `1.0.x` versions in two days, with an unstable API under a 1.x semantic version.
 - **No formal benchmark.** A `Stopwatch` inside a test prints a number; no threshold fails the build.
 
+## Scope (decided 2026-11-29)
+
+Sufficit.Graphics is a **Blazor PBR visualisation component**: product viewers, configurators, digital twins and
+3D dashboards for .NET teams. It is not a general game engine.
+
+- Ultima stays as the test bed, not as the scope.
+- Admission rule: a feature enters this repository only if a visualiser would also use it. Game-only needs live in
+  Ultima or in a separate package.
+- Frozen, kept as they are with no further evolution: rain, water, wind and volumetric fog.
+- Out of this repository's queue: ragdoll handoff, capture-point stepping and animation retargeting (P1.3 and P2
+  in [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md)).
+- Only if real-GPU measurements (M1) ask for them: levels of detail, clustered lighting, GPU culling and render
+  bundles.
+
 ## Checkpoints
 
-Ordered by priority. Each one must record its evidence here when done.
+Listed in priority order; identifiers are stable, so they are not sequential. Each one must record its evidence
+here when done.
 
 - [ ] M1. Validate on a real GPU before adding features: frame rate and C#/JS times for `forest`, `lake`, `night`
   and DamagedHelmet on at least one discrete and one integrated GPU, recorded in
   [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md).
 - [ ] M2. Dynamic scenes: add and remove nodes, meshes, materials and lights after `LoadAsync` with incremental
-  uploads, without clearing the executor.
+  uploads, without clearing the executor. Configurators and digital twins need this as much as a game does.
+- [ ] M14. Picking: ray casting against the C# scene (bounds, then triangles) with a pointer event on
+  `<WebGpuView>` that reports the node, the primitive and the hit point. Nothing exists today.
 - [ ] M3. Synchronous zero-copy interop: `[JSImport]`/`[JSExport]` with one pinned, reused packet buffer, and no
   per-frame allocation in `FrameBuilder` (verified with an allocation test).
-- [ ] M4. Passes as data: describe the render graph in the packet so that a new effect needs no new JavaScript
-  pass, and the executor stops growing.
 - [ ] M5. Single definition for the globals layout: generate the WGSL struct and the C# offsets from one source,
   and remove literal offsets.
 - [ ] M6. Versioning: move to `0.x` or a prerelease suffix until the API settles, and stop publishing on every
   push.
+- [ ] M8. Positioning: present the library as a Blazor PBR visualisation component in the README, state the
+  scope above, and show both fidelity numbers.
+- [ ] M10. Compressed assets: `EXT_meshopt_compression` decoder in C# and KTX2 transcoding. Assets supplied by
+  customers usually arrive compressed.
+- [ ] M9. Close the DamagedHelmet gap, then register as a renderer in the Khronos glTF Render Fidelity project.
 - [ ] M7. Retire the Babylon.js backend (decided 2026-11-29). Until then it is frozen as the fallback for browsers
   without a WebGPU adapter: no new features. Remove `Sufficit.Graphics.Babylon`, its viewer fallback and its
   documentation once the WebGPU renderer covers enough; the coverage bar that triggers the removal is still to be
   defined, and the viewer needs a clear "WebGPU not available" message in its place.
-- [ ] M8. Positioning: present the library as a Blazor PBR visualisation component (product viewers, digital
-  twins, dashboards) in the README, and show both fidelity numbers.
-- [ ] M9. Close the DamagedHelmet gap, then register as a renderer in the Khronos glTF Render Fidelity project.
-- [ ] M10. Compressed assets: `EXT_meshopt_compression` decoder in C# and KTX2 transcoding.
 - [ ] M11. Benchmarks with thresholds in CI (frame build time and packet size for the forest scene).
-- [ ] M12. Update [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) with KNI, Unity and the current
-  scope of WgpuSharp, and settle the two unverified items above.
+- [ ] M4. Passes as data: describe the render graph in the packet so that a new effect needs no new JavaScript
+  pass, and the executor stops growing. Lower priority while the effects are frozen.
 - [ ] M13. Split `FrameBuilder` by responsibility (collection, culling and batching, shadows, encoding) into
   separate types instead of partial files.
+- [ ] M12. Update [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) with KNI, Unity and the current
+  scope of WgpuSharp, settle the two unverified items above, and mark the opportunities that left the queue.
 
 ## Decisions
 
 - 2026-11-29, maintainer: the Babylon.js backend will not be kept once WebGPU coverage is enough (M7).
+- 2026-11-29, maintainer: the target is a visualisation component, not a game engine (see Scope).
 
 ## Decisions pending from the maintainer
 
-- Whether the target is a visualisation component (M8) or a game engine for Ultima. The second makes M2 the
-  first priority and adds picking, levels of detail and text to the list.
 - The coverage bar that triggers the removal of the Babylon.js backend (M7).
 
 ## Sources
