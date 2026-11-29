@@ -1,0 +1,93 @@
+# Agent instructions: Sufficit.Graphics
+
+Public MIT library on NuGet (`Sufficit.Graphics*`): a C# 3D scene model, glTF/OBJ, character physics, and two
+browser renderers (own WebGPU renderer and a Babylon.js compatibility backend). First consumer:
+[Ultima](https://github.com/sufficit/sufficit-game-ultima).
+
+## Working agreement
+
+- Talk to the maintainer in Brazilian Portuguese. Write code, comments, docs, commit messages and UI text in English.
+- After a validated change, commit and push directly to `main`. Do not wait for a separate request.
+  Do not include files from other tasks.
+- Every push to `main` publishes the packages to nuget.org as `1.0.<run number>` (Trusted Publishing policy
+  `sufficit-graphics`, pattern `Sufficit.Graphics*`) and deploys the viewer to GitHub Pages.
+  Use `[skip ci]` for docs-only commits.
+- Plans live in `docs/PLAN-*.md`. Record each checkpoint with its evidence: measurements, screenshots described in
+  words, test counts. When every checkpoint of a plan is done, move it to
+  `docs/activities/YYYYMMDDHHmm-<description>.md`, update links and delete the plan.
+- Scripts start with an English header: `Purpose`, `Usage`, `Last modified`.
+- Do not commit third-party binaries:
+  - Render Fidelity goldens, HDR environments and Quaternius packs stay local or are linked.
+  - Khronos sample assets are downloaded for tests, not committed.
+
+## Code layout (enforced by `SourceLayoutTests`)
+
+- One class or record class per C# file, at most 400 lines.
+- Split large types with `partial`, and move nested classes to their own partial file
+  (`Type.Nested.cs`) without changing their visibility.
+- `TreatWarningsAsErrors` is on; XML docs are required on public members of packable projects.
+
+## Architecture rules
+
+- **C# decides, JavaScript executes.** Everything that needs a decision lives in C#: WGSL sources, culling, batching,
+  sorting, cascades, light and shadow matrices, environment preparation, packet layout. The JS executor
+  (`wwwroot/*.js`) only creates GPU objects by id and replays the frame packet.
+- **The packet is self-describing.** The header carries every section size (header, globals, object, draw and
+  shadow-draw sizes, counts, flags). JS must never hard-code a layout constant. A mismatch broke rendering twice.
+  When adding a section, add a header word, update `PacketReader` in the tests and document the word in
+  `FrameBuilder.Build`.
+- **Persistent object slots.** Objects are sent as deltas: only changed slots, in runs. The executor asks for
+  `full` after a dropped packet or a new buffer. Keep entries deterministic so unchanged frames send nothing.
+- **Conventions.**
+  - Right-handed, +Y up, metres.
+  - `System.Numerics` row-vector matrices: glTF arrays map element by element, and WGSL reads the uploaded memory
+    as the transpose, so `M * v` in WGSL equals `v * M` in C#.
+  - glTF light units: candela and lux, radiance without a π factor.
+  - Default gravity is 9.8 m/s².
+- Wind, rain, fog and water belong to `Scene.Weather` and `Scene.Water` in the core. Renderers and physics read the
+  same formulas: `Wind.GustFactor` in C# matches `gust()` in WGSL.
+
+## WGSL pitfalls
+
+- Avoid WGSL reserved words as identifiers (`from`, `target`, `type`, `module`, ...). `WgslSourceTests` checks every
+  shader; add new shaders to its list.
+- Module-scope declarations are order independent, so helpers may follow their users. Keep derivatives
+  (`textureSample`, `dpdx`) in uniform control flow: sample before any `discard` or branch.
+- Use a separate bind group when a pass writes a texture that its shaders also read (shadow stand-in, read-only
+  depth for water).
+
+## .NET pitfalls
+
+- Run the tests in Debug and Release: `dotnet test` and `dotnet test -c Release`. A .NET 10 JIT bug (on-stack
+  replacement) crashed Release builds when a method was called directly on a struct returned by another call inside
+  a hot loop. Keep such temporaries in locals, and mark per-frame hot methods
+  `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`.
+- `global.json` pins the .NET 10 SDK. GitHub runners ship SDK 11, which asked for the `wasm-tools-net10` workload.
+  The viewer's WASM AOT is opt-in with `-p:ViewerAot=true`, and only the Pages workflow passes it.
+
+## Validation
+
+- Unit tests: `dotnet test Sufficit.Graphics.slnx` (and `-c Release`).
+- Assets: `dotnet run --project tools/Sufficit.Graphics.Cli -- inspect <dir>` loads and round-trips every
+  glTF/GLB/OBJ file.
+- Browser: publish the viewer, serve `publish/wwwroot`, and drive headless Chrome with SwiftShader WebGPU. Use these
+  flags: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`
+  (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
+  validation errors.
+- Viewer query options: `renderer=babylon`, `demo=forest|lake|night`, `model=<url>`, `clip=`, `preset=fidelity`,
+  `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `wind=`, `winddir=`, `rain=`, `fog=`,
+  and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
+  instances, updated objects, packet size and the C#/JS time per frame.
+- Fidelity: compare against the Khronos glTF Render Fidelity goldens using their scenario (HDR, camera at
+  (0, 0, r), 45° fov, `preset=fidelity`), and report RMS dB against Blender Cycles next to the other engines.
+- On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, and the viewer falls back to
+  Babylon.js. Real-GPU validation needs a WebGPU-enabled browser.
+
+## Where things are
+
+- `docs/PLAN-GRAPHICS.md` holds the plan, checkpoints and evidence.
+- `docs/RESEARCH-SIMILAR-PROJECTS.md` and `docs/RESEARCH-RENDERER-COMPARISON.md` hold the research and the renderer
+  roadmap (R1 to R7).
+- `src/Sufficit.Graphics.WebGpu/FrameBuilder*.cs` builds the frame packet. `WgslShaders*.cs` holds the shaders.
+  `wwwroot/sufficit-graphics-webgpu*.js` is the executor.
+- `samples/Sufficit.Graphics.Viewer` holds the demos and the query options.
