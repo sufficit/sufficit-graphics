@@ -25,6 +25,10 @@ own. glTF is the asset format.
   edit a material in place: the next frame shows it and only what is new is uploaded.
 - **Picking.** `Scene.Raycast` in the core, and an `OnPick` event on `<WebGpuView>` with the
   node, the primitive and the point under the pointer.
+- **Compressed assets.** Meshopt-compressed geometry and animation are decoded in C#. KTX2 /
+  Basis Universal textures are transcoded to BC7, ASTC or ETC2 (whichever the GPU has) and stay
+  compressed in video memory, a quarter of RGBA8; the transcoder is downloaded only when a
+  KTX2 texture appears.
 - **No fallback renderer.** When the browser has no WebGPU, `<WebGpuView>` shows why and what the
   user can do (HTTPS, a newer browser, a flag or driver), or your own content through the
   `Unavailable` template. The Babylon.js backend was removed on 2026-11-29; its package
@@ -61,8 +65,8 @@ The reader supports:
   interpolation, including weights.
 - Cameras.
 - Extensions: `KHR_lights_punctual`, `KHR_texture_transform`, `KHR_materials_unlit`,
-  `KHR_materials_emissive_strength`, `EXT_texture_webp`, and `KHR_texture_basisu`
-  (passed through to the backend).
+  `KHR_materials_emissive_strength`, `EXT_texture_webp`, and `KHR_texture_basisu` (KTX2: the
+  WebGPU renderer transcodes it to a compressed format the GPU supports).
 - `EXT_meshopt_compression`, decoded in C#: attribute, triangle and index streams with the
   octahedral, quaternion and exponential filters (the output of `gltfpack -c` and `-cc`).
 - `KHR_draco_mesh_compression` with the `Sufficit.Graphics.Formats.Gltf.Draco` package (`options.UseDraco()`).
@@ -201,7 +205,10 @@ a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain
 | Light effects | Cascaded sun shadows (up to 4, texel-snapped), spot-light shadows, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
 | Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
 | Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume` (factors), `unlit`, `emissive_strength` |
-| Missing | Textures of the KHR material extensions, KTX2, second UV set, render bundles, GPU culling |
+| Missing | Textures of the KHR material extensions, second UV set, render bundles, GPU culling |
+
+Third-party code: the WebGPU package ships the Basis Universal transcoder (Apache-2.0), unmodified;
+see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 ## Conventions
 

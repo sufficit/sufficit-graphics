@@ -29,6 +29,11 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   words, test counts. When every checkpoint of a plan is done, move it to
   `docs/activities/YYYYMMDDHHmm-<description>.md`, update links and delete the plan.
 - Scripts start with an English header: `Purpose`, `Usage`, `Last modified`.
+- The Basis Universal transcoder (KTX2 textures) is the one third-party binary the WebGPU package ships. It is not in
+  the repository: `Sufficit.Graphics.WebGpu.csproj` downloads it at restore from a pinned upstream commit and verifies
+  its SHA-256 (`wwwroot/basis/`, git-ignored). Updating it means changing the commit, both hashes and
+  `THIRD-PARTY-NOTICES.md` together; `CompressedTextureTests` checks that they agree. A build that says the transcoder
+  was downloaded after `wwwroot` was read only needs to run again.
 - Do not commit third-party binaries:
   - Render Fidelity goldens, HDR environments and Quaternius packs stay local or are linked.
   - Khronos sample assets are downloaded for tests, not committed.

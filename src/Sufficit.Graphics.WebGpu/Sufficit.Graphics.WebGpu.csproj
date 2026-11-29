@@ -5,6 +5,33 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>Blazor 3D view component with a native WebGPU renderer for Sufficit.Graphics: PBR, live scene updates and picking. C# owns shaders (WGSL), camera, skinning and the per-frame draw list; a thin JavaScript layer only forwards commands to navigator.gpu.</Description>
   </PropertyGroup>
+  <!--
+    KTX2 textures need the Basis Universal transcoder (Apache-2.0, Binomial LLC). It is a third-party binary, so it is
+    not committed: it is downloaded from the pinned upstream commit and checked against a fixed SHA-256. The download
+    runs with restore, before the build evaluates wwwroot, so the files are packed as static web assets like the rest.
+    To update: change the commit and both hashes together (sha256sum of the two files at that commit).
+  -->
+  <PropertyGroup>
+    <BasisCommit>9bebe16726b3a61c8c213eeee3b7cffb462ef34e</BasisCommit>
+    <BasisVersion>v2_50</BasisVersion>
+    <BasisDirectory>$(MSBuildProjectDirectory)/wwwroot/basis/</BasisDirectory>
+  </PropertyGroup>
+  <ItemGroup>
+    <BasisFile Include="basis_transcoder.js" Sha256="720dd9bd09c7cada6d87f1b7b70cec713df04da88cd641ac3212559353834dc8" />
+    <BasisFile Include="basis_transcoder.wasm" Sha256="a0f65d4a30ecb3269d01ead7d0a3477d2b0208146d083625a90623f473f6c139" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+  <Target Name="FetchBasisTranscoder" BeforeTargets="CollectPackageReferences;Restore" Inputs="$(MSBuildProjectFile)" Outputs="@(BasisFile->'$(BasisDirectory)%(Identity)')">
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/BinomialLLC/basis_universal/$(BasisCommit)/webgl/transcoder/build/%(BasisFile.Identity)"
+                  DestinationFolder="$(BasisDirectory)" Retries="3" />
+    <VerifyFileHash File="$(BasisDirectory)%(BasisFile.Identity)" Hash="%(BasisFile.Sha256)" Algorithm="SHA256" />
+  </Target>
+  <!-- Never build or pack without the transcoder: a build that had to download it has not seen it in wwwroot yet. -->
+  <Target Name="RequireBasisTranscoder" BeforeTargets="ResolveProjectStaticWebAssets;GenerateNuspec" DependsOnTargets="FetchBasisTranscoder">
+    <Error Condition="!Exists('$(BasisDirectory)%(BasisFile.Identity)')" Text="The Basis transcoder is missing from $(BasisDirectory). Run 'dotnet restore'." />
+    <Error Condition="'@(Content->WithMetadataValue('Filename', 'basis_transcoder'))' == ''"
+           Text="The Basis transcoder was downloaded during this build, after wwwroot was read. Build again (or run 'dotnet restore' first)." />
+  </Target>
   <ItemGroup>
     <SupportedPlatform Include="browser" />
     <InternalsVisibleTo Include="Sufficit.Graphics.Tests" />

@@ -183,6 +183,19 @@ class Executor {
   }
 
   async createTexture(id, data, mime, srgb, wrapS, wrapT, nearest) {
+    const sampler = this.device.createSampler({ addressModeU: wrap(wrapS), addressModeV: wrap(wrapT),
+      magFilter: nearest ? "nearest" : "linear", minFilter: nearest ? "nearest" : "linear", mipmapFilter: "linear", maxAnisotropy: nearest ? 1 : 8 });
+    try {
+      const texture = mime === "image/ktx2" ? await this.createKtx2(data, srgb) : await this.createBitmapTexture(data, mime, srgb);
+      this.textures[id] = { view: texture.createView(), sampler, texture };
+    } catch (e) {
+      // One unreadable texture must not stop the scene: it is drawn white and the reason goes to the console.
+      console.error(`Sufficit.Graphics: texture ${id} (${mime}) could not be created.`, e);
+      this.textures[id] = { view: this.white, sampler, texture: null };
+    }
+  }
+
+  async createBitmapTexture(data, mime, srgb) {
     const bitmap = await createImageBitmap(new Blob([data], { type: mime }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     const levels = Math.floor(Math.log2(Math.max(bitmap.width, bitmap.height))) + 1;
     const format = srgb ? "rgba8unorm-srgb" : "rgba8unorm";
@@ -190,9 +203,13 @@ class Executor {
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     this.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture }, [bitmap.width, bitmap.height]);
     this.mipmaps(texture, format, levels);
-    const sampler = this.device.createSampler({ addressModeU: wrap(wrapS), addressModeV: wrap(wrapT),
-      magFilter: nearest ? "nearest" : "linear", minFilter: nearest ? "nearest" : "linear", mipmapFilter: "linear", maxAnisotropy: nearest ? 1 : 8 });
-    this.textures[id] = { view: texture.createView(), sampler, texture };
+    return texture;
+  }
+
+  // KTX2 needs the Basis transcoder: its module and binary are only downloaded when the first such texture appears.
+  async createKtx2(data, srgb) {
+    const { createKtx2Texture } = await import("./sufficit-graphics-webgpu-ktx2.js");
+    return createKtx2Texture(this, data, srgb, this.options.compressedTextures ?? []);
   }
 
   mipmaps(texture, format, levels, layers = 1) {
@@ -504,7 +521,7 @@ class Executor {
   clear() {
     this.generation = (this.generation ?? 0) + 1;
     for (const m of this.meshes) { m?.vertex.forEach((b) => b.destroy()); m?.index.destroy(); }
-    for (const t of this.textures) t?.texture.destroy();
+    for (const t of this.textures) t?.texture?.destroy();
     this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
   }
 
@@ -518,7 +535,9 @@ export async function create(canvas, options, callbacks) {
   if (!navigator.gpu) throw new Error("WebGPU is not available in this browser.");
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
   if (!adapter) throw new Error("No WebGPU adapter.");
-  const device = await adapter.requestDevice();
+  // Compressed texture formats are optional features: ask for the ones C# listed that this adapter has.
+  const wanted = [...new Set((options.compressedTextures ?? []).map((f) => f.feature))].filter((f) => adapter.features.has(f));
+  const device = await adapter.requestDevice({ requiredFeatures: wanted });
   device.lost.then((info) => console.error("WebGPU device lost:", info.message));
   const context = canvas.getContext("webgpu");
   const format = navigator.gpu.getPreferredCanvasFormat();

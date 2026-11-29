@@ -168,23 +168,38 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
 - [x] M8. Positioning (2026-11-29, `2da0eff`): the README presents a Blazor visualisation component, states what it is
   not, documents picking and live scenes, and reports the full Render Fidelity mean (-16.85 dB over 85 scenarios)
   next to Babylon.js, model-viewer, the glTF Sample Viewer and Filament instead of one favourable model.
-- [ ] M10. Compressed assets.
+- [x] M10. Compressed assets.
   - [x] `EXT_meshopt_compression` decoded in C# (2026-11-29, `2c89ee4`): `MeshoptDecoder` (attributes, triangles,
     index sequences; octahedral, quaternion and exponential filters), wired into the glTF reader. Written from the
     bitstream in the extension specification, bounds checked. Files from gltfpack 1.3.0 (`-c` and `-cc`) match the
     uncompressed reference: positions, UVs and weights exactly, octahedral normals within 0.02, animation keys
     within 0.0003 relative. Checked on an own sphere (committed fixture) and locally on DamagedHelmet, Fox, BrainStem
     and AnimatedMorphCube. 6 tests plus the model comparison in `MeshoptTests`.
-  - [ ] KTX2 / Basis Universal textures. Needs a WebAssembly transcoder in the executor (a third-party binary) and
-    compressed texture formats per adapter. Not started.
+  - [x] KTX2 / Basis Universal textures (2026-11-29; the maintainer accepted shipping the third-party transcoder).
+    The executor loads the Basis transcoder (release `v2_50`, Apache-2.0) only when a KTX2 texture appears and
+    transcodes to the first format of the C# table that the device has (BC7, ASTC 4x4, ETC2), or to RGBA8. The binary
+    is not committed: restore downloads it from the pinned commit and verifies its SHA-256; the package carries
+    `THIRD-PARTY-NOTICES.md`. A texture that cannot be created is drawn white with the reason in the console instead
+    of failing the load.
+    - Clean checkout: `dotnet pack` produced a package with `staticwebassets/basis/basis_transcoder.{js,wasm}` (1.06 MB)
+      and the notice.
+    - Browser, StainedGlassLamp (`glTF-KTX-BasisU`, 18 textures): 18 BC7 textures on the integrated GPU and on
+      SwiftShader, 0 console errors; against the PNG version of the same model the mean difference is 0.23 of 255 with
+      0.09% of pixels off by more than 24. With compressed formats withheld the RGBA8 path gives the same 0.23. Models
+      without KTX2 never request the transcoder.
+    - Limits: transcoding runs on the main thread during loading; cube and array KTX2 files are not handled.
   - Not covered: `KHR_meshopt_compression` (codec version 1) and Draco.
 - [ ] M9. Close the DamagedHelmet gap, then register as a renderer in the Khronos glTF Render Fidelity project.
   In progress in another work stream: the full run is in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md).
-- [ ] M7. Retire the Babylon.js backend (decided 2026-11-29). Until then it is frozen as the fallback for browsers
-  without a WebGPU adapter: no new features. Remove `Sufficit.Graphics.Babylon`, its viewer fallback and its
-  documentation once the WebGPU renderer covers enough; the coverage bar that triggers the removal is still to be
-  defined, and the viewer needs a clear "WebGPU not available" message in its place. The package description and the
-  README already mark it as frozen.
+- [x] M7. Babylon.js backend removed (2026-11-29, `e3d3072`; the maintainer chose removal now). The bar was reach,
+  not features: the WebGPU renderer already drew more, and no consumer referenced the package (Ultima does not use
+  `Sufficit.Graphics` yet). `Sufficit.Graphics.Babylon`, the viewer fallback and `renderer=babylon` are gone.
+  - In its place: `WebGpuRenderer.ProbeAsync` and `WebGpuAvailability` (reason, message, hint), shown by
+    `<WebGpuView>` or by the caller's `Unavailable` template. 2 tests in `WebGpuAvailabilityTests`. Browser without an
+    adapter (headless Chrome, GPU disabled): the panel reads "WebGPU found no usable graphics adapter" with the
+    Chrome-on-Linux flags as the hint, 0 page errors.
+  - **Pending (manual, on nuget.org):** mark `Sufficit.Graphics.Babylon` as deprecated with `Sufficit.Graphics.WebGpu`
+    as the alternative. Versions up to 1.0.x stay listed until then.
 - [x] M11. Benchmark budgets (2026-11-29, `10ce572`): `FrameBenchmarkTests.ForestFrame` fails when the 2,000-tree
   forest needs more than 2 draws, re-sends objects on a quiet frame, exceeds 800 KiB on the first packet (706) or
   24 KiB on a quiet one (19). The time ceiling (250 ms) is deliberately loose: shared runners and a saturated
@@ -239,12 +254,14 @@ the load average was above 150 (another job was rendering in parallel).
 
 - 2026-11-29, maintainer: the Babylon.js backend will not be kept once WebGPU coverage is enough (M7).
 - 2026-11-29, maintainer: the target is a visualisation component, not a game engine (see Scope).
+- 2026-11-29, maintainer: remove the Babylon.js backend now and show a message when WebGPU is missing (M7).
+- 2026-11-29, maintainer: ship the Basis Universal transcoder with the WebGPU package, loaded on demand, downloaded at
+  build time from a pinned commit with a verified hash, with a licence notice (M10).
 - 2026-11-29, maintainer: no prereleases; packages stay on `1.0.<run number>`, published on every push (M6).
 
 ## Decisions pending from the maintainer
 
-- The coverage bar that triggers the removal of the Babylon.js backend (M7).
-- KTX2 (M10): whether to ship a third-party Basis Universal transcoder with the WebGPU package.
+None open.
 
 ## Sources
 

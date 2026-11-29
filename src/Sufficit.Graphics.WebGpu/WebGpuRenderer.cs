@@ -64,6 +64,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.SampleCount,
             options.Interactive,
             options.ShadowMapSize,
+            // KTX2 textures: GPU formats to transcode to, in order of preference (the executor checks device features).
+            CompressedTextures = CompressedTextureFormat.Preferred,
             // C# decides the scene depth convention: reverse-Z in a float buffer.
             Depth = new { Format = FrameBuilder.DepthFormat, Compare = FrameBuilder.DepthCompare, Clear = FrameBuilder.DepthClear },
             // And the shadow map formats: 16-bit cascades, 32-bit float for spot and point lights.
