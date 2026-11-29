@@ -43,6 +43,29 @@ public sealed class Material
     /// <summary>Ignore lighting (KHR_materials_unlit).</summary>
     public bool Unlit { get; set; }
 
+    /// <summary>Index of refraction (KHR_materials_ior); 1.5 gives the usual 4% dielectric reflectance.</summary>
+    public float Ior { get; set; } = 1.5f;
+    /// <summary>Strength of the dielectric specular reflection (KHR_materials_specular).</summary>
+    public float SpecularFactor { get; set; } = 1;
+    /// <summary>Linear tint of the dielectric specular reflection at normal incidence (KHR_materials_specular).</summary>
+    public Vector3 SpecularColorFactor { get; set; } = Vector3.One;
+    /// <summary>Clear coat layer strength, 0..1 (KHR_materials_clearcoat).</summary>
+    public float ClearcoatFactor { get; set; }
+    /// <summary>Roughness of the clear coat layer.</summary>
+    public float ClearcoatRoughnessFactor { get; set; }
+    /// <summary>Linear sheen colour for cloth (KHR_materials_sheen); black disables sheen.</summary>
+    public Vector3 SheenColorFactor { get; set; }
+    /// <summary>Sheen roughness.</summary>
+    public float SheenRoughnessFactor { get; set; }
+    /// <summary>Fraction of light transmitted through the surface, 0..1 (KHR_materials_transmission).</summary>
+    public float TransmissionFactor { get; set; }
+    /// <summary>Thickness of the volume in the mesh's units (KHR_materials_volume); 0 is thin-walled.</summary>
+    public float ThicknessFactor { get; set; }
+    /// <summary>Distance light travels before reaching <see cref="AttenuationColor"/>; infinity means no absorption.</summary>
+    public float AttenuationDistance { get; set; } = float.PositiveInfinity;
+    /// <summary>Colour white light becomes after <see cref="AttenuationDistance"/> inside the volume.</summary>
+    public Vector3 AttenuationColor { get; set; } = Vector3.One;
+
     /// <summary>Extensions or properties the importer kept but did not model.</summary>
     public Dictionary<string, string> Extras { get; } = new(StringComparer.Ordinal);
 }

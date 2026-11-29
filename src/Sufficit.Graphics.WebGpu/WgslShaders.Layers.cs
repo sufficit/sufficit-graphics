@@ -1,0 +1,48 @@
+namespace Sufficit.Graphics.WebGpu;
+
+internal static partial class WgslShaders
+{
+    // KHR material layers: clear coat (GGX, F0 0.04), sheen (Charlie distribution, Neubelt visibility) and transmission.
+    private const string Layers = """
+        fn fresnel(f0: vec3f, f90: f32, cosine: f32) -> vec3f { return f0 + (vec3f(f90) - f0) * pow(1.0 - clamp(cosine, 0.0, 1.0), 5.0); }
+
+        fn ggxSpecular(n: vec3f, v: vec3f, l: vec3f, roughness: f32) -> f32 {
+          let h = normalize(l + v);
+          let nl = max(dot(n, l), 0.0);
+          let nv = max(abs(dot(n, v)), 1e-4);
+          let nh = max(dot(n, h), 0.0);
+          let a = max(roughness * roughness, 1e-3);
+          let a2 = a * a;
+          let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
+          let vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-5);
+          return d * vis * nl;
+        }
+
+        fn sheenLobe(n: vec3f, v: vec3f, l: vec3f, color: vec3f, roughness: f32) -> vec3f {
+          let h = normalize(l + v);
+          let nl = max(dot(n, l), 0.0);
+          let nv = max(abs(dot(n, v)), 1e-4);
+          let nh = max(dot(n, h), 0.0);
+          let alpha = max(roughness * roughness, 0.0064);
+          let sin2 = max(1.0 - nh * nh, 0.0078125);
+          let d = (2.0 + 1.0 / alpha) * pow(sin2, 0.5 / alpha) / (2.0 * PI);
+          let vis = 1.0 / (4.0 * (nl + nv - nl * nv));
+          return color * d * vis * nl;
+        }
+
+        // Light leaving the back of a transmissive surface: the opaque scene behind it, seen along the refracted ray
+        // through the volume's thickness, tinted by the base colour and Beer attenuation.
+        fn transmitted(world: vec3f, n: vec3f, v: vec3f, ior: f32, thickness: f32, base: vec3f, attenuation: vec4f) -> vec3f {
+          let refracted = refract(-v, n, 1.0 / max(ior, 1.0));
+          let exit = world + refracted * thickness;
+          let clip = g.viewProj * vec4f(exit, 1.0);
+          let uv = clamp(vec2f(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5), vec2f(0.001), vec2f(0.999));
+          var behind = textureSampleLevel(opaqueScene, envSampler, uv, 0.0).rgb;
+          if (attenuation.w < 1e20 && thickness > 0.0) {
+            behind *= pow(max(attenuation.rgb, vec3f(1e-4)), vec3f(thickness / max(attenuation.w, 1e-4)));
+          }
+          return behind * base;
+        }
+
+        """;
+}

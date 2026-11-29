@@ -179,7 +179,8 @@
         if (float.TryParse(_query.GetValueOrDefault("radius"), System.Globalization.CultureInfo.InvariantCulture, out var radius))
         {
             var camera = renderer.Camera;
-            (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (System.Numerics.Vector3.Zero, radius, MathF.PI / 2, MathF.PI / 2);
+            float Axis(string key) => float.TryParse(_query.GetValueOrDefault(key), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
+            (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (new System.Numerics.Vector3(Axis("tx"), Axis("ty"), Axis("tz")), radius, MathF.PI / 2, MathF.PI / 2);
             (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, radius * 100, radius * .05f, radius * 40);
             if (float.TryParse(_query.GetValueOrDefault("fov"), System.Globalization.CultureInfo.InvariantCulture, out var fov)) camera.FieldOfView = fov * MathF.PI / 180;
             // elev: degrees above the horizon; azim: degrees around +Y from +Z.

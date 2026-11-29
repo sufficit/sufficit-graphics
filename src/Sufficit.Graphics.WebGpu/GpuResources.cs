@@ -59,7 +59,8 @@ internal sealed partial class GpuResources
 
     internal int PipelineId(Material? material, PrimitiveTopology topology)
     {
-        var key = (material?.AlphaMode == AlphaMode.Blend, !(material?.DoubleSided ?? false), VertexStreams.Topology(topology));
+        // Transmissive materials draw after the opaque scene is copied, like blended ones (no depth writes).
+        var key = (material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0, !(material?.DoubleSided ?? false), VertexStreams.Topology(topology));
         if (_pipelineIds.TryGetValue(key, out var id)) return id;
         _pipelineIds[key] = Pipelines.Count;
         Pipelines.Add(new PipelineKey(key.Item1, key.Item2, key.Item3));

@@ -53,6 +53,8 @@ Published as a separate MIT repository so it can be shared publicly.
   - [x] C16b. Water and mirror: `WaterSurface` component; Gerstner waves on the GPU, planar reflection pass (mirrored camera, clip plane), refraction with depth absorption, Fresnel and foam.
   - [x] C16c. Rain: procedural GPU streaks around the camera, wet surfaces (darker, smoother upward faces), ripples on water.
   - [x] C16d. Focal and non-focal lights: spot-light shadows, volumetric in-scattering (light cones and point-light halos) with height fog.
+- [x] C15d. R3: KHR material extensions (factors): `ior`, `specular`, `clearcoat`, `sheen`, `transmission` and `volume` in the core material, glTF reader/writer and the WebGPU shader (clear coat GGX lobe, Charlie sheen, refraction of a copy of the opaque scene with Beer attenuation).
+- [ ] C15e. R3 follow-ups: the extension textures (transmission, thickness, specular, clear coat, sheen); a blurred scene copy for rough transmission; transmissive shadows; iridescence, anisotropy, dispersion; brighter-than-reference dielectric reflections on SpecularTest (metals match).
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
 
 ## Evidence (2026-11-28)
@@ -164,6 +166,16 @@ Published as a separate MIT repository so it can be shared publicly.
     are not re-sent because the joint matrices travel in their own section.
   - Release benchmark: 4.07 ms. The inverse world matrix is now cached per node.
   - All demos render as before. 206 tests pass.
+- C15d (2026-11-29, Render Fidelity scenes against the Cycles, Sample Viewer and Babylon goldens):
+  - ClearCoatCarPaint and ClearCoatTest show the coat reflection over the base.
+  - DragonAttenuation transmits with orange absorption, less saturated: its thickness texture is not supported yet.
+  - TransmissionTest shows the background through the spheres; texture rows render flat and rough transmission is
+    not blurred.
+  - SpecularTest: the specular factor progression and colour tint match, but black dielectric spheres reflect
+    brighter than the references (open item).
+  - The specular cube went from 256 to 512 and from 128 to 256 (MetalRoughSpheres stays at -12.52 dB). Mirrors use
+    the sharpest mip.
+  - 215 tests pass.
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

@@ -24,7 +24,7 @@ internal static partial class WgslShaders
           return normalize(mat3x3f(t * scale, -b * scale, n) * mapped);
         }
 
-        fn brdf(n: vec3f, v: vec3f, l: vec3f, base: vec3f, metallic: f32, roughness: f32) -> vec3f {
+        fn brdf(n: vec3f, v: vec3f, l: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32) -> vec3f {
           let h = normalize(l + v);
           let nl = max(dot(n, l), 0.0);
           let nv = max(abs(dot(n, v)), 1e-4);
@@ -32,30 +32,28 @@ internal static partial class WgslShaders
           let vh = max(dot(v, h), 0.0);
           let a = roughness * roughness;
           let a2 = a * a;
-          let f0 = mix(vec3f(0.04), base, metallic);
-          let f = f0 + (1.0 - f0) * pow(1.0 - vh, 5.0);
+          let f = fresnel(f0, f90, vh);
           let d = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
           let vis = 0.5 / max(nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2), 1e-5);
-          let diffuse = (1.0 - f) * (1.0 - metallic) * base / PI;
+          let diffuse = (1.0 - f) * diffuseColor / PI;
           // Babylon-compatible units: light intensity is radiance (no π factor on punctual lights).
           return (diffuse + f * d * vis) * nl;
         }
 
         // Split-sum IBL with multiple-scattering compensation (Fdez-Agüera 2019).
-        fn ambientIbl(n: vec3f, v: vec3f, base: vec3f, metallic: f32, roughness: f32) -> vec3f {
+        fn ambientIbl(n: vec3f, v: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32) -> vec3f {
           let nv = clamp(dot(n, v), 1e-4, 1.0);
-          let f0 = mix(vec3f(0.04), base, metallic);
           let lut = textureSampleLevel(brdfLut, envSampler, vec2f(nv, roughness), 0.0).rg;
           let fr = max(vec3f(1.0 - roughness), f0) - f0;
           let ks = f0 + fr * pow(1.0 - nv, 5.0);
-          let fssEss = ks * lut.x + lut.y;
+          let fssEss = ks * lut.x + lut.y * f90;
           let ems = 1.0 - (lut.x + lut.y);
           let favg = f0 + (1.0 - f0) / 21.0;
           let fmsEms = ems * fssEss * favg / (1.0 - favg * ems);
-          let diffuseColor = base * (1.0 - metallic);
           let kd = diffuseColor * (1.0 - fssEss - fmsEms);
           let r = rotateY(reflect(-v, n), -g.ibl.w);
-          let specular = textureSampleLevel(specularEnv, envSampler, r, roughness * g.ibl.y).rgb;
+          // Mip from perceptual roughness; below the shading clamp (0.04) mirrors stay on the sharpest mip.
+          let specular = textureSampleLevel(specularEnv, envSampler, r, max(roughness - 0.04, 0.0) / 0.96 * g.ibl.y).rgb;
           let irradiance = irradianceSH(rotateY(n, -g.ibl.w));
           return (fssEss * specular + (fmsEms + kd) * irradiance) * g.ibl.x;
         }
@@ -92,9 +90,21 @@ internal static partial class WgslShaders
           var emissive = m.emissive.rgb;
           if (m.has2.x > 0.5) { emissive = emissive * emSample; }
 
+          // KHR_materials_ior / specular: dielectric F0 and F90; metals keep their base colour as F0.
+          let ior = m.clearcoat.z;
+          let specularFactor = m.clearcoat.w;
+          let dielectric = min(vec3f(pow((ior - 1.0) / (ior + 1.0), 2.0)) * m.specular.rgb, vec3f(1.0)) * specularFactor;
+          let f0 = mix(dielectric, base.rgb, metallic);
+          let f90 = mix(specularFactor, 1.0, metallic);
+          let diffuseColor = base.rgb * (1.0 - metallic);
+          let sheenScale = 1.0 - max(m.sheen.r, max(m.sheen.g, m.sheen.b)) * 0.157;
+          let coat = m.clearcoat.x;
+          let coatRoughness = clamp(m.clearcoat.y, 0.04, 1.0);
+
           var color = base.rgb;
           if (m.flags.z < 0.5) {
             let v = normalize(g.cameraPos.xyz - in.world);
+            let coatFresnel = coat * fresnel(vec3f(0.04), 1.0, dot(geometric, v)).x;
             var direct = vec3f(0.0);
             let count = u32(g.params.z);
             for (var i = 0u; i < count; i++) {
@@ -118,17 +128,31 @@ internal static partial class WgslShaders
               }
               var visibility = 1.0;
               if (i32(i) == i32(g.params.w)) { visibility = shadow(in.world, geometric); }
-              direct += brdf(n, v, l, base.rgb, metallic, roughness) * radiance * visibility;
+              var layered = brdf(n, v, l, diffuseColor, f0, f90, roughness) * sheenScale + sheenLobe(n, v, l, m.sheen.rgb, m.sheen.w);
+              layered = layered * (1.0 - coatFresnel) + vec3f(coat * 0.04 * ggxSpecular(geometric, v, l, coatRoughness));
+              direct += layered * radiance * visibility;
             }
             var ambient: vec3f;
             if (g.ibl.z > 0.5) {
-              ambient = ambientIbl(n, v, base.rgb, metallic, roughness);
+              ambient = ambientIbl(n, v, diffuseColor, f0, f90, roughness) * sheenScale;
+              let irradiance = irradianceSH(rotateY(n, -g.ibl.w)) * g.ibl.x;
+              ambient += m.sheen.rgb * irradiance * 0.3;
+              let coatReflection = textureSampleLevel(specularEnv, envSampler, rotateY(reflect(-v, geometric), -g.ibl.w), coatRoughness * g.ibl.y).rgb;
+              ambient = ambient * (1.0 - coatFresnel) + coatReflection * coatFresnel * g.ibl.x;
             } else {
               let hemi = mix(g.groundColor.rgb, g.skyColor.rgb, n.y * 0.5 + 0.5);
-              ambient = hemi * base.rgb * (1.0 - metallic);
+              ambient = hemi * diffuseColor;
             }
             if (m.has.w > 0.5) { ambient = ambient * mix(1.0, occSample, m.pbr.w); }
             color = direct + ambient;
+            // KHR_materials_transmission / volume: replace the diffuse share by the refracted opaque scene.
+            let transmission = m.specular.w;
+            if (transmission > 0.0) {
+              let throughSurface = transmitted(in.world, n, v, ior, m.has2.z * in.scale, base.rgb, m.volume);
+              let reflectance = fresnel(f0, f90, dot(n, v));
+              color = mix(color, throughSurface * (1.0 - reflectance) + color * reflectance, transmission * (1.0 - metallic));
+              base.a = 1.0;
+            }
           }
           color = color + emissive;
           // Linear HDR out: exposure, tone mapping and sRGB encoding happen in the output pass.

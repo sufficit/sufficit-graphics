@@ -29,7 +29,8 @@ class Executor {
       { binding: 6, visibility: GPUShaderStage.FRAGMENT, sampler: { type: "comparison" } },
       { binding: 7, visibility: GPUShaderStage.FRAGMENT, texture: { viewDimension: "cube" } },
       { binding: 8, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
-      { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: {} }, storage(10)] });
+      { binding: 9, visibility: GPUShaderStage.FRAGMENT, texture: {} }, storage(10),
+      { binding: 11, visibility: GPUShaderStage.FRAGMENT, texture: {} }] });
     this.envSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
     this.envCube = device.createTexture({ size: [1, 1, 6], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
     this.envLut = device.createTexture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -231,6 +232,8 @@ class Executor {
     const [HEADER, draws, objects, joints, weightCount, shadowDraws, GLOBALS] = [words[0], words[1], words[2], words[3], words[4], words[5], words[6]];
     const [OBJECT, DRAW, SHADOW_DRAW, reflectionDraws, waters, WATER, opaqueDraws, mirrored] = [words[8], words[9], words[10], words[11], words[12], words[13], words[14], words[15]];
     const [runs, capacity, instanceCount] = [words[17], words[18], words[19]];
+    // Water and transmissive materials refract a copy of the opaque scene: split the main pass around the copy.
+    const split = waters > 0 || words[20] === 1;
     this.ensureGlobals(GLOBALS * 4);
     const objectOffset = (HEADER + GLOBALS * (1 + mirrored)) * 4, jointOffset = objectOffset + (runs * 2 + objects * OBJECT) * 4;
     const weightOffset = jointOffset + joints * 64, instanceOffset = weightOffset + weightCount * 4;
@@ -256,7 +259,8 @@ class Executor {
         { binding: 2, resource: { buffer: this.jointBuffer } }, { binding: 3, resource: { buffer: this.morphBuffer } },
         { binding: 4, resource: { buffer: this.weightBuffer } }, { binding: 5, resource: shadowView }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
-        { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } }];
+        { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } },
+        { binding: 11, resource: this.sceneColor.createView() }];
       this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, this.shadowMap.createView()) });
       this.bindGroup0Shadow = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, this.shadowStandIn.createView()) });
       this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, this.shadowMap.createView()) });
@@ -291,18 +295,18 @@ class Executor {
     // With water, the opaque pass keeps its targets so the surface can refract a copy of them.
     const hdrView = this.hdr.createView();
     const colour = (load) => ({ view: this.msaa ? this.msaa.createView() : hdrView, resolveTarget: this.msaa ? hdrView : undefined,
-      clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: load ? "load" : "clear", storeOp: this.msaa && !waters ? "discard" : "store" });
+      clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: load ? "load" : "clear", storeOp: this.msaa && !split ? "discard" : "store" });
     const pass = encoder.beginRenderPass({ colorAttachments: [colour(false)],
       // Depth is kept: the water and the output pass (fog) read it.
       depthStencilAttachment: { view: this.depth.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
     pass.setBindGroup(0, this.bindGroup0);
-    this.drawList(pass, words, drawOffset / 4, waters ? opaqueDraws : draws, DRAW, this.pipelines);
-    if (!waters) drawRain(this, pass, words[16]);
+    this.drawList(pass, words, drawOffset / 4, split ? opaqueDraws : draws, DRAW, this.pipelines);
+    if (!split) drawRain(this, pass, words[16]);
     pass.end();
-    if (waters) {
+    if (split) {
       encoder.copyTextureToTexture({ texture: this.hdr }, { texture: this.sceneColor }, [this.hdr.width, this.hdr.height]);
       const after = encoder.beginRenderPass({ colorAttachments: [colour(true)], depthStencilAttachment: { view: this.depth.createView(), depthReadOnly: true } });
-      drawWater(this, after, packet, words, waterOffset, waters, WATER);
+      if (waters) drawWater(this, after, packet, words, waterOffset, waters, WATER);
       after.setBindGroup(0, this.bindGroup0);
       this.drawList(after, words, drawOffset / 4 + opaqueDraws * DRAW, draws - opaqueDraws, DRAW, this.pipelines);
       drawRain(this, after, words[16]);

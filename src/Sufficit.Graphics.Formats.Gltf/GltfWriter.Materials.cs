@@ -49,9 +49,10 @@ public sealed partial class GltfWriter
             if (m.AlphaMode != AlphaMode.Opaque) w.WriteString("alphaMode", m.AlphaMode == AlphaMode.Mask ? "MASK" : "BLEND");
             if (m.AlphaMode == AlphaMode.Mask && m.AlphaCutoff != .5f) w.WriteNumber("alphaCutoff", m.AlphaCutoff);
             if (m.DoubleSided) w.WriteBoolean("doubleSided", true);
-            if (m.Unlit || m.EmissiveStrength != 1)
+            if (m.Unlit || m.EmissiveStrength != 1 || PbrExtensions(m).Any())
             {
                 w.WriteStartObject("extensions");
+                WritePbrExtensions(w, m);
                 if (m.Unlit) { w.WriteStartObject(GltfExtensions.MaterialsUnlit); w.WriteEndObject(); }
                 if (m.EmissiveStrength != 1)
                 {

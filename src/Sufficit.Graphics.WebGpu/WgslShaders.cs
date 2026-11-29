@@ -4,7 +4,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     /// <summary>Scene shader: glTF metallic-roughness PBR, punctual lights, shadows, GPU skinning and morph targets.</summary>
-    internal const string Scene = Common + Vertex + Fragment;
+    internal const string Scene = Common + Vertex + Fragment + Layers;
 
     private const string Common = """
         struct Light { position: vec4f, direction: vec4f, color: vec4f, cone: vec4f };
@@ -31,7 +31,11 @@ internal static partial class WgslShaders
         struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // wind: bend, base y, reference height, flutter
         struct Material {
           baseColor: vec4f, emissive: vec4f, pbr: vec4f, flags: vec4f,
-          uv0: vec4f, uv1: vec4f, has: vec4f, has2: vec4f,
+          uv0: vec4f, uv1: vec4f, has: vec4f, has2: vec4f, // has2: emissive map, porosity, thickness
+          clearcoat: vec4f,    // factor, roughness, ior, specular factor
+          specular: vec4f,     // specular colour, transmission
+          sheen: vec4f,        // colour, roughness
+          volume: vec4f,       // attenuation colour, attenuation distance (>= 1e30 means none)
         };
 
         @group(0) @binding(0) var<uniform> g: Globals;
@@ -46,6 +50,8 @@ internal static partial class WgslShaders
         @group(0) @binding(9) var brdfLut: texture_2d<f32>;
         // Draws index persistent object slots through this list (firstInstance points into it).
         @group(0) @binding(10) var<storage, read> instances: array<u32>;
+        // Copy of the opaque scene, refracted by transmissive materials (and the water).
+        @group(0) @binding(11) var opaqueScene: texture_2d<f32>;
 
         struct VIn {
           @location(0) position: vec3f, @location(1) normal: vec3f, @location(2) uv: vec2f,

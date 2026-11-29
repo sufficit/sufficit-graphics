@@ -5,7 +5,7 @@ internal static partial class WgslShaders
     private const string Vertex = """
         struct VOut {
           @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f,
-          @location(2) uv: vec2f, @location(3) color: vec4f,
+          @location(2) uv: vec2f, @location(3) color: vec4f, @location(4) scale: f32,
         };
 
         @vertex fn vs(v: VIn) -> VOut {
@@ -17,6 +17,7 @@ internal static partial class WgslShaders
           out.normal = (o.normal * vec4f(d[1].xyz, 0.0)).xyz;
           out.uv = v.uv;
           out.color = v.color;
+          out.scale = length(o.model[0].xyz); // volume thickness is given in mesh units
           return out;
         }
 

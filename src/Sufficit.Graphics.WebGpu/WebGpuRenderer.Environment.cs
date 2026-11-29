@@ -5,7 +5,7 @@ namespace Sufficit.Graphics.WebGpu;
 
 public sealed partial class WebGpuRenderer
 {
-    private const int BaseCubeSize = 256, SpecularCubeSize = 128, SpecularMipLevels = 6, PrefilterSamples = 96, LutSize = 32;
+    private const int BaseCubeSize = 512, SpecularCubeSize = 256, SpecularMipLevels = 7, PrefilterSamples = 96, LutSize = 32;
     private static readonly Lazy<byte[]> Lut = new(() => BrdfLut.ToHalf(BrdfLut.Generate(LutSize, 256), 2, 4, 0));
     private EnvironmentMap? _uploadedEnvironment;
 

@@ -4,10 +4,10 @@ using Sufficit.Graphics.Assets;
 
 namespace Sufficit.Graphics.WebGpu;
 
-/// <summary>Packs a <see cref="Material"/> into the 128-byte uniform read by the WGSL shader.</summary>
+/// <summary>Packs a <see cref="Material"/> into the 192-byte uniform read by the WGSL shader.</summary>
 internal static class MaterialBlock
 {
-    internal const int Floats = 32;
+    internal const int Floats = 48;
 
     internal static byte[] Build(Material? material)
     {
@@ -23,7 +23,11 @@ internal static class MaterialBlock
         Set(data, 16, new Vector4(cos * t.Scale.X, sin * t.Scale.Y, t.Offset.X, 0));
         Set(data, 20, new Vector4(-sin * t.Scale.X, cos * t.Scale.Y, t.Offset.Y, 0));
         Set(data, 24, new Vector4(Has(m.BaseColorTexture), Has(m.MetallicRoughnessTexture), Has(m.NormalTexture), Has(m.OcclusionTexture)));
-        Set(data, 28, new Vector4(Has(m.EmissiveTexture), m.Porosity, 0, 0));
+        Set(data, 28, new Vector4(Has(m.EmissiveTexture), m.Porosity, m.ThicknessFactor, 0));
+        Set(data, 32, new Vector4(m.ClearcoatFactor, m.ClearcoatRoughnessFactor, m.Ior, m.SpecularFactor));
+        Set(data, 36, new Vector4(m.SpecularColorFactor, m.TransmissionFactor));
+        Set(data, 40, new Vector4(m.SheenColorFactor, m.SheenRoughnessFactor));
+        Set(data, 44, new Vector4(m.AttenuationColor, float.IsFinite(m.AttenuationDistance) ? m.AttenuationDistance : 1e30f));
         return MemoryMarshal.AsBytes(data.AsSpan()).ToArray();
     }
 

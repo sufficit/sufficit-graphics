@@ -100,6 +100,7 @@ public sealed partial class GltfReader
         material.Unlit = Extension(element, GltfExtensions.MaterialsUnlit) is not null;
         if (Extension(element, GltfExtensions.EmissiveStrength) is { } strength)
             material.EmissiveStrength = Float(strength, "emissiveStrength", 1);
+        ReadPbrExtensions(element, material);
         if (element.TryGetProperty("extensions", out var extensions))
             foreach (var extension in extensions.EnumerateObject())
                 if (!GltfExtensions.Supported.Contains(extension.Name)) material.Extras[extension.Name] = extension.Value.GetRawText();

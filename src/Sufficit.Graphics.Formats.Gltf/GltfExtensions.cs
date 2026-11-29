@@ -17,10 +17,23 @@ public static class GltfExtensions
     public const string TextureWebp = "EXT_texture_webp";
     /// <summary>KTX2/Basis Universal textures (passed through to the backend).</summary>
     public const string TextureBasisu = "KHR_texture_basisu";
+    /// <summary>Index of refraction.</summary>
+    public const string MaterialsIor = "KHR_materials_ior";
+    /// <summary>Dielectric specular strength and colour.</summary>
+    public const string MaterialsSpecular = "KHR_materials_specular";
+    /// <summary>Clear coat layer.</summary>
+    public const string MaterialsClearcoat = "KHR_materials_clearcoat";
+    /// <summary>Cloth sheen.</summary>
+    public const string MaterialsSheen = "KHR_materials_sheen";
+    /// <summary>Thin-surface transmission.</summary>
+    public const string MaterialsTransmission = "KHR_materials_transmission";
+    /// <summary>Volume thickness and attenuation.</summary>
+    public const string MaterialsVolume = "KHR_materials_volume";
 
     /// <summary>Extensions the reader can satisfy when listed in <c>extensionsRequired</c>.</summary>
     public static IReadOnlySet<string> Supported { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        LightsPunctual, TextureTransform, MaterialsUnlit, EmissiveStrength, MeshQuantization, TextureWebp, TextureBasisu
+        LightsPunctual, TextureTransform, MaterialsUnlit, EmissiveStrength, MeshQuantization, TextureWebp, TextureBasisu,
+        MaterialsIor, MaterialsSpecular, MaterialsClearcoat, MaterialsSheen, MaterialsTransmission, MaterialsVolume
     };
 }

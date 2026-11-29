@@ -14,7 +14,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 20, GlobalWords = 264, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
+    internal const int HeaderWords = 24, GlobalWords = 264, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 3, MaxLights = 8;
     private readonly Scene _scene;
     private readonly Scene _source;
     private readonly GpuResources _resources;
@@ -94,11 +94,13 @@ internal sealed partial class FrameBuilder
         // Self-describing header: 0 header size, 1 draws, 2 updated objects, 3 joints, 4 weights, 5 shadow draws,
         // 6 globals size, 7 instances drawn, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws,
         // 12 water surfaces, 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present,
-        // 16 rain drops, 17 object update runs, 18 object slot capacity, 19 instance indices.
+        // 16 rain drops, 17 object update runs, 18 object slot capacity, 19 instance indices, 20 opaque scene copy needed,
+        // 21 to 23 reserved.
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
             (uint)(shadowDraws.Count / ShadowDrawWords), GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
-            RainDrops(_source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count);
+            RainDrops(_source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count,
+            water.Count > 0 || items.Any(i => i.Blend && i.Primitive.Material?.TransmissionFactor > 0) ? 1u : 0u, 0, 0, 0);
         var shadowsDrawn = shadowDraws.Count > 0;
         WriteGlobals(words.AsSpan(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, lights, shadow, shadowsDrawn);
         var offset = HeaderWords + GlobalWords;
@@ -178,7 +180,7 @@ internal sealed partial class FrameBuilder
                 if (CastsShadow(node, primitive)) casterBounds = casterBounds.Include(bounds);
                 items.Add(new Item(node, primitive, model, normal, jointOffset, skinned, bounds, depth,
                     _resources.PipelineId(primitive.Material, primitive.Topology), _resources.MeshId(primitive),
-                    _resources.MaterialId(primitive.Material), primitive.Material?.AlphaMode == AlphaMode.Blend));
+                    _resources.MaterialId(primitive.Material), primitive.Material?.AlphaMode == AlphaMode.Blend || primitive.Material?.TransmissionFactor > 0));
             }
         }
         sceneBounds = casterBounds;

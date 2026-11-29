@@ -128,7 +128,8 @@ fixed (0, 0, radius) camera.
 | Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam | No |
 | Light effects | Spot-light shadows, volumetric fog with light cones and point-light halos | Babylon volumetric light (separate) |
 | Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), WASM AOT viewer, per-frame C#/JS timings | Babylon scene graph |
-| Missing | KHR material extensions, KTX2, point-light shadows, second UV set, render bundles, GPU culling | Morph targets |
+| Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume` (factors), `unlit`, `emissive_strength` | Babylon PBR |
+| Missing | Textures of the KHR material extensions, KTX2, point-light shadows, second UV set, render bundles, GPU culling | Morph targets |
 
 ## Conventions
 
