@@ -24,7 +24,8 @@ internal static partial class WgslShaders
           volume: vec4f,       // attenuation colour, attenuation distance (>= 1e30 means none)
           spare2: vec4f, spare3: vec4f, spare4: vec4f, spare5: vec4f,
           // base colour, metallic-roughness, normal, occlusion, emissive; transmission, thickness, specular, specular
-          // colour, clear coat, clear coat roughness, clear coat normal, sheen colour, sheen roughness; 14-17 reserved
+          // colour, clear coat, clear coat roughness, clear coat normal, sheen colour, sheen roughness; 14-16 reserved;
+          // 17 glossiness (specular-glossiness materials)
           slots: array<TexSlot, 18>,
         };
 

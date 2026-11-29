@@ -43,6 +43,21 @@ public class WebGpuMaterialTextureTests
     }
 
     [Fact]
+    public void SpecularGlossinessTextureUsesOneUnitForColourAndGlossiness()
+    {
+        var texture = NewTexture();
+        var material = new Material { SpecularColorTexture = new() { Texture = texture }, GlossinessTexture = new() { Texture = texture } };
+        var block = MemoryMarshal.Cast<byte, float>(MaterialBlock.Build(material)).ToArray();
+        Assert.Equal(0, block[MaterialBlock.SlotTable + 8 * 8 + 7]);
+        Assert.Equal(0, block[MaterialBlock.SlotTable + 17 * 8 + 7]);
+        var scene = new Scene();
+        scene.Add(new Node { Mesh = MeshBuilder.ToMesh("m", MeshBuilder.Box(Vector3.One, material)) });
+        var resources = new GpuResources(scene);
+        Assert.Single(resources.Textures);
+        Assert.True(resources.Textures[0].Srgb);
+    }
+
+    [Fact]
     public void ExtensionUnitsAreLimitedToFive()
     {
         var material = new Material

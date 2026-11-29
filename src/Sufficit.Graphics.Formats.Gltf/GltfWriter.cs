@@ -154,6 +154,7 @@ public sealed partial class GltfWriter
             if (_materials.Any(m => m.EmissiveStrength != 1)) used.Add(GltfExtensions.EmissiveStrength);
             if (_materials.Any(m => Slots(m).Any(r => r?.Transform is not null))) used.Add(GltfExtensions.TextureTransform);
             used.AddRange(_materials.SelectMany(PbrExtensions).Distinct());
+            if (_materials.Any(NeedsSpecularGlossiness)) used.Add(GltfExtensions.MaterialsPbrSpecularGlossiness);
             if (used.Count > 0)
             {
                 w.WriteStartArray("extensionsUsed");

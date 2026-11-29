@@ -85,6 +85,7 @@ internal static partial class WgslShaders
           let coatNormalSample = extSample(11u, in.uv).xyz * 2.0 - 1.0;
           let sheenColorSample = extSample(12u, in.uv).rgb;
           let sheenRoughnessSample = extSample(13u, in.uv).a;
+          let glossinessSample = extSample(17u, in.uv).a;
           var n = normalize(in.normal);
           if (!front) { n = -n; }
           let tbn = tangentFrame(n, in.world, uvNormal, in.tangent, front);
@@ -117,6 +118,8 @@ internal static partial class WgslShaders
           var metallic = m.pbr.x;
           var roughness = m.pbr.y;
           if (m.has.y > 0.5) { roughness = roughness * mrSample.g; metallic = metallic * mrSample.b; }
+          // Specular-glossiness materials: roughness factor holds 1 - glossiness factor.
+          if (hasExt(17u)) { roughness = 1.0 - (1.0 - m.pbr.y) * glossinessSample; }
           // Rain: porous upward faces darken and turn glossy with the scene wetness (water film in the pores).
           let wet = g.weather.y * m.has2.y * smoothstep(0.2, 0.9, n.y);
           base = vec4f(base.rgb * mix(1.0, 0.45, wet), base.a);

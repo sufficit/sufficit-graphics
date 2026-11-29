@@ -55,6 +55,33 @@ public class GltfMaterialExtensionTests
     }
 
     [Fact]
+    public void SpecularGlossinessIsConvertedToMetallicRoughness()
+    {
+        var json = """
+            { "asset": { "version": "2.0" }, "extensionsRequired": ["KHR_materials_pbrSpecularGlossiness"],
+              "images": [{ "uri": "data:image/png;base64,iVBORw0KGgo=" }], "textures": [{ "source": 0 }],
+              "materials": [{ "pbrMetallicRoughness": { "metallicFactor": 1 }, "extensions": { "KHR_materials_pbrSpecularGlossiness": {
+                "diffuseFactor": [0.5, 0.25, 1, 0.75], "specularFactor": [0.02, 0.04, 1], "glossinessFactor": 0.75,
+                "specularGlossinessTexture": { "index": 0 } } } }] }
+            """u8;
+        var m = GltfReader.Read(json).Materials.Single();
+        Assert.Equal(new Vector4(.5f, .25f, 1, .75f), m.BaseColorFactor);
+        Assert.Equal(0, m.MetallicFactor);
+        Assert.Equal(.25f, m.RoughnessFactor, 5);
+        Assert.Equal(.5f, m.SpecularColorFactor.X, 5);   // F0 = 0.04 * colour = 0.02
+        Assert.Equal(25, m.SpecularColorFactor.Z, 4);
+        Assert.Same(m.SpecularColorTexture!.Texture, m.GlossinessTexture!.Texture);
+        Assert.Empty(m.Extras);
+
+        var scene = new Scene();
+        scene.Add(new Node { Mesh = MeshBuilder.ToMesh("m", MeshBuilder.Box(Vector3.One, m)) });
+        var back = GltfReader.Read(GltfWriter.ToGlb(scene)).Materials.Single();
+        Assert.NotNull(back.GlossinessTexture);
+        Assert.Equal(.25f, back.RoughnessFactor, 5);
+        Assert.Equal(m.SpecularColorFactor.Z, back.SpecularColorFactor.Z, 3);
+    }
+
+    [Fact]
     public void RequiredPbrExtensionsAreAccepted()
     {
         var json = """

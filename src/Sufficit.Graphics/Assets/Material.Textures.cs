@@ -21,6 +21,12 @@ public sealed partial class Material
     /// <summary>Sheen roughness in A, multiplied by <see cref="SheenRoughnessFactor"/>.</summary>
     public TextureReference? SheenRoughnessTexture { get; set; }
 
+    /// <summary>
+    /// Glossiness in A, from a KHR_materials_pbrSpecularGlossiness material converted to metallic-roughness. When set,
+    /// the perceptual roughness is <c>1 - (1 - RoughnessFactor) * A</c> (the factor holds one minus the glossiness factor).
+    /// </summary>
+    public TextureReference? GlossinessTexture { get; set; }
+
     /// <summary>Every texture the material references, core maps first.</summary>
     public IEnumerable<TextureReference> TextureReferences()
     {
@@ -28,7 +34,7 @@ public sealed partial class Material
         [
             BaseColorTexture, MetallicRoughnessTexture, NormalTexture, OcclusionTexture, EmissiveTexture, TransmissionTexture,
             ThicknessTexture, SpecularTexture, SpecularColorTexture, ClearcoatTexture, ClearcoatRoughnessTexture,
-            ClearcoatNormalTexture, SheenColorTexture, SheenRoughnessTexture
+            ClearcoatNormalTexture, SheenColorTexture, SheenRoughnessTexture, GlossinessTexture
         ];
         foreach (var reference in all)
             if (reference is not null) yield return reference;

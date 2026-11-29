@@ -18,7 +18,7 @@ internal static partial class MaterialBlock
         0 => m.BaseColorTexture, 1 => m.MetallicRoughnessTexture, 2 => m.NormalTexture, 3 => m.OcclusionTexture, 4 => m.EmissiveTexture,
         5 => m.TransmissionTexture, 6 => m.ThicknessTexture, 7 => m.SpecularTexture, 8 => m.SpecularColorTexture,
         9 => m.ClearcoatTexture, 10 => m.ClearcoatRoughnessTexture, 11 => m.ClearcoatNormalTexture,
-        12 => m.SheenColorTexture, 13 => m.SheenRoughnessTexture,
+        12 => m.SheenColorTexture, 13 => m.SheenRoughnessTexture, 17 => m.GlossinessTexture,
         _ => null
     };
 
@@ -26,7 +26,7 @@ internal static partial class MaterialBlock
     private static int Encoding(int slot) => slot switch
     {
         0 or 4 or 8 or 12 => 1,
-        7 or 13 => 0,
+        7 or 13 or 17 => 0,
         _ => 2
     };
 

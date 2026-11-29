@@ -19,6 +19,7 @@ public sealed partial class GltfWriter
 
     private void WritePbrExtensions(Utf8JsonWriter w, Material m)
     {
+        if (NeedsSpecularGlossiness(m)) WriteSpecularGlossiness(w, m);
         foreach (var name in PbrExtensions(m))
         {
             w.WriteStartObject(name);

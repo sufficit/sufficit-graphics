@@ -29,6 +29,8 @@ public static class GltfExtensions
     public const string MaterialsTransmission = "KHR_materials_transmission";
     /// <summary>Volume thickness and attenuation.</summary>
     public const string MaterialsVolume = "KHR_materials_volume";
+    /// <summary>Legacy specular-glossiness model, converted to metallic-roughness with KHR_materials_specular on read.</summary>
+    public const string MaterialsPbrSpecularGlossiness = "KHR_materials_pbrSpecularGlossiness";
     /// <summary>Draco mesh compression; needs <see cref="GltfReadOptions.DracoDecoder"/>.</summary>
     public const string DracoMeshCompression = "KHR_draco_mesh_compression";
 
@@ -42,6 +44,7 @@ public static class GltfExtensions
     public static IReadOnlySet<string> Supported { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         LightsPunctual, TextureTransform, MaterialsUnlit, EmissiveStrength, MeshQuantization, TextureWebp, TextureBasisu,
-        MaterialsIor, MaterialsSpecular, MaterialsClearcoat, MaterialsSheen, MaterialsTransmission, MaterialsVolume, MeshoptCompression
+        MaterialsIor, MaterialsSpecular, MaterialsClearcoat, MaterialsSheen, MaterialsTransmission, MaterialsVolume, MeshoptCompression,
+        MaterialsPbrSpecularGlossiness
     };
 }
