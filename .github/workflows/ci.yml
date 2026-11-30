@@ -130,8 +130,8 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    # Not a dependency of the build job (see unit-other).
-    timeout-minutes: 25
+    # Not a dependency of the build job (see unit-other). 45 minutes: WARP runs the Release GPU tests slowly.
+    timeout-minutes: 45
     permissions:
       contents: read
     env:
