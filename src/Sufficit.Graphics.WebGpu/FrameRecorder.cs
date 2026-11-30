@@ -72,7 +72,7 @@ internal sealed class FrameRecorder
         for (var i = 0; i < pipelines; i++)
         {
             var key = resources.Pipelines[i];
-            Pipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, resources.Geometry == DebugGeometry.Overdraw);
+            Pipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, resources.Geometry == DebugGeometry.Overdraw, (uint)key.Features);
         }
     }
 
@@ -114,7 +114,7 @@ internal sealed class FrameRecorder
         Bytes(deltas);
     }
 
-    internal void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw)
+    internal void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw, uint features)
     {
         Command(FrameCaptureCommand.Pipeline);
         _writer.Write(id);
@@ -123,6 +123,7 @@ internal sealed class FrameRecorder
         _writer.Write(topology);
         _writer.Write(mask);
         _writer.Write(overdraw);
+        _writer.Write(features);
     }
 
     internal void Release(IReadOnlyList<int> meshes, IReadOnlyList<int> materials, IReadOnlyList<int> textures)

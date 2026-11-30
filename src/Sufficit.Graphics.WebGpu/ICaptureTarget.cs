@@ -10,7 +10,7 @@ internal interface ICaptureTarget
     void Material(int id, byte[] uniform, int[] textures);
     void Mesh(int id, byte[][] streams, byte[] indices, int indexCount);
     void Morph(byte[] deltas);
-    void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw);
+    void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw, uint features);
     void Release(int[] meshes, int[] materials, int[] textures);
     void Clear();
     void Environment(EnvironmentUpload upload);

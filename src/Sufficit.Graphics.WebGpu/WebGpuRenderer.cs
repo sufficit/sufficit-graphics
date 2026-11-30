@@ -67,6 +67,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             options.SampleCount,
             options.Interactive,
             options.ShadowMapSize,
+            // The executor caps window.devicePixelRatio at this when it sizes the canvas (0: no cap).
+            options.MaxPixelRatio,
             // Timestamp queries per pass (requested only when the adapter has them) and the pass table C# owns.
             options.GpuTiming,
             options.Labels,

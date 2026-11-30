@@ -40,7 +40,8 @@ public sealed partial class FrameCapture
                         break;
                     case FrameCaptureCommand.Morph: target.Morph(Bytes(reader)); break;
                     case FrameCaptureCommand.Pipeline:
-                        target.Pipeline(reader.ReadInt32(), reader.ReadBoolean(), reader.ReadBoolean(), reader.ReadString(), reader.ReadBoolean(), reader.ReadBoolean());
+                        target.Pipeline(reader.ReadInt32(), reader.ReadBoolean(), reader.ReadBoolean(), reader.ReadString(), reader.ReadBoolean(), reader.ReadBoolean(),
+                            reader.ReadUInt32());
                         break;
                     case FrameCaptureCommand.Release: target.Release(Ints(reader), Ints(reader), Ints(reader)); break;
                     case FrameCaptureCommand.Clear: target.Clear(); break;

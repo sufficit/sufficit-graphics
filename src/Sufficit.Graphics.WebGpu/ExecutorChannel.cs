@@ -18,7 +18,7 @@ internal abstract class ExecutorChannel : IAsyncDisposable
     internal abstract ValueTask CreateMorphAsync(byte[] deltas);
 
     internal abstract ValueTask CreatePipelineAsync(int id, bool blend, bool cull, string topology, bool mask,
-        string? label, bool overdraw);
+        string? label, bool overdraw, uint features);
 
     internal abstract ValueTask ReleaseAsync(List<int> meshes, List<int> materials, List<int> textures);
 

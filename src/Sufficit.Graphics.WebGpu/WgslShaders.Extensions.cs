@@ -19,6 +19,7 @@ internal static partial class WgslShaders
         // Samples an extension slot through its unit; untextured slots read 1 (factors stay as they are). The unit comes
         // from the material uniform, so the branch is uniform: call this before any discard.
         fn extSample(slot: u32, uv: vec4f) -> vec4f {
+          if (!feature(F_EXTENSION_TEXTURES)) { return vec4f(1.0); }
           let unit = i32(m.slots[slot].v.w);
           let p = slotUv(slot, uv);
           switch unit {
@@ -31,7 +32,7 @@ internal static partial class WgslShaders
           }
         }
 
-        fn hasExt(slot: u32) -> bool { return m.slots[slot].v.w > -0.5; }
+        fn hasExt(slot: u32) -> bool { return feature(F_EXTENSION_TEXTURES) && m.slots[slot].v.w > -0.5; }
 
         """;
 }

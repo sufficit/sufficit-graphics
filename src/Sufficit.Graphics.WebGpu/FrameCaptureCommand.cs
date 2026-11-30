@@ -13,7 +13,7 @@ internal enum FrameCaptureCommand : byte
     Mesh = 3,
     /// <summary><c>createMorph</c>: the morph delta buffer.</summary>
     Morph = 4,
-    /// <summary><c>createPipeline</c>: id, blend, cull, topology, mask, overdraw.</summary>
+    /// <summary><c>createPipeline</c>: id, blend, cull, topology, mask, overdraw, material shader features.</summary>
     Pipeline = 5,
     /// <summary><c>release</c>: mesh, material and texture ids.</summary>
     Release = 6,

@@ -24,6 +24,7 @@ internal static class ExecutorOptionsJson
             json.WriteNumber("sampleCount", options.SampleCount);
             json.WriteBoolean("interactive", options.Interactive);
             json.WriteNumber("shadowMapSize", options.ShadowMapSize);
+            json.WriteNumber("maxPixelRatio", options.MaxPixelRatio);
             json.WriteBoolean("gpuTiming", options.GpuTiming);
             json.WriteBoolean("labels", options.Labels);
             json.WriteStartObject("passKinds");

@@ -13,7 +13,7 @@ internal sealed class RecordingCaptureTarget : ICaptureTarget
     public void Material(int id, byte[] uniform, int[] textures) => Calls.Add($"material {id}");
     public void Mesh(int id, byte[][] streams, byte[] indices, int indexCount) => Calls.Add($"mesh {id} {streams.Length} {indexCount}");
     public void Morph(byte[] deltas) => Calls.Add($"morph {deltas.Length}");
-    public void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw) => Calls.Add($"pipeline {id} {topology}");
+    public void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw, uint features) => Calls.Add($"pipeline {id} {topology}");
     public void Release(int[] meshes, int[] materials, int[] textures) => Calls.Add($"release {meshes.Length} {materials.Length} {textures.Length}");
     public void Clear() => Calls.Add("clear");
     public void ClearEnvironment() => Calls.Add("clear environment");

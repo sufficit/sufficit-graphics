@@ -78,9 +78,9 @@ public sealed partial class WebGpuRenderer
         for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
         {
             var key = resources.Pipelines[i];
-            _recorder?.Pipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, resources.Geometry == DebugGeometry.Overdraw);
-            await _executor.CreatePipelineAsync(i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology,
-                resources.Pipelines[i].Mask, Label(GpuLabels.Pipeline, i, resources), resources.Geometry == DebugGeometry.Overdraw);
+            _recorder?.Pipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, resources.Geometry == DebugGeometry.Overdraw, (uint)key.Features);
+            await _executor.CreatePipelineAsync(i, key.Blend, key.Cull, key.Topology, key.Mask, Label(GpuLabels.Pipeline, i, resources),
+                resources.Geometry == DebugGeometry.Overdraw, (uint)key.Features);
         }
         // Releases last: materials created above no longer point at the textures being destroyed.
         if (resources.PendingMeshReleases.Count + resources.PendingMaterialReleases.Count + resources.PendingTextureReleases.Count > 0)

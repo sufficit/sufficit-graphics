@@ -143,6 +143,8 @@
         _query = query;
         _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
         if (int.TryParse(query.GetValueOrDefault("msaa"), out var samples)) _gpuOptions.SampleCount = samples;
+        // dpr=<n>: the largest device pixel ratio the canvas renders at (0: the screen's own; WebGpuViewOptions.MaxPixelRatio).
+        if (float.TryParse(query.GetValueOrDefault("dpr"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dpr)) _gpuOptions.MaxPixelRatio = dpr;
         // GPU time per pass (timestamp queries when the adapter has them); gputiming=0 turns it off.
         _gpuOptions.GpuTiming = query.GetValueOrDefault("gputiming") != "0";
         // labels=1: GPU object labels and pass debug groups (for validation messages and capture tools).

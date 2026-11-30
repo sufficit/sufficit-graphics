@@ -19,8 +19,8 @@ internal sealed class BlazorExecutorChannel(IJSObjectReference module, IJSObject
     internal override ValueTask CreateMorphAsync(byte[] deltas) => handle.InvokeVoidAsync("createMorph", deltas);
 
     internal override ValueTask CreatePipelineAsync(int id, bool blend, bool cull, string topology, bool mask,
-        string? label, bool overdraw) =>
-        handle.InvokeVoidAsync("createPipeline", id, blend, cull, topology, mask, label, overdraw);
+        string? label, bool overdraw, uint features) =>
+        handle.InvokeVoidAsync("createPipeline", id, blend, cull, topology, mask, label, overdraw, features);
 
     internal override ValueTask ReleaseAsync(List<int> meshes, List<int> materials, List<int> textures) =>
         handle.InvokeVoidAsync("release", meshes, materials, textures);

@@ -18,8 +18,8 @@ internal sealed class NativeReplayTarget(NativeExecutor executor, int frames) : 
 
     public void Morph(byte[] deltas) => executor.CreateMorph(deltas);
 
-    public void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw) =>
-        executor.CreatePipeline(id, blend, cull, topology, mask, null, overdraw);
+    public void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw, uint features) =>
+        executor.CreatePipeline(id, blend, cull, topology, mask, null, overdraw, features);
 
     public void Release(int[] meshes, int[] materials, int[] textures) { }
 

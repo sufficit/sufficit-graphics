@@ -43,8 +43,13 @@ internal readonly record struct PacketLayout
         // The pass graph comes last: [39] entries of [40] words (see PassGraph).
         GraphOffset = TintDrawOffset + (TintLayers > 0 ? TintDraws * ShadowDrawSize * 4 : 0);
         (GraphEntries, GraphEntrySize) = Header > 40 ? ((int)words[39], (int)words[40]) : (0, 0);
+        // Header word 41 (when the header has it): the scene's shader features; without it, every feature.
+        SceneFeatures = Header > 41 ? words[41] : uint.MaxValue;
         Length = GraphOffset + GraphEntries * GraphEntrySize * 4;
     }
+
+    /// <summary>Shader features of the scene (header word 41), or-ed into every scene pipeline's <c>features</c> constant.</summary>
+    internal uint SceneFeatures { get; }
 
     /// <summary>Pass graph entries and words per entry (header words 39 and 40).</summary>
     internal int GraphEntries { get; }

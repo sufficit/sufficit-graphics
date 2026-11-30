@@ -12,7 +12,7 @@ public sealed partial class FrameCapture
         public void Material(int id, byte[] uniform, int[] textures) { }
         public void Mesh(int id, byte[][] streams, byte[] indices, int indexCount) { }
         public void Morph(byte[] deltas) { }
-        public void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw) { }
+        public void Pipeline(int id, bool blend, bool cull, string topology, bool mask, bool overdraw, uint features) { }
         public void Release(int[] meshes, int[] materials, int[] textures) { }
         public void Clear() { }
         public void Environment(EnvironmentUpload upload) { }

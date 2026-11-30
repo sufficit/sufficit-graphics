@@ -13,6 +13,7 @@ internal sealed partial class NativeExecutor
     {
         var words = MemoryMarshal.Cast<byte, uint>(packet);
         var p = new PacketLayout(words);
+        SceneFeatures(p.SceneFeatures);
         ShadowTargets(p.CascadeLayers, p.PointFaceSize, p.PointLayers, p.SpotSize, p.SpotLayers);
         EnsureGlobals((ulong)p.Globals * 4);
         _queue.WriteBuffer(_globalsBuffer, 0, packet.Slice(p.Header * 4, p.Globals * 4));

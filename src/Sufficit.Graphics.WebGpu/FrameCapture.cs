@@ -11,12 +11,12 @@ namespace Sufficit.Graphics.WebGpu;
 /// desktop, and replay it headless with <c>NativeRenderer.Replay</c> or <c>sufficit-graphics replay file.sgcap out.png</c>.
 /// </summary>
 /// <remarks>
-/// <para>Format version 1, little-endian. Header: the 8 bytes <c>SGCAP\0\r\n</c>, int32 version, int32 sample count,
+/// <para>Format version 2, little-endian. Header: the 8 bytes <c>SGCAP\0\r\n</c>, int32 version, int32 sample count,
 /// int32 shadow map size, then the source (<c>browser</c> or <c>native</c>) and the adapter as length-prefixed UTF-8
 /// strings (.NET <c>BinaryWriter</c>: a 7-bit encoded length). Records follow, each a command byte and its fields in
 /// the order of the executor call: 1 texture (id, data, MIME, sRGB, wrap S, wrap T, nearest, decode width and height), 2
 /// material (id, uniform, texture ids), 3 mesh (id, stream count and streams, indices, index count), 4 morph deltas, 5
-/// pipeline (id, blend, cull, topology, mask, overdraw), 6 release (mesh, material and texture ids), 7 clear, 8
+/// pipeline (id, blend, cull, topology, mask, overdraw, uint32 material shader features), 6 release (mesh, material and texture ids), 7 clear, 8
 /// environment (width, height, equirect half floats, base and specular cube sizes, roughness per mip, samples, LUT size,
 /// LUT), 9 clear environment, 10 frame (width, height, full, packet), and 0 ends the file. Byte arrays and arrays of
 /// int32 or float are an int32 count followed by the items.</para>
@@ -26,7 +26,7 @@ namespace Sufficit.Graphics.WebGpu;
 public sealed partial class FrameCapture
 {
     /// <summary>The format version this library writes and reads.</summary>
-    public const int FormatVersion = 1;
+    public const int FormatVersion = 2;
 
     /// <summary>The file extension, <c>.sgcap</c>.</summary>
     public const string FileExtension = ".sgcap";

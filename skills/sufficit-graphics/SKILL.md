@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -108,11 +108,16 @@ Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/example
   things move: the camera resends the light clusters, about 30 KiB.
 - **C# build time.** `CSharpMs` is far below the frame budget. Numbers from 2026-11-29 on interpreted WASM: 6 ms for
   68 lights, 16 ms for 260 lights. AOT builds are faster.
-- **Throughput on the AMD RDNA 2 integrated GPU, 1280×720.** Clustered lighting with 260 lights runs at 26–28 fps.
+- **Throughput on the AMD RDNA 2 integrated GPU, 1280×720.** Clustered lighting with 260 lights runs at 38 fps (opaque
+  10 ms) since the shader specialisation of C21 (26–28 fps before); DamagedHelmet 125 fps, forest of 2,000 trees 119.
   The same scenes run at about 1 fps on SwiftShader, so never judge performance on SwiftShader.
 - **Throughput on a discrete NVIDIA RTX 3050, 1280×720 (AOT, `a6c2ed0`).** Every scenario holds 60 fps; without the
   frame limit: forest 163, night 164, 260 lights 499, DamagedHelmet 289. The forest is bound by C# (5.9 ms), not the
   GPU. Details in `docs/PLAN-MARKET-EVALUATION.md`.
+- **Throughput on a phone (Galaxy A51, Mali-G72 MP3, Chrome 158, full-screen canvas at the default pixel ratio cap of 2,
+  822x1300).** DamagedHelmet 9 fps (GPU 117 ms: opaque 35, SSAO and output 61), forest of 20 trees 10 fps, the
+  8-light demo 4 fps (opaque 150). Before C21 the opaque pass alone took 1 to 2 s on the same phone. SSAO is the
+  largest cost left (`ao=0` gives the helmet 16 fps).
 
 ## 3. Debugging
 
@@ -204,7 +209,8 @@ Work from the outside in.
    upload everything again, as after a lost device; compiler errors arrive as `ShaderCompilation` diagnostics with the
    module, line and column. Overrides must keep the bindings and entry points the executors use: a module whose entry
    point stops using a binding changes its derived layout and the executor's bind groups fail validation, and `output`
-   and `water` differ with the sample count (export with the renderer's: `--samples 1|4`). Tools:
+   and `water` differ with the sample count (export with the renderer's: `--samples 1|4`). The scene module must keep the `features` and
+   `alphaToCoverage` overrides: the executors set them on every scene pipeline. Tools:
    `sufficit-graphics shaders <dir>` exports, `render ... --shaders <dir>` renders with them, the desktop sample's
    `--shaders <dir>` exports (keeping edits), watches and reloads on save, and the viewer's `shaders=<url>` polls
    `<url>/<name>.wgsl` every two seconds. Edit the exported files, not `WgslShaders*.cs` under `dotnet watch`: composed
@@ -217,10 +223,20 @@ Work from the outside in.
    - Passes come from the pass graph at the end of the packet (`PassGraph`; `PacketReader.Passes` decodes it). A pass
      missing, out of order or drawing the wrong slice is a C# bug in `PassGraph.Build`, not an executor bug.
    - `PacketGoldenTests` pins every packet of `PacketScenarios`; a refactor must keep it green.
-9. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
+9. **Slow on a phone or another tile-based GPU.** Read per-pass GPU time first (`GpuTiming`; the viewer's status line).
+   Drive the phone's Chrome over CDP (`adb forward tcp:9333 localabstract:chrome_devtools_remote`, then
+   `puppeteer.connect`) and the viewer through `adb reverse` (localhost is a secure context). Compare against the device's
+   own floor with a trivial full-screen shader (a Mali-G72 shades a constant colour at 1.6 ns per pixel and 20 texture
+   samples at 13 ns). Then bisect the shader by hot reload: export with `sufficit-graphics shaders <dir>`, serve edited
+   copies next to the viewer and load `shaders=<url>`; return a constant at the top of `fs`, then add stages back. Code
+   that never runs counts: Mali sizes registers for the largest path, so remove a path (`for (...; k < 0u; ...)`) rather
+   than trusting a runtime branch, and check that every optional path sits behind a `ShaderFeatures` bit. A `discard`
+   anywhere in a pipeline turns off early depth testing there. `dpr=` caps the pixel ratio (`MaxPixelRatio`, default 2).
+   C21 in `docs/PLAN-GRAPHICS.md` has the measured table.
+10. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
    `dotnet test` in Debug and Release.
-10. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
+11. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
    the unit tier with `PacketReader` and `TestScenes`; executor and Dawn problems go in `Native/` with
    `NativeGpu.Create` and `[Trait(TestCategory.Name, TestCategory.Gpu)]`. A GPU test that skips says what is missing;
    run it with `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (and on Linux `LD_LIBRARY_PATH` pointing at libc++ and libunwind) so a

@@ -51,8 +51,8 @@ export async function createMesh(api, id, positions, normals, uvs, colors, joint
 
 export async function createMorph(api, deltas) { return api.createMorph(copy(deltas)); }
 
-export async function createPipeline(api, id, blend, cull, topology, mask, label, overdraw) {
-  return api.createPipeline(id, blend, cull, topology, mask, label, overdraw);
+export async function createPipeline(api, id, blend, cull, topology, mask, label, overdraw, features) {
+  return api.createPipeline(id, blend, cull, topology, mask, label, overdraw, features);
 }
 
 export async function release(api, meshes, materials, textures) { return api.release(meshes, materials, textures); }

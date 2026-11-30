@@ -662,6 +662,93 @@ Published as a separate MIT repository so it can be shared publicly.
       validation-warning check. Unit tier 678 in Debug and Release; Gpu and Samples 74 passed (8 Blender skipped) in Debug
       and Release on lavapipe.
     - Limitation: the first frame that needs an array allocates it (32 MiB for the cascades) on that frame.
+- [x] C21. Mobile GPU performance (2026-11-30). On a Samsung Galaxy A51 (Exynos 9611, Mali-G72 MP3 "arm bifrost",
+  Android 13, Chrome 158, timestamp queries on) a full-screen canvas (1079x1706 at a pixel ratio of 2.625) ran
+  DamagedHelmet at 1 fps: the opaque pass took 1 to 2 s (980 ms on a cool phone, 1,900 to 2,100 ms after a few minutes),
+  about 400 ns per pixel or more, while the phone shades a trivial full-screen triangle at 1.6 ns per pixel.
+  - Method: the phone's Chrome driven over CDP (`adb forward ... chrome_devtools_remote`, puppeteer), the viewer served
+    through `adb reverse`, opaque-pass GPU time read from the status line. Shader variants were exported with
+    `sufficit-graphics shaders`, edited and loaded with `shaders=<url>` (hot reload), each measured three times after
+    it settled. Baseline page (2.2 Mpx, one full-screen draw into rgba16float): constant colour 3.4 ms, one texture sample
+    4.6 ms, 20 samples 28.4 ms, 20 samples through the extension `switch` 31.1 ms, the same switch without sampling
+    21.3 ms, 16 taps from a `var<private>` Poisson array 18.1 ms, 64 dependent `sin` on a vec4 169 ms.
+  - Bisect, DamagedHelmet, opaque pass in ms (same session, 1079x1706):
+
+    | Variant of the scene fragment shader | Opaque ms |
+    |---|---|
+    | built-in (every path) | 2,135 |
+    | return a constant at the top of `fs` | 8.3 |
+    | the five core samples only | 17 |
+    | all 20 samples (15 through the extension units) | 78 |
+    | everything before lighting (with the alpha `discard`s) | 315 |
+    | the same without the two `discard`s | 123 |
+    | built-in without the `discard`s | 1,420 |
+    | built-in without extension sampling (`extSample` returns 1) | 771 |
+    | ... and without the `discard`s | 514 |
+    | ... and without the local-light loop (the helmet has no local light: 0 iterations) | 193 |
+    | ... and without transmission and diffuse transmission (not executed) | 337 |
+    | ... and without the directional light loop | 341 |
+    | ... and without iridescence (not executed) | 420 |
+    | ... and without IBL | 446 |
+    | ... and without the cascade lookup | 527 |
+    | specialised (every feature bit clear; `override` or `const`) | 52 |
+
+  - Root causes. (1) The uber-shader: code that never runs still costs. Mali sizes the registers (and spills) of a
+    shader for its largest path, so the local-light loop with its 16-tap Poisson shadows and transmissive tint lookups
+    tripled the cost of every pixel of a scene without a single local light, and each extension layer added its share.
+    (2) The alpha-cut and mirror-plane `discard`s were compiled into every pipeline, which turns off early depth testing
+    and forward pixel kill on tile-based GPUs (315 ms against 123 ms with the same work). (3) The pixel ratio: 2.625
+    shades 1.72 times the pixels of 2 for no visible gain on a 6.5-inch screen.
+  - Fix: compile-time specialisation. `ShaderFeatures` (C#) has one bit per optional path: `Mask`, `ClipPlane`,
+    `ExtensionTextures`, `Transmission`, `DiffuseTransmission`, `Clearcoat`, `Sheen`, `Iridescence`, `Anisotropy`
+    (material) and `LocalLights`, `LocalShadows`, `ShadowTint`, `DebugViews` (scene). WGSL gets `override features: u32
+    = 0xFFFFFFFFu`, a `const F_*` per bit generated from the enum and `feature(bit)` guards around those paths (the
+    default keeps everything: mirror pipelines and the shadow entry points). `ShaderFeatureSet.Of(material)` is part of
+    the pipeline key (materials with other features get their own pipeline; an edited material gets a new one through
+    the existing refresh); the scene bits travel in a new header word 41 (`HeaderWords` 42), computed from facts that
+    do not flicker: visible local lights, resident spot or point shadow arrays and tint layers (residency keeps them for
+    120 idle frames) and the debug view. Both executors keep each pipeline's arguments, compile it with
+    `features = material | scene` once the first packet arrives, and compile every scene pipeline again only when word
+    41 changes (`sceneShaderFeatures`/`SceneFeatures`). Frame captures record the material features (format version 2).
+    A clear bit only removes code that had no effect, so the images are unchanged.
+  - Fix: `WebGpuViewOptions.MaxPixelRatio` (default 2; 0 or less: the screen's own), sent by C# at creation; the executor
+    caps `devicePixelRatio` with it when sizing the canvas (CSS size and picking unchanged). Viewer: `dpr=`. Desktops and
+    laptops up to a ratio of 2 are unaffected. DamagedHelmet on the phone, whole frame: ratio 2.625 GPU 190 ms (5 fps),
+    2 117 ms (8 to 9 fps), 1.5 68 ms (15 fps).
+  - Phone, before (main `af2fc0c`) and after, default options, GPU ms per frame and fps:
+
+    | Scene | Before | After |
+    |---|---|---|
+    | DamagedHelmet | 2,040 ms (opaque 1,895), 1 fps | 117 ms (opaque 35), 9 fps |
+    | forest, 20 trees | 1,594 ms (opaque 1,485), 1 fps | 93 ms (opaque 27), 10 fps |
+    | lights (8 lights, spot and point shadows) | 5,170 ms (opaque 5,042), 0 fps | 229 ms (opaque 152), 4 fps |
+    | DamagedHelmet, `debug=basecolor` | opaque 270 ms | opaque 25 ms |
+
+    Same pixel ratio for the shader alone (2.625): helmet opaque 2,000 to 52 ms, forest 1,485 to 45, lights 5,042 to 240.
+  - What is left on the phone: SSAO in the output pass, 55 to 60 ms at a ratio of 2 (5 ms without it; `ao=0` gives the
+    helmet 16 fps). It is work that runs (17 depth loads and matrix products per pixel), not a compiler artefact, and
+    is not affected by MSAA; a half-resolution or fewer-tap mobile mode is the next step. In the lights demo, local
+    shadows cost 50 ms of the 148 ms opaque pass (4 Poisson taps instead of 16: 134 ms; a `const` disc: no change), the
+    rest is the shading of up to eight lights per pixel.
+  - Desktop non-regression and gains: every one of the 86 Render Fidelity scenarios renders byte for byte the same PNG
+    before and after (SwiftShader, `tools/fidelity/render.mjs` driven for both builds into separate directories), so
+    every dB figure in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md) stands. `tools/bench/gpu-bench.mjs --gpu real
+    --uncapped` on the AMD RDNA 2 integrated GPU, 1280x720, opaque pass before and after: forest of 2,000 trees 7.75 to
+    3.72 ms (87 to 119 fps), lake 3.46 to 1.47, night 3.40 to 1.48, 104 lights 12.77 to 5.04, 260 lights 25.53 to
+    10.04 ms (24 to 38 fps), live 3.31 to 1.41, DamagedHelmet 3.70 to 1.72 ms (89 to 125 fps); the other passes are
+    unchanged. A second run of the new build gave live 125 fps (the first run's 56 fps came while the fidelity renders
+    still loaded the machine).
+  - Evidence: `ShaderFeatureTests` (material bits, one pipeline per feature set, header word 41 from the scene, every
+    bit declared and used in WGSL), `PacketGoldenTests` regenerated (every packet 4 bytes longer: the new header word;
+    nothing else changed), `GpuTimingTests` (42 header words). After rebasing on the worker host (whose channel,
+    `sufficit-graphics-webgpu-host.js` and `ExecutorOptionsJson` carry the features and `maxPixelRatio` too): unit tier
+    882 in Debug and Release; Gpu and Samples 98 passed (8 Blender and the RenderDoc test skipped) in Debug and Release
+    on lavapipe, with the DamagedHelmet parity test. Visual regression: all twelve scenarios at a mean difference of 0.00 (`debug-overdraw`,
+    `debug-wireframe`, `alpha-cutout`, `dispersion`, `glass-shadows` and `many-lights` exercise the feature bits).
+  - Limitations: turning on a scene feature (the first local light, local shadows, transmissive shadows, a debug view)
+    compiles the scene pipelines again on that frame, a visible hitch on a phone; scenes with many distinct feature
+    sets compile more pipelines at load. `MaxPixelRatio` is browser-only (the native renderer renders at the size it is
+    given).
 
 ## Evidence (2026-11-28)
 

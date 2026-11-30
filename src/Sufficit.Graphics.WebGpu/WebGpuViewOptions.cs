@@ -35,6 +35,13 @@ public sealed class WebGpuViewOptions
     /// load time and a debug group per pass kind per frame; off by default.
     /// </summary>
     public bool Labels { get; set; }
+    /// <summary>
+    /// The largest device pixel ratio the canvas renders at; 0 or less uses the screen's own. Phones report 2.5 to 3.5, so
+    /// their canvases have up to three times the pixels of a ratio of 2 for little visible gain, and every pass pays per
+    /// pixel (a Galaxy A51 at 2.625 shades 1.84 million pixels for a full-screen view). The default, 2, leaves desktops
+    /// and most laptops untouched; the browser scales the canvas up to its CSS size.
+    /// </summary>
+    public float MaxPixelRatio { get; set; } = 2;
     /// <summary>Let the user orbit and zoom with pointer and wheel.</summary>
     public bool Interactive { get; set; } = true;
 }

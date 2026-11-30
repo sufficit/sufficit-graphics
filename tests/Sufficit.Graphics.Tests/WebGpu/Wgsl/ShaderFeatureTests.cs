@@ -1,0 +1,80 @@
+using System.Numerics;
+using Sufficit.Graphics.Assets;
+using Sufficit.Graphics.Geometry;
+using Sufficit.Graphics.WebGpu;
+
+namespace Sufficit.Graphics.Tests;
+
+// C21: the scene shader is specialised per pipeline (material bits in the pipeline key, scene bits in header word 41).
+public class ShaderFeatureTests
+{
+    [Fact]
+    public void APlainMaterialNeedsNoFeature()
+    {
+        Assert.Equal(ShaderFeatures.None, ShaderFeatureSet.Of(null));
+        Assert.Equal(ShaderFeatures.None, ShaderFeatureSet.Of(new Material { BaseColorFactor = new(.5f, .5f, .5f, 1), RoughnessFactor = .4f }));
+    }
+
+    [Fact]
+    public void EachExtensionTurnsOnItsBit()
+    {
+        Assert.Equal(ShaderFeatures.Mask, ShaderFeatureSet.Of(new Material { AlphaMode = AlphaMode.Mask }));
+        Assert.Equal(ShaderFeatures.None, ShaderFeatureSet.Of(new Material { AlphaMode = AlphaMode.Blend }));
+        Assert.Equal(ShaderFeatures.Transmission, ShaderFeatureSet.Of(new Material { TransmissionFactor = 1 }));
+        Assert.Equal(ShaderFeatures.DiffuseTransmission, ShaderFeatureSet.Of(new Material { DiffuseTransmissionFactor = .5f }));
+        Assert.Equal(ShaderFeatures.Clearcoat, ShaderFeatureSet.Of(new Material { ClearcoatFactor = 1 }));
+        Assert.Equal(ShaderFeatures.Sheen, ShaderFeatureSet.Of(new Material { SheenColorFactor = new(1, 0, 0) }));
+        Assert.Equal(ShaderFeatures.Iridescence, ShaderFeatureSet.Of(new Material { IridescenceFactor = 1 }));
+        Assert.Equal(ShaderFeatures.Anisotropy, ShaderFeatureSet.Of(new Material { AnisotropyStrength = .5f }));
+        var image = new Image { Data = new byte[] { 1, 2, 3 }, MimeType = "image/png" };
+        var coated = new Material { ClearcoatFactor = 1, ClearcoatTexture = new TextureReference { Texture = new Texture { Image = image } } };
+        Assert.Equal(ShaderFeatures.Clearcoat | ShaderFeatures.ExtensionTextures, ShaderFeatureSet.Of(coated));
+    }
+
+    [Fact]
+    public void MaterialsWithOtherFeaturesGetTheirOwnPipeline()
+    {
+        var scene = new Scene();
+        var plain = new Material { Name = "plain" };
+        var coat = new Material { Name = "coat", ClearcoatFactor = 1 };
+        scene.Add(new Node("a") { Mesh = MeshBuilder.ToMesh("a", MeshBuilder.Box(Vector3.One, plain)) });
+        scene.Add(new Node("b") { Mesh = MeshBuilder.ToMesh("b", MeshBuilder.Box(Vector3.One, coat)) });
+        var resources = new GpuResources(scene);
+        Assert.Equal(2, resources.Pipelines.Count);
+        Assert.Contains(resources.Pipelines, p => p.Features == ShaderFeatures.None);
+        Assert.Contains(resources.Pipelines, p => p.Features == ShaderFeatures.Clearcoat);
+    }
+
+    [Fact]
+    public void TheHeaderCarriesTheSceneFeatures()
+    {
+        var box = TestScenes.Box();
+        Assert.Equal(0u, SceneWord(box, new SceneLighting()));
+        Assert.Equal((uint)ShaderFeatures.DebugViews, SceneWord(box, new SceneLighting { DebugView = DebugView.BaseColor }));
+        var everything = SceneWord(TestScenes.Everything(), new SceneLighting());
+        Assert.True((everything & (uint)ShaderFeatures.LocalLights) != 0);
+        Assert.True((everything & (uint)ShaderFeatures.LocalShadows) != 0);
+        // Scene bits never overlap material bits.
+        Assert.Equal(0u, everything & ~(uint)ShaderFeatureSet.SceneBits);
+    }
+
+    [Fact]
+    public void EveryBitHasItsWgslConstantAndIsUsed()
+    {
+        var scene = WgslShaders.Scene;
+        Assert.Contains("override features: u32 = 0xFFFFFFFFu;", scene, StringComparison.Ordinal);
+        foreach (var value in Enum.GetValues<ShaderFeatures>())
+        {
+            if (value is ShaderFeatures.None or ShaderFeatures.All) continue;
+            var name = string.Concat(value.ToString().Select((c, i) => i > 0 && char.IsUpper(c) ? "_" + c : char.ToUpperInvariant(c).ToString()));
+            Assert.Contains($"const F_{name} = {(uint)value}u;", scene, StringComparison.Ordinal);
+            Assert.Contains($"feature(F_{name})", scene, StringComparison.Ordinal);
+        }
+    }
+
+    private static uint SceneWord(Scene scene, SceneLighting lighting)
+    {
+        var frame = new FrameBuilder(scene, new GpuResources(scene, scene.Water), scene);
+        return (uint)new PacketReader(frame.Build(new OrbitCamera { Radius = 9, Beta = 1.15f }, 1.4f, lighting)).Header(41);
+    }
+}

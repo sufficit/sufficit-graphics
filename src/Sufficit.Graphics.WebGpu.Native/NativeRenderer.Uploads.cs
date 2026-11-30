@@ -48,8 +48,9 @@ public sealed partial class NativeRenderer
         for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
         {
             var key = resources.Pipelines[i];
-            _recorder?.Pipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, resources.Geometry == DebugGeometry.Overdraw);
-            _executor.CreatePipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, Label(GpuLabels.Pipeline, i, resources), resources.Geometry == DebugGeometry.Overdraw);
+            _recorder?.Pipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, resources.Geometry == DebugGeometry.Overdraw, (uint)key.Features);
+            _executor.CreatePipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, Label(GpuLabels.Pipeline, i, resources), resources.Geometry == DebugGeometry.Overdraw,
+                (uint)key.Features);
         }
         // Released ids are skipped above; the GPU objects of earlier ones stay until the next Load.
         resources.PendingMeshReleases.Clear();

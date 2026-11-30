@@ -38,6 +38,7 @@ class Executor {
     this.adapter = [adapterInfo?.vendor, adapterInfo?.architecture, adapterInfo?.description].filter(Boolean).join(" ") || "webgpu";
     this.samples = options.sampleCount === 1 ? 1 : 4;
     this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
+    this.pipelineArgs = []; this.sceneFeatures = null;
     this.module = device.createShaderModule({ code: options.shaders.scene });
     this.mipModule = device.createShaderModule({ code: options.shaders.mipmap });
     this.watchShader(this.module, "scene");
@@ -257,7 +258,9 @@ class Executor {
   resize() {
     // A worker host has no layout: it reports the CSS size and pixel ratio through api.resize().
     const host = this.hostSize ?? { width: this.canvas.clientWidth, height: this.canvas.clientHeight, ratio: globalThis.devicePixelRatio || 1 };
-    const w = Math.max(1, Math.round(host.width * host.ratio)), h = Math.max(1, Math.round(host.height * host.ratio));
+    // C# caps the pixel ratio (WebGpuViewOptions.MaxPixelRatio): phones report 2.5 or more.
+    const ratio = Math.min(host.ratio, this.options.maxPixelRatio > 0 ? this.options.maxPixelRatio : Infinity);
+    const w = Math.max(1, Math.round(host.width * ratio)), h = Math.max(1, Math.round(host.height * ratio));
     if (this.canvas.width === w && this.canvas.height === h && this.depth) return;
     this.canvas.width = w; this.canvas.height = h;
     this.depth?.destroy(); this.msaa?.destroy(); this.hdr?.destroy();
@@ -415,8 +418,24 @@ class Executor {
   }
 
   // overdraw: the Overdraw debug view (C# recreates every pipeline with it): add one per shaded fragment, no depth test.
-  createPipeline(id, blend, cull, topology, mask, label, overdraw = false) {
+  // features: the material's shader features (ShaderFeatures in C#); the main pipeline is compiled once the first packet
+  // gives the scene's (header word 41), and again whenever they change. Mirror pipelines keep every feature.
+  createPipeline(id, blend, cull, topology, mask, label, overdraw = false, features = 0xFFFFFFFF) {
     createReflectionPipeline(this, id, blend, cull, topology);
+    this.pipelineArgs[id] = [blend, cull, topology, mask, label, overdraw, features];
+    if (this.sceneFeatures !== null) this.buildPipeline(id, this.sceneFeatures);
+  }
+
+  // Compiles every scene pipeline again when the scene's shader features change (lights added, shadows or a debug view
+  // turned on): rare, and never per frame.
+  sceneShaderFeatures(scene) {
+    if (scene === this.sceneFeatures) return;
+    this.sceneFeatures = scene;
+    this.pipelineArgs.forEach((args, id) => { if (args) this.buildPipeline(id, scene); });
+  }
+
+  buildPipeline(id, scene) {
+    const [blend, cull, topology, mask, label, overdraw, features] = this.pipelineArgs[id];
     // Alpha-to-coverage needs MSAA: the executor knows its sample count, C# only flags masked materials.
     const coverage = !!mask && this.samples > 1;
     const add = { srcFactor: "one", dstFactor: "one" };
@@ -424,7 +443,7 @@ class Executor {
       label: label ?? undefined,
       layout: this.pipelineLayout,
       vertex: { module: this.module, entryPoint: "vs", buffers: this.vertexLayout() },
-      fragment: { module: this.module, entryPoint: "fs", constants: { alphaToCoverage: coverage ? 1 : 0 }, targets: [{ format: HDR, blend: overdraw
+      fragment: { module: this.module, entryPoint: "fs", constants: { alphaToCoverage: coverage ? 1 : 0, features: (features | scene) >>> 0 }, targets: [{ format: HDR, blend: overdraw
         ? { color: add, alpha: add } : blend ? {
         color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } : undefined }] },
       primitive: { topology, cullMode: cull && topology === "triangle-list" ? "back" : "none", frontFace: "ccw",
@@ -637,6 +656,8 @@ class Executor {
     const tintOffset = clusterOffset + clusterWords * 4, tintTableOffset = tintOffset + passes * TINT_PASS * 4;
     const tintDrawOffset = tintTableOffset + TINT_TABLE * 4;
     const device = this.device;
+    // Header word 41 (when the header has it): the scene's shader features; without it, every feature.
+    this.sceneShaderFeatures(HEADER > 41 ? words[41] : 0xFFFFFFFF);
     // Header word 38 (when the header has it): C# asks for GPU timing this frame.
     this.timing = HEADER > 38 && words[38] && this.readbacks ? this.readbacks.find((r) => !r.busy) ?? null : null;
     if (this.timing) this.timing.kinds.length = 0;
@@ -777,7 +798,7 @@ class Executor {
     for (const m of this.meshes) { m?.vertex.forEach((b) => b.destroy()); m?.index.destroy(); }
     for (const t of this.textures) t?.texture?.destroy();
     for (const b of this.materialBuffers ?? []) b?.destroy();
-    this.textures = []; this.materials = []; this.meshes = []; this.pipelines = []; this.materialBuffers = [];
+    this.textures = []; this.materials = []; this.meshes = []; this.pipelines = []; this.pipelineArgs = []; this.materialBuffers = [];
   }
 
   // Resources the live scene no longer references (C# decides; ids are never reused). Work already submitted keeps

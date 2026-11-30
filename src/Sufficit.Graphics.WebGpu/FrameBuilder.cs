@@ -18,7 +18,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed class FrameBuilder
 {
-    internal const int HeaderWords = 41, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
+    internal const int HeaderWords = 42, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
 
     /// <inheritdoc cref="FrameLights.MaxLights" />
     internal const int MaxLights = FrameLights.MaxLights;
@@ -254,7 +254,9 @@ internal sealed class FrameBuilder
         // this packet (grid, then light lists; see LightClusters), 33 tint layers (shadow passes with transmissive casters;
         // 0: no tint this frame), 34 tint layer size in texels, 35 tint draws, 36 tint pass entry
         // size, 37 tint table size, 38 GPU timing requested (1: time every render pass with timestamp queries when the device
-        // has them; see GpuTimings), 39 pass graph entries, 40 pass graph entry size (see PassGraph). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
+        // has them; see GpuTimings), 39 pass graph entries, 40 pass graph entry size (see PassGraph), 41 scene shader features
+        // (ShaderFeatures bits or-ed into the features constant of every scene pipeline; the executor compiles its scene
+        // pipelines again when the word changes). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
         // draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the next [27] render spot layer
         // i - [21], the others point-shadow layer i - [21] - [27]. The local lights and the clusters follow the water; each is
         // sent only when it changed (0: keep the copy). The tint section comes last, only when [33] > 0: one [36]-word entry
@@ -271,7 +273,9 @@ internal sealed class FrameBuilder
             (uint)residency.Points.Layers, (uint)residency.Cascades.Layers, (uint)shadows.SpotPasses,
             (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)residency.Spots.Layers,
             (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)tint.Layers, (uint)residency.Tint.Size,
-            (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u, (uint)_graph.Count, PassGraph.EntryWords);
+            (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u, (uint)_graph.Count, PassGraph.EntryWords,
+            (uint)ShaderFeatureSet.OfScene(_lights.Local.Count, residency.Points.Layers > 0 || residency.Spots.Layers > 0, residency.Tint.Size > 0,
+                lighting.DebugView));
         LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count + tint.Draws;
         var shadowsDrawn = shadows.CascadesDrawn;
         _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows);

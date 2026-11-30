@@ -17,7 +17,7 @@ internal static partial class WgslShaders
           let a = roughness * roughness;
           let f = mix(fresnel(f0, f90, vh), lobe.irid.rgb, lobe.irid.w);
           var specular: f32;
-          if (lobe.aniso > 0.0) {
+          if (feature(F_ANISOTROPY) && lobe.aniso > 0.0) {
             // Anisotropic GGX (Kulla and Conty): the roughness grows along the direction with the strength squared.
             let at = mix(a, 1.0, lobe.aniso * lobe.aniso);
             let ab = clamp(a, 0.001, 1.0);
@@ -54,7 +54,7 @@ internal static partial class WgslShaders
           let fmsEms = ems * fssEss * favg / (1.0 - favg * ems);
           let kd = diffuseColor * (1.0 - fssEss - fmsEms);
           var reflectionNormal = n;
-          if (lobe.aniso > 0.0) {
+          if (feature(F_ANISOTROPY) && lobe.aniso > 0.0) {
             // Bent normal of the glTF Sample Viewer (and Babylon.js): the lookup leans toward the anisotropy direction.
             let across = cross(lobe.b, v);
             let bent = cross(across, lobe.b);

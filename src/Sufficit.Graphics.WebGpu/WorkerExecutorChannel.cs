@@ -26,8 +26,8 @@ internal sealed class WorkerExecutorChannel(JSObject api) : ExecutorChannel
     internal override ValueTask CreateMorphAsync(byte[] deltas) => new(WorkerExecutorInterop.CreateMorph(api, deltas));
 
     internal override ValueTask CreatePipelineAsync(int id, bool blend, bool cull, string topology, bool mask,
-        string? label, bool overdraw) =>
-        new(WorkerExecutorInterop.CreatePipeline(api, id, blend, cull, topology, mask, label, overdraw));
+        string? label, bool overdraw, uint features) =>
+        new(WorkerExecutorInterop.CreatePipeline(api, id, blend, cull, topology, mask, label, overdraw, features));
 
     internal override ValueTask ReleaseAsync(List<int> meshes, List<int> materials, List<int> textures) =>
         new(WorkerExecutorInterop.Release(api, [.. meshes], [.. materials], [.. textures]));

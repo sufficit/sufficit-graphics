@@ -35,7 +35,7 @@ internal static partial class WorkerExecutorInterop
 
     [JSImport("createPipeline", Module)]
     internal static partial Task CreatePipeline(JSObject api, int id, bool blend, bool cull, string topology, bool mask,
-        string? label, bool overdraw);
+        string? label, bool overdraw, double features);
 
     [JSImport("release", Module)]
     internal static partial Task Release(JSObject api, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] meshes,
