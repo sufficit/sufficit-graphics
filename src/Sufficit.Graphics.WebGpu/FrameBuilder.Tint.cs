@@ -46,7 +46,7 @@ internal sealed partial class FrameBuilder
             var casters = _sorted;
             casters.Clear();
             foreach (var item in items)
-                if (item.Primitive.Material?.TransmissionFactor > 0 && CastsShadow(item.Node, item.Primitive) && frustum.Intersects(item.Bounds)
+                if (item.Primitive.Material?.TransmissionFactor > 0 && item.Solid && frustum.Intersects(item.Bounds)
                     && (point is null || !IsFixture(item, point)))
                     casters.Add(item);
             casters.Sort(static (a, b) => a.Material != b.Material ? a.Material - b.Material : a.Mesh - b.Mesh);

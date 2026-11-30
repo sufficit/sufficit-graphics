@@ -22,8 +22,10 @@ internal sealed partial class FrameBuilder
         internal int Mesh { get; private set; }
         internal int Material { get; private set; }
         internal bool Blend { get; private set; }
-        /// <summary>Filled triangles of a node other than the helper ground: drawn into shadow maps.</summary>
-        internal bool Casts { get; private set; }
+        /// <summary>Filled triangles of a node other than the helper ground: they can shadow (depth or, if transmissive, tint).</summary>
+        internal bool Solid { get; private set; }
+        /// <summary>Solid and not blended: drawn into the shadow depth maps.</summary>
+        internal bool Casts => Solid && !Blend;
         /// <summary>Material id for alpha-masked casters (their silhouette is cut in the shadow pass), -1 for solid ones.</summary>
         internal int ShadowKey { get; private set; }
         /// <summary>First vec4 row of the morph deltas, or -1 without targets.</summary>
@@ -53,7 +55,7 @@ internal sealed partial class FrameBuilder
             (Node, NodeIndex, Root, Primitive, Slot) = (node, nodeIndex, root, primitive, slot);
         }
 
-        internal void Bind(int pipeline, int mesh, int material, bool blend, bool casts, int shadowKey, int morphOffset, BoundingBox localBounds) =>
-            (Pipeline, Mesh, Material, Blend, Casts, ShadowKey, MorphOffset, LocalBounds) = (pipeline, mesh, material, blend, casts, shadowKey, morphOffset, localBounds);
+        internal void Bind(int pipeline, int mesh, int material, bool blend, bool solid, int shadowKey, int morphOffset, BoundingBox localBounds) =>
+            (Pipeline, Mesh, Material, Blend, Solid, ShadowKey, MorphOffset, LocalBounds) = (pipeline, mesh, material, blend, solid, shadowKey, morphOffset, localBounds);
     }
 }

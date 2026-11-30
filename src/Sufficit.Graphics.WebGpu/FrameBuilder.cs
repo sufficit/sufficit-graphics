@@ -127,38 +127,25 @@ internal sealed partial class FrameBuilder
         if (shadow.Enabled)
             foreach (var matrix in shadow.Matrices)
             {
-<<<<<<< Updated upstream
                 AddTintPass(items, matrix, null, 0, shadowCounts.Count, shadowCounts.Count, tint, instances);
-                shadowCounts.Add(AddShadowPass(items, matrix, null, instances, shadowDraws));
-=======
                 shadowCounts.Add(AddShadowPass(matrix, null, instances, shadowDraws));
->>>>>>> Stashed changes
                 passMatrices.Add(matrix);
             }
         var cascadePasses = shadowCounts.Count;
         for (var s = 0; s < spotShadows.Count; s++)
         {
-<<<<<<< Updated upstream
             var matrix = spotShadows[s].Matrix;
             AddTintPass(items, matrix, null, 1, s, TintSpotSlot + s, tint, instances);
-            shadowCounts.Add(AddShadowPass(items, matrix, null, instances, shadowDraws));
+            shadowCounts.Add(AddShadowPass(matrix, null, instances, shadowDraws));
             passMatrices.Add(matrix);
-=======
-            shadowCounts.Add(AddShadowPass(spot.Matrix, null, instances, shadowDraws));
-            passMatrices.Add(spot.Matrix);
->>>>>>> Stashed changes
         }
         var spotPasses = spotShadows.Count;
         foreach (var point in pointShadows)
             foreach (var matrix in point.Faces)
             {
-<<<<<<< Updated upstream
                 var face = shadowCounts.Count - cascadePasses - spotPasses;
                 AddTintPass(items, matrix, point, 2, face, TintPointSlot + face, tint, instances);
-                shadowCounts.Add(AddShadowPass(items, matrix, point, instances, shadowDraws));
-=======
                 shadowCounts.Add(AddShadowPass(matrix, point, instances, shadowDraws));
->>>>>>> Stashed changes
                 passMatrices.Add(matrix);
             }
         var local = PrepareLocalLights(view, projection, camera, pointShadows, spotShadows, full);

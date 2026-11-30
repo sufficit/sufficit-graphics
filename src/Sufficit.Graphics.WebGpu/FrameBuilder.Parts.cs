@@ -37,9 +37,9 @@ internal sealed partial class FrameBuilder
                 var mesh = _resources.MeshId(primitive);
                 var materialId = _resources.MaterialId(material);
                 var blend = material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0;
-                var casts = !blend && node.Name != "sg:ground"
+                var solid = node.Name != "sg:ground"
                     && primitive.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan;
-                part.Bind(_resources.PipelineId(material, primitive.Topology), mesh, materialId, blend, casts,
+                part.Bind(_resources.PipelineId(material, primitive.Topology), mesh, materialId, blend, solid,
                     material?.AlphaMode == AlphaMode.Mask ? materialId : -1, _resources.MorphOffset(primitive), LocalBounds(primitive));
                 parts.Add(part);
             }
