@@ -71,6 +71,7 @@ lists what is still missing. Without a GPU driver, `mesa-vulkan-drivers` gives t
 | `SUFFICIT_GRAPHICS_MODELS=<dir>` | Directory with `DamagedHelmet.glb` (`tests/visual/fetch-models.sh <x>` writes `<x>/models`) for the native/browser parity test. |
 | `SUFFICIT_BLENDER=<path>` | The Blender executable, when it is not on the `PATH`. |
 | `SG_MESHOPT_DIR=<dir>` | Extra gltfpack triples (`<name>-ref.glb`, `<name>-c.glb`, `<name>-cc.glb`) for `MeshoptTests`, next to the committed `fixtures/meshopt`. |
+| `SUFFICIT_GRAPHICS_UPDATE_PACKET_GOLDEN=1` | `PacketGoldenTests` rewrites `fixtures/packet-golden.txt` instead of comparing. Only for an intended packet change; a refactor must keep every hash. The hashes are compared only where the maths fingerprint in the file matches (elsewhere the test checks determinism). |
 | `LD_LIBRARY_PATH` | Linux only: where Dawn finds libc++ and libunwind (see above). |
 
 ## Coverage
@@ -121,14 +122,14 @@ a file moves).
 |---|---|
 | `Core/` | scene graph, animation, geometry, materials, effects (`Sufficit.Graphics`) |
 | `Formats/Gltf`, `Formats/Draco`, `Formats/Meshopt`, `Formats/Obj`, `Formats/Blender` | readers, writers and decoders |
-| `WebGpu/FramePacket` | frame packet layout, deltas, part table, allocation and frame budgets |
+| `WebGpu/FramePacket` | frame packet layout, deltas, part table, allocation and frame budgets, packet goldens (`PacketGoldenTests`) |
 | `WebGpu/Lighting`, `WebGpu/Shadows`, `WebGpu/Materials`, `WebGpu/Effects`, `WebGpu/Wgsl` | what `FrameBuilder` and the shaders decide |
 | `WebGpu/` | picking and the availability message |
 | `Native/` | the desktop executor (`Sufficit.Graphics.WebGpu.Native`, KTX2/WebP decoding) |
 | `Physics/` | `Sufficit.Graphics.Physics` |
 | `Repository/` | repository rules: `SourceLayoutTests` (one class per file, 400 lines) and `TestCategoryTests` |
-| `Infrastructure/` | helpers: `PacketReader`, `TestScenes`, `GeometryMatch`, `NativeGpu`, `SampleAssets`, `RepositoryPaths`, `TestCategory`, `GpuCollection`, `MemoryCollection` (classes measuring process-wide memory run alone); `Fakes/` holds test doubles |
-| `fixtures/` | small committed inputs (gltfpack outputs for meshopt) |
+| `Infrastructure/` | helpers: `PacketReader`, `TestScenes`, `PacketScenarios` (deterministic frame sequences over the viewer's demos, linked into the project), `GeometryMatch`, `NativeGpu`, `SampleAssets`, `RepositoryPaths`, `TestCategory`, `GpuCollection`, `MemoryCollection` (classes measuring process-wide memory run alone); `Fakes/` holds test doubles |
+| `fixtures/` | small committed inputs (gltfpack outputs for meshopt) and `packet-golden.txt` (SHA-256 of every frame of `PacketScenarios`) |
 
 To add a test:
 

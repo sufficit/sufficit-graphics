@@ -25,4 +25,13 @@
     <Using Include="Xunit" />
     <Using Include="System.Numerics" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The viewer's demo scenes are plain C#: PacketScenarios builds their frames for the packet goldens. -->
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/ForestDemo.cs" Link="Demos/ForestDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/NightDemo.cs" Link="Demos/NightDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/LakeDemo.cs" Link="Demos/LakeDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/GlassDemo.cs" Link="Demos/GlassDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/LightsDemo.cs" Link="Demos/LightsDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/LiveDemo.cs" Link="Demos/LiveDemo.cs" />
+  </ItemGroup>
 </Project>
