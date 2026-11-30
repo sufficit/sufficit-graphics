@@ -134,6 +134,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     {
         (_frame, _resources) = (null, null);
         if (!_environmentUploaded || !ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
+        _recorder?.Clear();
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
         var resources = new GpuResources(drawn, scene.Water, WebGpuRenderer.DebugGeometryOf(Lighting.DebugView));
@@ -175,11 +176,13 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         if (environment is null)
         {
             Lighting.EnvironmentSH = null;
+            _recorder?.ClearEnvironment();
             Scoped(_executor.ClearEnvironment);
             return;
         }
         var upload = EnvironmentUpload.Prepare(environment);
         _environmentBytes = GpuMemoryEstimator.EnvironmentBytes(upload);
+        _recorder?.Environment(upload);
         Scoped(() => _executor.CreateEnvironment(upload));
         Lighting.EnvironmentSH = upload.Irradiance;
         Lighting.EnvironmentMipLevels = upload.Roughness.Length;
@@ -217,9 +220,11 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
             {
                 UploadPending(resources);
                 _executor.Resize(width, height);
-                var full = _executor.NeedFull;
+                // A capture starts with a packet that carries every object slot.
+                var full = _executor.NeedFull | (_recorder?.TakeFull() ?? false);
                 var packet = WebGpuTelemetry.Build(frame, Camera, height > 0 ? (float)width / height : 1, Lighting, full);
                 _executor.Execute(packet, full);
+                if (_recorder is { } recorder && recorder.Frame(Math.Max(1, width), Math.Max(1, height), full, packet)) _recorder = null;
                 finish();
             }));
             AfterFrame(resized, uploaded != _uploaded);
@@ -239,6 +244,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         if (_disposed) return;
         _disposed = true;
         WebGpuTelemetry.Untrack(this);
+        _recorder?.Cancel();
         _executor.Dispose();
         (_ownedTranscoder as IDisposable)?.Dispose();
         _surface?.Unconfigure();

@@ -113,6 +113,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     {
         (_frame, _resources) = (null, null);
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await ApplyEnvironmentAsync();
+        _recorder?.Clear();
         await _handle.InvokeVoidAsync("clear");
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
@@ -189,6 +190,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     {
         Live.Remove(_id);
         WebGpuTelemetry.Untrack(this);
+        _recorder?.Cancel();
         _disposed = true;
         try
         {
@@ -228,6 +230,11 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     private byte[] BuildFrame(int width, int height, bool full)
     {
         SetSize(width, height);
-        return _frame is { } frame ? WebGpuTelemetry.Build(frame, Camera, _aspect, Lighting, full).ToArray() : [];
+        if (_frame is not { } frame) return [];
+        // A capture starts with a packet that carries every object slot.
+        full |= _recorder?.TakeFull() ?? false;
+        var packet = WebGpuTelemetry.Build(frame, Camera, _aspect, Lighting, full);
+        if (_recorder is not null) Record(width, height, full, packet);
+        return packet.ToArray();
     }
 }

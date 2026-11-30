@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-11-30 (capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
@@ -11,6 +11,16 @@ const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-re
 const bytes = (u8) => (u8.byteOffset % 4 === 0 ? u8 : u8.slice());
 
 export function isSupported() { return !!navigator.gpu; }
+
+// Saves bytes built in C# (a frame capture) as a file download.
+export function download(data, name) {
+  const url = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: name });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
 
 // Facts only: C# decides what they mean and what to tell the user (WebGpuAvailability).
 export async function probe() {

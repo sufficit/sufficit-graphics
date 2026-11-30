@@ -155,6 +155,9 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   `SUFFICIT_GRAPHICS_MODELS=<dir with DamagedHelmet.glb>` enables the parity test against the browser golden.
   WebP is decoded natively by a managed decoder; KTX2 needs `Sufficit.Graphics.WebGpu.Native.Ktx2`
   (`new NativeRendererOptions().UseKtx2()`), otherwise those textures are white with a message naming the package.
+- Frame captures: `sufficit-graphics replay <file.sgcap> out.png [--compare golden.png]` replays a capture recorded in
+  the browser (`WebGpuRenderer.CaptureAsync`, the overlay's download button) or natively (`render ... --sgcap`). The
+  recorder lives in `FrameRecorder`, the format in `FrameCapture`; a new executor call must be recorded there too.
 - Windowed: `dotnet run --project samples/Sufficit.Graphics.Desktop -- <model|demo:...> [--frames n] [--spin deg/s]`
   (SDL3; left drag orbits, wheel zooms, Space pauses, N next clip). Without a desktop session, run it in `Xvfb` with
   `SDL_VIDEO_DRIVER=x11` and lavapipe (RADV cannot present without DRI3) and capture with `import -window <id>`.

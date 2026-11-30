@@ -232,6 +232,9 @@ Telemetry and debugging, in the browser and natively:
   uploads, glTF reads and decoders (OpenTelemetry or `dotnet-counters`).
 - `Labels = true` names GPU objects and groups passes by kind for validation messages and captures;
   `NativeRenderer.CaptureNextFrame` writes a RenderDoc capture when RenderDoc is loaded.
+- `CaptureAsync` records frames into a `.sgcap` file (resources, environment and packets; the overlay has a download
+  button), and `NativeRenderer.Replay` or `sufficit-graphics replay file.sgcap out.png` replays it headless, without the
+  application that drew it.
 - `Scene.LoadNotes` lists what the glTF reader ignored, required or derived (extensions, normals, tangents, KTX2,
   Draco); renderers report them as `UnsupportedExtension` and `AssetInfo` diagnostics, and `inspect` prints them.
 - A lost device (driver reset, GPU process crash) is recreated and every resource uploaded again, with a diagnostic per

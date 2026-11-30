@@ -40,6 +40,7 @@ public sealed partial class WebGpuRenderer
             var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image.Data, texture.Image.MimeType, _maxTextureDimension,
                 WebGpuDiagnosticSource.Browser, out var tooLarge);
             if (tooLarge is not null) Report(tooLarge);
+            _recorder?.Texture(i, data.Span, mime, srgb, (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest, width, height);
             textures.Add(_handle.InvokeVoidAsync("createTexture", i, data.ToArray(), mime, srgb,
                 (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest,
                 _options.Labels ? GpuLabels.Texture(i, resources) : null, width, height).AsTask());
@@ -48,28 +49,43 @@ public sealed partial class WebGpuRenderer
         // Edited materials are created again under the same id; new ones follow.
         foreach (var id in resources.ChangedMaterials)
             if (id < _uploaded.Materials)
+            {
+                _recorder?.Material(id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
                 await _handle.InvokeVoidAsync("createMaterial", id, resources.Materials[id].Uniform, resources.Materials[id].Textures, Label(GpuLabels.Material, id, resources));
+            }
         resources.ChangedMaterials.Clear();
         for (var i = _uploaded.Materials; i < resources.Materials.Count; i++)
             if (!resources.IsMaterialReleased(i))
+            {
+                _recorder?.Material(i, resources.Materials[i].Uniform, resources.Materials[i].Textures);
                 await _handle.InvokeVoidAsync("createMaterial", i, resources.Materials[i].Uniform, resources.Materials[i].Textures, Label(GpuLabels.Material, i, resources));
+            }
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
             if (resources.IsMeshReleased(i)) continue;
             var s = resources.Streams(i);
             bytes += VertexStreams.Bytes(s);
+            _recorder?.Mesh(i, [s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents], s.Indices, s.IndexCount);
             await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount,
                 Label(GpuLabels.Mesh, i, resources));
         }
         // Morph deltas live in one buffer: it is sent again whenever it grew (and once after a load, even when empty).
         if (resources.MorphDeltas.Count != _uploaded.Morph || _uploaded.Meshes == 0)
+        {
+            _recorder?.Morph(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(resources.MorphDeltas)));
             await _handle.InvokeVoidAsync("createMorph", MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(resources.MorphDeltas)).ToArray());
+        }
         for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
+        {
+            var key = resources.Pipelines[i];
+            _recorder?.Pipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, resources.Geometry == DebugGeometry.Overdraw);
             await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology,
                 resources.Pipelines[i].Mask, Label(GpuLabels.Pipeline, i, resources), resources.Geometry == DebugGeometry.Overdraw);
+        }
         // Releases last: materials created above no longer point at the textures being destroyed.
         if (resources.PendingMeshReleases.Count + resources.PendingMaterialReleases.Count + resources.PendingTextureReleases.Count > 0)
         {
+            _recorder?.Release(resources.PendingMeshReleases, resources.PendingMaterialReleases, resources.PendingTextureReleases);
             await _handle.InvokeVoidAsync("release", resources.PendingMeshReleases, resources.PendingMaterialReleases, resources.PendingTextureReleases);
             resources.PendingMeshReleases.Clear();
             resources.PendingMaterialReleases.Clear();

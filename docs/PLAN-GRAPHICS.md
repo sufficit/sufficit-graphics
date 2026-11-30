@@ -429,7 +429,10 @@ Published as a separate MIT repository so it can be shared publicly.
         `RendererGaugeTests` (a tracked renderer is measured with its tags and gone after untracking),
         `WebGpuDiagnosticTests` (code 17); GPU tests `NativeTextureLimitTests` on RADV: a 32768×2 green PNG gives one
         `TextureTooLarge` and no error, and the box renders green; the gauges of a native renderer equal its `Memory.Total`
-        and `Draws` and disappear after `Dispose`.
+        and `Draws` and disappear after `Dispose`. Headless Chrome (SwiftShader, limit 8192), checked with the T9 commit: a
+        quad GLB with a 16384×4 green texture (from an OBJ through `convert`) printed `Warning TextureTooLarge: Texture 0
+        (16384×4) exceeds the device's maximum texture size of 8192: it is uploaded at 8192×2`, drew the quad green and
+        logged no WebGPU error.
     - [x] T13 overdraw and wireframe views.
       - Delivered: `DebugView.Wireframe` (17) and `DebugView.Overdraw` (18). Both need other GPU resources, so C# builds
         `GpuResources` for a `DebugGeometry` and both renderers reload the scene's resources (camera, environment and
@@ -454,7 +457,29 @@ Published as a separate MIT repository so it can be shared publicly.
         run. Unit tier 799 in Debug and Release, GPU tier 46 (8 skipped) in Debug and Release; under a load average of 90
         from another session `InstancingBenchmarkTests` (Debug) and `NativeTimingTests` (Release, a race between `GpuMs` and
         `Passes` while a readback lands) failed once and passed when rerun alone.
-    - [ ] T9 frame capture and replay (`.sgcap`).
+    - [x] T9 frame capture and replay (`.sgcap`).
+      - Delivered: `FrameCapture` (public; format version 1, little-endian: magic `SGCAP\0\r\n`, version, sample count,
+        shadow map size, source and adapter, then one record per executor call: texture, material, mesh, morph, pipeline,
+        release, clear, environment, clear environment, frame, end; documented on the class) and the internal
+        `FrameRecorder`. Recording starts with a snapshot of what the executor already holds, rebuilt from `GpuResources`
+        and the uploaded environment (prepared again), then both renderers record each executor call as they make it and
+        the next N packets, the first forced to carry every object slot. A renderer holds a recorder only while a capture is
+        pending: steady frames pay one null check (`FrameAllocationTests` unchanged). Browser:
+        `WebGpuRenderer.CaptureAsync(frames)` and `DownloadCaptureAsync` (the executor's new `download` export saves the
+        bytes), and a "Download .sgcap" button in the expanded `<WebGpuDiagnostics>`. Native: `NativeRenderer.CaptureAsync`
+        (completes during the next N renders or presents) and `Replay(capture)`, which replays the records call for call
+        into an executor of its own (`NativeReplayTarget`) on the renderer's device and reads back the last frame. CLI:
+        `sufficit-graphics replay file.sgcap out.png [--compare golden.png]` and `render ... --sgcap file.sgcap`.
+      - Evidence: `FrameCaptureTests` (a snapshot of `TestScenes.Everything()` with an environment and two packets reads
+        back record for record, packets byte-identical, the first full; wrong magic, another version, a truncated file
+        and an impossible count are rejected; a capture needs a frame), GPU tests `NativeFrameCaptureTests` on RADV (two
+        frames recorded mid-session replay in another renderer that never saw the scene at mean difference 0.00 against
+        the live frame; a capture started before the load replays a wireframe frame exactly). CLI on RADV: DamagedHelmet
+        `render --sgcap` (5.8 MiB) replayed at mean 0.00 against the rendered PNG. Headless Chrome (SwiftShader): the
+        overlay's button downloaded `frame.sgcap` of DamagedHelmet (1 frame at 640×440, 5835 KiB, no console error), and
+        `replay` on RADV drew the textured, IBL-lit helmet at mean 0.25 and 0.15% off against the browser golden, the same
+        as the native/browser parity of that model. Unit tier 818 and GPU tier 48 (8 skipped) in Debug and Release, visual
+        regression 12 of 12 at 0.00.
     - [ ] T10 `<SceneInspector>`.
     - [ ] T11 WGSL hot reload.
 - [x] C19. Configurator: material variants and annotations (2026-11-30). Gaps 1 and 2 of

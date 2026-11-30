@@ -17,7 +17,7 @@ internal static class RenderCommand
     internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
         + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--debug <DebugView>] [--compare golden.png] "
-        + "[--timing] [--capture <path prefix> [--renderdoc librenderdoc.so]]";
+        + "[--timing] [--capture <path prefix> [--renderdoc librenderdoc.so]] [--sgcap <file.sgcap>]";
 
     internal static int Run(string[] args, Func<string, Scene> load)
     {
@@ -77,9 +77,18 @@ internal static class RenderCommand
         var loaded = clock.ElapsedMilliseconds;
         if (options.GetValueOrDefault("capture") is { Length: > 0 } capture && !renderer.CaptureNextFrame(capture, out var why))
             Console.Error.WriteLine($"No RenderDoc capture: {why}");
+        // --sgcap: record this frame as a frame capture (replay it with `replay`).
+        var recording = options.GetValueOrDefault("sgcap") is { Length: > 0 } ? renderer.CaptureAsync() : null;
         var image = renderer.Render(width, height);
         var frameMs = clock.ElapsedMilliseconds - loaded;
         image.SavePng(args[2]);
+        if (recording is not null)
+        {
+            var sgcap = options["sgcap"];
+            var recorded = recording.GetAwaiter().GetResult();
+            recorded.Save(sgcap);
+            Console.WriteLine($"  frame capture: {sgcap} ({recorded})");
+        }
         Console.WriteLine($"{args[1]} -> {args[2]}: {width}x{height}, {renderer.Draws} draws, load {loaded} ms, first frame {frameMs} ms");
         foreach (var message in renderer.Messages) Console.WriteLine($"  {message}");
         if (renderer.LastCapture is { } file) Console.WriteLine($"  RenderDoc capture: {file}");

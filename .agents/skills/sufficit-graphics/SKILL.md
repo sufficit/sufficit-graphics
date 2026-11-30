@@ -183,15 +183,24 @@ Work from the outside in.
    RenderDoc's release archive on Linux, register its layer with `VK_ADD_IMPLICIT_LAYER_PATH` pointing at a copy of
    `etc/vulkan/implicit_layer.d/renderdoc_capture.json` whose `library_path` is the extracted `librenderdoc.so`. In the
    browser use the WebGPU Inspector extension, or RenderDoc on Chrome started with `--disable-gpu-sandbox`.
-6. **Packet problems.** Symptoms are garbage geometry, flicker or a frame that goes stale after `clear()`.
+6. **Reproduce a user's frame without their app.** A frame capture (`.sgcap`, `FrameCapture`) holds everything the
+   executor received: the resources and environment it already had when recording started (rebuilt from
+   `GpuResources`), every executor call after that, and N frame packets (the first with every object slot). Browser:
+   `await renderer.CaptureAsync(frames)` or `DownloadCaptureAsync(frames, "name.sgcap")`, or the overlay's
+   "Download .sgcap" button (`<WebGpuDiagnostics>` expanded). Native: `renderer.CaptureAsync(frames)` completes during
+   the next N `Render`/`Present` calls; the CLI has `render ... --sgcap file.sgcap`. Replay headless with
+   `nativeRenderer.Replay(capture)` (its own executor; the loaded scene is untouched) or `sufficit-graphics replay
+   file.sgcap out.png [--compare golden.png]`, so the frame becomes a GPU test on lavapipe. A renderer only holds a
+   recorder while a capture is pending. A capture belongs to one library version (the packet layout is not frozen).
+7. **Packet problems.** Symptoms are garbage geometry, flicker or a frame that goes stale after `clear()`.
    - The packet is self-describing: every size is in the header, and JS must never hard-code a layout constant.
    - When a section changes, update `FrameBuilder.Build`'s header documentation, `PacketReader`, and both executors:
      JS and `Sufficit.Graphics.WebGpu.Native` in the same commit.
    - The executor asks for a `full` packet after a dropped frame or a new buffer.
-7. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
+8. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
    `dotnet test` in Debug and Release.
-8. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
+9. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
    the unit tier with `PacketReader` and `TestScenes`; executor and Dawn problems go in `Native/` with
    `NativeGpu.Create` and `[Trait(TestCategory.Name, TestCategory.Gpu)]`. A GPU test that skips says what is missing;
    run it with `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (and on Linux `LD_LIBRARY_PATH` pointing at libc++ and libunwind) so a

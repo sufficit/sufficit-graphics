@@ -53,6 +53,12 @@
                             <label><input type="checkbox" checked="@(scene.Weather.FogDensity > 0)" @onchange="ToggleFog" /> fog</label>
                         }
                     </span>
+                    <span>Capture</span>
+                    <span>
+                        <button type="button" class="sg-capture" style="font:inherit;color:inherit;background:#1f242c;border:1px solid #3a414c"
+                                disabled="@_capturing" @onclick="CaptureAsync">@(_capturing ? "recording…" : "Download .sgcap")</button>
+                        @_captured
+                    </span>
                 }
             </div>
             @if (_diagnostics.Count > 0)
@@ -89,8 +95,8 @@
     /// <summary>Start expanded instead of as one line.</summary>
     [Parameter] public bool Expanded { get; set; }
     /// <summary>
-    /// Show the debug-view picker (<see cref="SceneLighting.DebugView"/>) and the cost toggles (shadows, SSAO, bloom, fog)
-    /// when expanded. A toggle turned off remembers the value it replaced and restores it when turned on again.
+    /// Show the debug-view picker (<see cref="SceneLighting.DebugView"/>), the cost toggles (shadows, SSAO, bloom, fog) and
+    /// the frame-capture button (<see cref="WebGpuRenderer.DownloadCaptureAsync"/>) when expanded. A toggle turned off remembers the value it replaced and restores it when turned on again.
     /// </summary>
     [Parameter] public bool ShowControls { get; set; } = true;
     /// <summary>Diagnostics listed when expanded, newest first.</summary>
@@ -168,6 +174,19 @@
     {
         try { return await timer.WaitForNextTickAsync(stop); }
         catch (OperationCanceledException) { return false; }
+    }
+
+    // One frame recorded into a .sgcap file and downloaded (replay with sufficit-graphics replay).
+    private bool _capturing;
+    private string? _captured;
+
+    private async Task CaptureAsync()
+    {
+        if (Renderer is not { } renderer || _capturing) return;
+        _capturing = true;
+        try { _captured = (await renderer.DownloadCaptureAsync()).ToString(); }
+        catch (Exception e) when (e is JSException or InvalidDataException or TaskCanceledException) { _captured = $"capture failed: {e.Message}"; }
+        finally { _capturing = false; }
     }
 
     private void PickView(ChangeEventArgs e)

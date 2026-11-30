@@ -3,7 +3,8 @@
 // Usage: sufficit-graphics inspect <file|directory>...
 //        sufficit-graphics convert <input> [output.glb] [--no-animations] [--blender <path>]
 //        sufficit-graphics render <model> <output.png> [options]   (native WebGPU, offscreen; see RenderCommand.Usage)
-// Last modified: 2026-11-30 (inspect prints load notes)
+//        sufficit-graphics replay <capture.sgcap> <output.png> [--compare golden.png]   (a recorded frame, headless)
+// Last modified: 2026-11-30 (replay of frame captures; inspect prints load notes)
 using System.Diagnostics;
 using Sufficit.Graphics;
 using Sufficit.Graphics.Formats.Blender;
@@ -52,6 +53,8 @@ if (options.Count >= 2 && options[0] == "convert")
 
 if (options.Count >= 1 && options[0] == "render") return RenderCommand.Run(args, Load);
 
+if (options.Count >= 1 && options[0] == "replay") return ReplayCommand.Run(args);
+
 if (options.Count >= 2 && options[0] == "inspect")
 {
     var files = options.Skip(1).SelectMany(p => Directory.Exists(p)
@@ -95,7 +98,7 @@ if (options.Count >= 2 && options[0] == "inspect")
 }
 
 Console.Error.WriteLine("Usage: sufficit-graphics inspect <file|directory>... | convert <input> [output.glb] [--no-animations] [--blender <path>] | " +
-    RenderCommand.Usage);
+    RenderCommand.Usage + " | " + ReplayCommand.Usage);
 return 2;
 
 string? Option(string name)
