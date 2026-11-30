@@ -1,0 +1,112 @@
+@page "/example/telemetry"
+@using Sufficit.Graphics.Formats.Gltf
+@using Sufficit.Graphics.Formats.Gltf.Draco
+@implements IAsyncDisposable
+@inject HttpClient Http
+
+@* Example: telemetry and debugging in a Blazor page (docs/examples/TELEMETRY-AND-DEBUGGING.md).
+   Query: ?model=<url of a .glb> (default: a generated scene). *@
+
+<div class="example">
+    <div class="example-view">
+        <WebGpuView Scene="_scene" Options="_options" OnReady="Ready" OnDiagnostic="Diagnosed" OnUnavailable="a => _unavailable = a.Message" />
+        @if (_renderer is not null)
+        {
+            @* Overlay: fps, C#/JS/GPU ms per pass, memory, recent diagnostics, debug-view picker and cost toggles. *@
+            <WebGpuDiagnostics Renderer="_renderer" Expanded="true" ShowControls="true" />
+            @* Inspector: node tree, materials (live sliders), lights, variants, annotations; click the model to select. *@
+            <SceneInspector Renderer="_renderer" Highlight="true" OnSelect="n => _selected = n?.Name" />
+        }
+    </div>
+    <aside class="example-side">
+        <h2>Debug view</h2>
+        <select @onchange="DebugViewChanged">
+            @foreach (var view in Enum.GetValues<DebugView>()) { <option value="@view">@view</option> }
+        </select>
+
+        <h2>Stats (StatsAsync, polled by the page)</h2>
+        @if (_stats is { } s)
+        {
+            <p>@s.Fps.ToString("0") fps · @s.Draws draws · @s.Instances instances · @((s.FrameBytes / 1024.0).ToString("0.0")) KiB/frame</p>
+            <p>C# @s.CSharpMs.ToString("0.0") ms · JS @s.EncodeMs.ToString("0.0") ms · GPU @(s.GpuMs?.ToString("0.00") ?? "n/a") ms</p>
+            @if (s.Memory is { } m)
+            {
+                <p>GPU memory @Mib(m.Textures + m.Meshes + m.Buffers + m.RenderTargets + m.ShadowMaps + m.Environment) MiB
+                   (textures @Mib(m.Textures), shadows @Mib(m.ShadowMaps))</p>
+            }
+            @if (s.Passes is { Count: > 0 } passes)
+            {
+                <ul>@foreach (var pass in passes) { <li>@pass.Kind ×@pass.Count: @pass.Ms.ToString("0.00") ms</li> }</ul>
+            }
+        }
+
+        <h2>Diagnostics (OnDiagnostic)</h2>
+        @if (_unavailable is not null) { <p class="error">@_unavailable</p> }
+        <ul>@foreach (var d in _diagnostics) { <li class="@d.Severity.ToString().ToLowerInvariant()">@d.Source / @d.Code: @d.Message@(d.Count > 1 ? $" (×{d.Count})" : "")</li> }</ul>
+
+        <h2>Selection (SceneInspector.OnSelect)</h2>
+        <p>@(_selected ?? "nothing")</p>
+    </aside>
+</div>
+
+@code {
+    // GpuTiming asks for timestamp queries (per-pass GPU time) when the adapter supports them; MemoryBudget raises
+    // MemoryBudgetExceeded once per crossing; Labels names GPU objects for browser or RenderDoc captures.
+    private readonly WebGpuViewOptions _options = new() { GpuTiming = true, MemoryBudget = 256L << 20, Labels = true };
+    private readonly List<WebGpuDiagnostic> _diagnostics = [];
+    private Scene? _scene;
+    private WebGpuRenderer? _renderer;
+    private WebGpuStats? _stats;
+    private string? _unavailable, _selected;
+    private PeriodicTimer? _timer;
+
+    [SupplyParameterFromQuery(Name = "model")] public string? Model { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Model is { Length: > 0 })
+        {
+            // UseDraco: Draco-compressed meshes need the Sufficit.Graphics.Formats.Gltf.Draco package.
+            _scene = GltfReader.Read(await Http.GetByteArrayAsync(Model), new GltfReadOptions().UseDraco());
+            // Load-time notes (ignored extensions, derived tangents) also arrive as AssetInfo/UnsupportedExtension diagnostics.
+        }
+        else _scene = ForestDemo.Create(40);
+    }
+
+    private void Ready(WebGpuRenderer renderer)
+    {
+        _renderer = renderer;
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        _ = PollAsync(_timer);
+    }
+
+    // StatsAsync is a JS round trip: poll about once a second, never per frame.
+    private async Task PollAsync(PeriodicTimer timer)
+    {
+        while (await timer.WaitForNextTickAsync() && _renderer is { } renderer)
+        {
+            _stats = await renderer.StatsAsync();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void Diagnosed(WebGpuDiagnostic diagnostic)
+    {
+        // Repeats are coalesced by the renderer (Count); keep the last 20 here.
+        _diagnostics.Insert(0, diagnostic);
+        if (_diagnostics.Count > 20) _diagnostics.RemoveAt(_diagnostics.Count - 1);
+    }
+
+    private void DebugViewChanged(ChangeEventArgs e)
+    {
+        if (_renderer is not null && Enum.TryParse<DebugView>(e.Value?.ToString(), out var view)) _renderer.Lighting.DebugView = view;
+    }
+
+    private static string Mib(long bytes) => (bytes / 1048576.0).ToString("0.0");
+
+    public ValueTask DisposeAsync()
+    {
+        _timer?.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

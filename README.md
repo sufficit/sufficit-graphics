@@ -196,6 +196,9 @@ dotnet run --project tools/Sufficit.Graphics.Cli -- convert character.fbx charac
 The [viewer](https://sufficit.github.io/sufficit-graphics/) uses the native WebGPU renderer; a
 browser without a WebGPU adapter gets an explanation instead of an image.
 
+Telemetry and debugging (diagnostics, per-pass GPU time, GPU memory, debug views, inspector, frame capture,
+OpenTelemetry) have runnable examples in [docs/examples/TELEMETRY-AND-DEBUGGING.md](docs/examples/TELEMETRY-AND-DEBUGGING.md).
+
 Fidelity is measured, not claimed. Over the 86 scenarios of the Khronos glTF Render Fidelity suite,
 scored against the Blender Cycles path-traced goldens (RMS colour distance in dB, lower is closer),
 the renderer averages -18.45, ahead of Filament (-18.22), the glTF Sample Viewer (-17.57), Babylon.js

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/samples/">
     <Project Path="samples/Sufficit.Graphics.Desktop/Sufficit.Graphics.Desktop.csproj" />
+    <Project Path="samples/Sufficit.Graphics.Telemetry/Sufficit.Graphics.Telemetry.csproj" />
     <Project Path="samples/Sufficit.Graphics.Viewer/Sufficit.Graphics.Viewer.csproj" />
   </Folder>
   <Folder Name="/src/">

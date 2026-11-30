@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Example: telemetry and debugging with the native renderer and OpenTelemetry (docs/examples/TELEMETRY-AND-DEBUGGING.md).
+       Not packable: OpenTelemetry is the sample's choice; the library only publishes a Meter and an ActivitySource. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="OpenTelemetry" Version="1.21.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.Console" Version="1.21.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu.Native/Sufficit.Graphics.WebGpu.Native.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf.Draco/Sufficit.Graphics.Formats.Gltf.Draco.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Sufficit.Graphics.Viewer/ForestDemo.cs" Link="Demos/ForestDemo.cs" />
+  </ItemGroup>
+</Project>

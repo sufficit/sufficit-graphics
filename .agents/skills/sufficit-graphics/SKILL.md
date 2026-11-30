@@ -86,6 +86,9 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 
 ## 2. Telemetry
 
+Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../../docs/examples/TELEMETRY-AND-DEBUGGING.md) (viewer page
+`/example/telemetry` and the native console `samples/Sufficit.Graphics.Telemetry` with OpenTelemetry).
+
 | Source | What it gives | How |
 |---|---|---|
 | `await renderer.StatsAsync()` → `WebGpuStats` | `Adapter`, `Fps`, `Draws`, `Instances` (after culling), `FrameBytes` (packet size), `UpdatedObjects` (slots re-sent), `CSharpMs` (C# frame build), `EncodeMs` (JS upload and encode), `Resident` and `Released` (GPU meshes, materials and textures held, and freed since the load), `Memory` | Poll about once a second, not every frame. |
