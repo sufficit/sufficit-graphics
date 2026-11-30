@@ -181,6 +181,7 @@ public sealed partial class NativeRenderer : IDisposable
             return;
         }
         var upload = EnvironmentUpload.Prepare(environment);
+        _environmentBytes = GpuMemoryEstimator.EnvironmentBytes(upload);
         Scoped(() => _executor.CreateEnvironment(upload));
         Lighting.EnvironmentSH = upload.Irradiance;
         Lighting.EnvironmentMipLevels = upload.Roughness.Length;
@@ -203,6 +204,7 @@ public sealed partial class NativeRenderer : IDisposable
     {
         if (_frame is not { } frame || _resources is not { } resources) throw new InvalidOperationException("Load a scene before rendering.");
         Scene?.Weather.Advance(seconds);
+        _size = (Math.Max(1, width), Math.Max(1, height));
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
         try
         {

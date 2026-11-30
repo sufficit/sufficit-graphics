@@ -11,5 +11,6 @@ namespace Sufficit.Graphics.WebGpu;
 /// <param name="UpdatedObjects">Object slots re-sent in the last frame (only those that changed).</param>
 /// <param name="Resident">Meshes, materials and textures currently held on the GPU.</param>
 /// <param name="Released">Meshes, materials and textures released since the scene was loaded, because nothing referenced them.</param>
+/// <param name="Memory">Estimated GPU memory per category, computed in C# (<see cref="WebGpuRenderer.Memory"/>).</param>
 public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
-    int UpdatedObjects = 0, int Resident = 0, int Released = 0);
+    int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null);

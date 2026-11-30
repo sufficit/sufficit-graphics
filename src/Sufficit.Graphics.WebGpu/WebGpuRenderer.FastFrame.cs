@@ -32,7 +32,7 @@ public sealed partial class WebGpuRenderer
         if (_frame is not { } frame || _resources is not { } resources) return 0;
         frame.Sync();
         if (HasPending(resources)) return -1;
-        _aspect = height > 0 ? (float)width / height : 1;
+        (_aspect, _size) = (height > 0 ? (float)width / height : 1, (width, height));
         LastPacket = frame.BuildPacket(Camera, _aspect, Lighting, full);
         return LastPacket.Count;
     }

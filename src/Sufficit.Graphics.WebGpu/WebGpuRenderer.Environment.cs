@@ -6,6 +6,7 @@ namespace Sufficit.Graphics.WebGpu;
 public sealed partial class WebGpuRenderer
 {
     private EnvironmentMap? _uploadedEnvironment, _appliedEnvironment;
+    private long _environmentBytes = GpuMemoryEstimator.NoEnvironmentBytes;
 
     /// <summary>
     /// True once <see cref="SceneLighting.Environment"/> is uploaded and its irradiance is in use (or IBL is off).
@@ -49,6 +50,7 @@ public sealed partial class WebGpuRenderer
             return;
         }
         var upload = EnvironmentUpload.Prepare(environment);
+        _environmentBytes = GpuMemoryEstimator.EnvironmentBytes(upload);
         await _handle.InvokeVoidAsync("createEnvironment", upload.Width, upload.Height, upload.Equirect,
             upload.BaseSize, upload.SpecularSize, upload.Roughness, upload.Samples, upload.LutSize, upload.Lut);
         // A newer environment may have been requested while this one uploaded; its SH must win.

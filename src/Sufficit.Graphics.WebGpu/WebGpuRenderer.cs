@@ -18,6 +18,9 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     private readonly DotNetObjectReference<Callbacks> _callbacks;
     private readonly WebGpuViewOptions _options;
     private FrameBuilder? _frame;
+    private readonly GpuMemoryEstimator _memory = new();
+    // Canvas size of the last frame, for the render-target estimate.
+    private (int Width, int Height) _size;
 
     private WebGpuRenderer(IJSObjectReference module, IJSObjectReference handle, DotNetObjectReference<Callbacks> callbacks, WebGpuViewOptions options, int id)
     {
@@ -122,8 +125,15 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
 
     internal void Report(WebGpuDiagnostic diagnostic) => _callbacks.Value.Log.Report(diagnostic);
 
-    /// <summary>Adapter, draw calls, frame rate and packet size.</summary>
-    public ValueTask<WebGpuStats> StatsAsync() => _handle.InvokeAsync<WebGpuStats>("stats");
+    /// <summary>Adapter, draw calls, frame rate, packet size and the estimated GPU memory.</summary>
+    public async ValueTask<WebGpuStats> StatsAsync() => await _handle.InvokeAsync<WebGpuStats>("stats") with { Memory = Memory };
+
+    /// <summary>
+    /// Estimated GPU memory per category, computed in C# from the uploaded resources, the lighting sizes and the last canvas
+    /// size (no JavaScript call). Measuring walks the resource lists: read it about once a second, not every frame.
+    /// </summary>
+    public GpuMemory Memory => _memory.Estimate(_resources, _frame, Lighting, _size.Width, _size.Height, _options.SampleCount, _options.ShadowMapSize,
+        _uploadedEnvironment is null ? GpuMemoryEstimator.NoEnvironmentBytes : _environmentBytes);
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
@@ -166,7 +176,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
 
     private byte[] BuildFrame(int width, int height, bool full)
     {
-        _aspect = height > 0 ? (float)width / height : 1;
+        (_aspect, _size) = (height > 0 ? (float)width / height : 1, (width, height));
         return _frame?.Build(Camera, _aspect, Lighting, full) ?? [];
     }
 }
