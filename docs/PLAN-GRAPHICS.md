@@ -222,6 +222,28 @@ Published as a separate MIT repository so it can be shared publicly.
   - Viewer: `demo=lights&count=` (a plaza of coloured point lights over columns and four spots; lamps drift unless
     `still=1`). New visual scenario `many-lights` (68 lights, fog). `gpu-bench.mjs` has two many-lights scenarios.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
+- [ ] C18. Telemetry and debugging (opened 2026-11-30, not started). Comparison and designs:
+  [RESEARCH-RENDERER-COMPARISON.md, "Improvement opportunities"](RESEARCH-RENDERER-COMPARISON.md#improvement-opportunities)
+  (T1 to T13). Passes as data, fidelity registration and the `FrameBuilder` split stay under M4, M9 and M13 in
+  [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md).
+  - [ ] T1. Structured diagnostics: `WebGpuDiagnostic` (code, severity, source) through `WebGpuRenderer.Diagnostic` and
+    `<WebGpuView OnDiagnostic>`, fed by WGSL compilation info, uncaptured errors, device loss, texture and frame
+    failures; native `Messages` mapped to the same codes.
+  - [ ] T4. `SceneLighting.DebugView`: material channels, normals, tangents, UVs, direct or IBL only, shadow cascades,
+    light-cluster heat map; one globals word, shared WGSL, channel names as in the glTF Sample Renderer.
+  - [ ] T5. GPU memory accounting in bytes per category, computed in C# from what `GpuResources` and `SceneLighting`
+    already know, in `WebGpuStats`.
+  - [ ] T3. GPU timestamp queries per pass (`timestamp-query`, header flag, C#-owned pass table, a non-blocking ring of
+    readback buffers) exposed as `WebGpuStats.GpuMs` and `Passes`, mirrored natively and printed by `gpu-bench.mjs`.
+  - [ ] T6. `<WebGpuDiagnostics>` overlay component (stats, per-pass GPU time, memory, diagnostics, debug-view and cost
+    toggles) replacing the viewer's status line.
+  - [ ] T2. Device-lost recovery: recreate the device, re-upload from `GpuResources`, send a full packet, bounded retries.
+  - [ ] T7. `Meter` and `ActivitySource` named `Sufficit.Graphics` (frame build, GPU time, uploads, loads, decoders,
+    native renders), allocation-free on steady frames.
+  - [ ] T8. GPU object labels and per-pass debug groups; `NativeRenderer.CaptureNextFrame` through the RenderDoc API.
+  - [ ] T12. Load-time asset diagnostics (ignored or required extensions, derived tangents, missing KTX2 package).
+  - Later, as consumers ask: T9 frame capture and replay (`.sgcap`), T10 `<SceneInspector>`, T11 WGSL hot reload,
+    T13 overdraw and wireframe views.
 
 ## Evidence (2026-11-28)
 

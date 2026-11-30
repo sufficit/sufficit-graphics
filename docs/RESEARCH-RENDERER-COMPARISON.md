@@ -1,185 +1,477 @@
-# Renderer comparison and improvement roadmap
+# Renderer comparison, telemetry, debugging and improvement opportunities
 
-Research date: 2026-11-28. Subject: the own WebGPU renderer (`Sufficit.Graphics.WebGpu`, 1.0.8)
-compared with the best open-source renderers on GitHub. For library-level competitors (SharpGLTF,
-Stride, Evergine, Blazor wrappers), see [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md).
+First research: 2026-11-28 (renderer roadmap R1 to R7, kept below as history). Current comparison: **2026-11-30**,
+against `main` at `6a242bb`. Every claim about our features was checked in `src/`. Claims about other projects come
+from the linked primary sources; cells marked "?" could not be verified.
 
-## Method
+Scope (owner, 2026-11-29): a Blazor PBR visualisation component in C# for product viewers, configurators, digital
+twins and 3D dashboards. It is not a game engine. Rain, water, wind and fog are frozen. There is one WebGPU renderer,
+plus the native Dawn executor (`Sufficit.Graphics.WebGpu.Native`) for desktops and servers.
 
-1. **Reference images.** The Khronos [glTF Render Fidelity](https://github.khronos.org/glTF-Render-Fidelity)
-   project ([repository](https://github.com/KhronosGroup/glTF-Render-Fidelity)) renders the same
-   sample models in about 10 engines (Babylon.js, Filament, three.js/model-viewer, the glTF Sample
-   Viewer, Rhodonite) and in path tracers (Blender Cycles, Dassault STELLAR, V-Ray,
-   three-gpu-pathtracer) that serve as ground truth. We rendered DamagedHelmet and
-   MetalRoughSpheres with our renderer and compared them with those goldens.
-2. **Feature survey** of the leading renderers:
-   - [three.js WebGPURenderer/TSL](https://threejs.org/manual/en/webgpurenderer)
-   - [Babylon.js 9](https://blogs.windows.com/windowsdeveloper/2026/03/26/announcing-babylon-js-9-0)
-   - [Filament](https://google.github.io/filament/Filament.html)
-   - [Bevy](https://bevy.org/news/bevy-0-12/)
-   - [PlayCanvas](https://developer.playcanvas.com/user-manual/graphics)
-   - [glTF Sample Renderer](https://npmjs.com/package/@khronosgroup/gltf-viewer)
+Related documents:
 
-Our renders (headless Chrome, SwiftShader WebGPU, default lighting, 1.0.8):
+- [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md): library-level landscape. Updated under M12, and owned
+  by [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md). Not edited here.
+- [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md): Render Fidelity scores.
+- [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md): checkpoints. C18 tracks the opportunities in this document.
 
-| DamagedHelmet | MetalRoughSpheres |
+## Where we stand (2026-11-30)
+
+| Against | Summary |
 |---|---|
-| ![](images/webgpu-DamagedHelmet-2026-11-28.webp) | ![](images/webgpu-MetalRoughSpheres-2026-11-28.webp) |
+| three.js r187 (WebGPURenderer, TSL) | Its feature surface and ecosystem are far wider (WebXR, SSR, TAA, node materials, a huge addon set). Our image is equivalent: our Render Fidelity mean is -17.61 dB, and its model-viewer front end scores -17.55. It has a better inspector: the Inspector addon includes Performance, Memory and Timeline tabs. It also has GPU timers (`GPUTimer` from r188). We are ahead on a C#-owned scene, a native executor, allocation budgets in CI and packet telemetry. |
+| Babylon.js 9.38 | The most complete viewer engine: frame graph, Inspector v2 (extensible, 100k-node scenes), GPU picker, splats, WebXR, variants, and GPU and shader-compile counters. Its fidelity is level with ours (-17.50 dB). On telemetry and debugging tooling it is the reference we are furthest from. |
+| PlayCanvas 2.24 | It leads on Gaussian splats, and MiniStats shows per-pass GPU timings on WebGPU plus an estimated VRAM budget. Its documentation covers PIX, RenderDoc and Xcode captures. It ships an editor product; we ship a component. |
+| Filament 1.81 | It is native-first: wide KHR coverage, froxel lighting, and the best debug tooling of the group (matdbg live shader editing, fgviewer frame-graph viewer, cascade and froxel visualisation). Its web build is WebGL2, and its WebGPU backend is still maturing. Its fidelity is slightly closer (-18.24 dB). |
+| Bevy 0.20 | It has per-pass CPU and GPU render diagnostics and Tracy integration. Per its documentation, GPU timestamps work only on Vulkan and DX12, not on WebGPU. It is a game engine in Rust and not a Blazor option. It is listed for its diagnostics design. |
+| model-viewer 4.4 | It is the product-viewer benchmark: AR (WebXR, Scene Viewer, Quick Look), hotspots, variants, a poster and lazy loading, all with no code. It has no telemetry or debugging aids. For a viewer, the gap is its component-level product features, not rendering. |
+| glTF Sample Renderer | The reference for KHR coverage, including several extensions we lack (variants, diffuse transmission, gpu_instancing, splats, interactivity). Its debug-channel list is the model for our debug views. It has no shadows. |
+| .NET: Evergine 2026, WgpuSharp, KNI, Stride, Blazor wrappers | No .NET project ships a Blazor PBR component on WebGPU with diagnostics. Evergine has the most complete engine and a browser package, but it is a full engine with Studio on Windows, and no GPU profiler is documented. WgpuSharp is an alpha with an F3 stats overlay. KNI is WebGL only. Stride has no web target. The three.js and Babylon wrappers expose no telemetry in C#. Details: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md). |
 
-The goldens for the same models are at
-[khronos-DamagedHelmet](https://github.khronos.org/glTF-Render-Fidelity) and
-`public/thumbnails/goldens/khronos-MetalRoughSpheres/*` in the fidelity repository. They are not
-copied here because they are third-party images.
+Our distinctive assets:
 
-## What the comparison shows
+- **Shared C#.** One C# scene, one frame packet, two executors (browser and Dawn).
+- **Testability without a GPU.** `PacketReader`, `FrameBenchmarkTests` and `FrameAllocationTests` run with no GPU.
+- **Visual and fidelity checks.** A visual-regression gate blocks the Pages deploy, and the Khronos Render Fidelity
+  suite runs locally.
 
-1. **Image-based lighting is the largest gap.** Every reference engine lights the scene with an
-   HDR environment. Smooth metals reflect the studio and look silver or gold. In ours they are
-   black, because a metal has no diffuse term and a single sun and hemisphere give almost nothing
-   to reflect. On MetalRoughSpheres, the whole metal half of the grid is wrong.
-2. **Default scene setup differs.** The fidelity setup uses a neutral environment, no ground and a
-   front-on camera. The model-viewer team notes that most visible differences between viewers come
-   from scene defaults, not from shading ([fidelity notes](https://modelviewer.dev/fidelity)). We
-   need a "fidelity" preset to compare like for like.
-3. **Shading is close where it applies.** Base colour, normal maps, emissive and texture
-   transforms already match Babylon within 1 to 3 levels without tone mapping (see the plan).
-4. **Throughput.** MetalRoughSpheres (500k triangles, 100 spheres sharing meshes) ran at 4 fps on
-   CPU SwiftShader with the shadow pass. We issue one draw per primitive per pass, with no
-   instancing, culling or render bundles.
+Our weakest area is runtime observability:
 
-## Feature matrix
+- No GPU timings.
+- Errors go only to the browser console.
+- No debug views, inspector or overlay component.
+- No recovery from a lost device.
 
-| Capability | Ours 1.0.8 | three.js WebGPU | Babylon.js 9 | Filament | Bevy | glTF Sample Renderer |
+That weakness is the focus of the opportunities below.
+
+## Feature matrix (2026-11-30)
+
+| Capability | Ours (`6a242bb`) | three.js r187 | Babylon.js 9.38 | PlayCanvas 2.24 | Filament 1.81 | model-viewer 4.4 | glTF Sample Renderer |
+|---|---|---|---|---|---|---|---|
+| API surface | C# scene + `<WebGpuView>` | JS | JS | JS + editor | C++, Java, JS | HTML element | JS |
+| Backend | WebGPU; Dawn native (Vulkan, D3D12, Metal) | WebGPU, WebGL2 fallback | WebGPU, WebGL2; Native | WebGPU, WebGL2 | GL, Vulkan, Metal; WebGL2 on the web; WebGPU in progress | WebGL2 (three.js r182) | WebGL2 |
+| Metal-roughness PBR, multiple scattering | yes (Fdez-Agüera) | yes | yes | yes | yes | yes | yes |
+| IBL from HDR, neutral studio default | yes (C# SH9, GPU GGX prefilter) | yes (PMREM) | yes | yes | yes | yes | yes |
+| HDR target, tone mappers | yes: PBR Neutral, AgX, ACES | yes | yes | yes | yes | yes | Neutral, ACES, more |
+| KHR material extensions | ior, specular, clearcoat, sheen, transmission, volume, iridescence, anisotropy, dispersion, emissive_strength, unlit, pbrSpecularGlossiness | most | most | most | most, incl. diffuse_transmission | as three.js | all, incl. diffuse_transmission |
+| `KHR_materials_variants` | **no** | addon | yes | ? | ? | yes | yes |
+| `EXT_mesh_gpu_instancing` | **no** (automatic instancing of equal draws instead) | yes | yes | ? | ? | as three.js | yes |
+| Texture and mesh compression | KTX2/Basis (BC7, ASTC, ETC2), meshopt (EXT), Draco (pure C#), WebP | all | all | all | all | all | all |
+| Other formats | OBJ; FBX and USD through Blender | many loaders | many | many | glTF | glTF | glTF |
+| Shadows | 3–4 cascades with blending; spot and point shadows within budgets; masked and transmissive (coloured) casters | CSM addon, others | CSM, PCSS, more | CSM, clustered shadows | CSM, VSM, PCSS | soft ground shadow | none |
+| Many lights | clustered forward, 16×9×24, up to 4,096 lights, built in C# | tiled (addon) | clustered | clustered | froxels | n/a | n/a |
+| Post-processing | SSAO, 6-mip bloom, MSAA, specular AA, alpha-to-coverage; no TAA or SSR | GTAO, bloom, TAA, SSR, more | SSAO2, bloom, TAA, SSR, more | SSAO, bloom, TAA, more | SSAO, bloom, TAA, more | bloom/AA via three.js | none |
+| Instancing, culling | automatic instancing; CPU frustum culling (camera and shadow); delta packets | manual instancing, `BatchedMesh` | thin instances, GPU picker | batching | yes | as three.js | n/a |
+| Live scene edits | yes (`FrameBuilder.Sync`, incremental upload and release) | yes | yes | yes | yes | limited (scene graph API) | n/a |
+| Picking | CPU ray cast (triangles, skinned pose), `OnPick` | CPU raycaster | CPU and GPU picker | yes | yes | hotspots, `positionAndNormalFromPoint` | yes (callbacks) |
+| Skinning, morphs, clips | yes (GPU morphs) | yes | yes | yes | yes | yes | yes, plus `animation_pointer` |
+| Gaussian splats | no | third party | yes | yes, leading | no | no | `KHR_gaussian_splatting` |
+| Viewer features (AR, hotspots, poster) | none | build your own | partial | partial | sample apps | **all** | n/a |
+| Render Fidelity mean vs Cycles (dB, lower is closer) | **-17.61** (86) | -17.55 (84, model-viewer) | -17.50 (84) | not listed | -18.24 (85) | -17.55 (84) | -17.60 (85) |
+
+Sources:
+
+- three.js: [releases](https://github.com/mrdoob/three.js/releases), [WebGPU manual](https://threejs.org/manual/en/webgpurenderer).
+- Babylon.js: [9.0 announcement](https://blogs.windows.com/windowsdeveloper/2026/03/26/announcing-babylon-js-9-0),
+  [9.38.0](https://github.com/BabylonJS/Babylon.js/releases/tag/9.38.0),
+  [Frame Graph v1.0](https://forum.babylonjs.com/t/frame-graph-v1-0-is-now-live/62163).
+- PlayCanvas: [v2.24.3](https://github.com/playcanvas/engine/releases/tag/v2.24.3),
+  [v2.19 splats](https://newreleases.io/project/github/playcanvas/engine/release/v2.19.0).
+- Filament: [v1.81.0](https://github.com/google/filament/releases/tag/v1.81.0).
+- model-viewer: [v4.3.0](https://github.com/google/model-viewer/releases/tag/v4.3.0),
+  [v4.4.0](https://github.com/google/model-viewer/releases/tag/v4.4.0).
+- glTF Sample Renderer: [README and extensions](https://github.com/KhronosGroup/glTF-Sample-Renderer).
+- Bevy: [0.18](https://bevy.org/news/bevy-0-18/), [0.20](https://bevy.org/news/bevy-0-20/).
+- Fidelity scores: [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md); each renderer has its own exclusions.
+
+Cells for other engines come from release notes and documentation. "addon" means a separate module from the same
+project.
+
+Our verified feature gaps for the visualiser scope, in order of value:
+
+1. `KHR_materials_variants`, which is the core of a configurator.
+2. Hotspots and annotations: picking exists, but there is no screen-anchored marker component.
+3. `EXT_mesh_gpu_instancing`.
+4. `KHR_materials_diffuse_transmission`.
+5. TAA, for thin geometry in digital twins.
+
+AR/WebXR and splats are outside the current scope. They are recorded, not proposed.
+
+## Telemetry and profiling
+
+| Capability | Ours | three.js | Babylon.js | PlayCanvas | Filament | Bevy |
 |---|---|---|---|---|---|---|
-| Metallic-roughness PBR | yes | yes | yes | yes | yes | yes (reference) |
-| Image-based lighting (prefiltered specular + diffuse) | **no** | yes | yes | yes | yes | yes |
-| Multiple-scattering energy compensation | no | partial | partial | yes | yes | yes |
-| Specular anti-aliasing | no | no | yes | yes | no | no |
-| HDR render target + post chain | **no** (tone map in the material shader) | yes | yes | yes | yes | yes |
-| Tone mappers | PBR Neutral | ACES, AgX, Neutral | ACES, Neutral, more | ACES, AgX, Neutral | many | Neutral, ACES |
-| Punctual lights | 8, forward loop | many | many, clustered (9.0) | clustered forward | clustered forward | yes |
-| Shadows | 1 directional map, PCF | yes, plus virtual sun shadows (community) | CSM, PCSS | CSM, VSM, PCSS | CSM by default | no |
-| KHR material extensions (clearcoat, sheen, transmission, volume, ior, specular, iridescence, anisotropy, dispersion) | **none** | most | most | most | some | all |
-| Morph targets | yes (GPU) | yes | yes | yes | yes | yes |
-| Instancing / batching | no | BatchedMesh, instances | thin instances | yes | automatic | n/a |
-| Render bundles / GPU-driven | no | render bundles (+32% on 8k meshes) | yes | n/a | meshlets (experimental) | n/a |
-| Frustum culling | **no** | CPU | CPU | CPU | GPU | n/a |
-| Ambient occlusion, bloom, anti-aliasing post | MSAA only | GTAO, bloom, TAA | SSAO2, bloom, TAA, FXAA | SSAO, bloom, TAA, FXAA | SSAO, bloom, TAA, SMAA | none |
-| Compressed textures (KTX2/Basis), meshopt, Draco | no | yes | yes | yes | yes | yes |
+| Frame-rate and frame-time readout | `WebGpuStats.Fps`, polled by `StatsAsync()`; the viewer's status line (sample only, not a component) | Inspector Performance tab (r181+; stats-gl no longer works on WebGPU) | Inspector statistics, Performance Viewer | MiniStats overlay | `Renderer::getFrameInfoHistory()` | `FrameTimeDiagnosticsPlugin`, `LogDiagnosticsPlugin` |
+| CPU split | `CSharpMs` (packet build) and `EncodeMs` (JS upload and encode), as moving averages | Inspector Timeline | `SceneInstrumentation`: frame, render, draw calls, active meshes, render targets | CPU timings in MiniStats | `FrameInfo` | CPU time per render pass (`RenderDiagnosticsPlugin`) |
+| GPU time | **none** | `trackTimestamp` / `resolveTimestampsAsync`, replaced by `GPUTimer` in r188 (`dev`) | `EngineInstrumentation.gpuFrameTimeCounter` | **per pass** on WebGPU (`timestamp-query`); total only on WebGL2 | `gpuFrameDuration`, denoised | per pass on Vulkan and DX12; **not on WebGPU** |
+| Shader compile time | none | ? | `shaderCompilationTimeCounter` | ? | ? | ? |
+| Draws and instances | `Draws`, `Instances` (after culling) | `renderer.info` | yes | yes | yes | pipeline statistics |
+| Upload and packet traffic | **`FrameBytes`, `UpdatedObjects`** (unique: a delta-packet measure) | n/a | n/a | n/a | n/a | n/a |
+| GPU memory | resource counts only (`Resident`, `Released`), **no bytes** | Inspector Memory tab (r185), `renderer.info.memory` | ? | VRAM estimate: textures, geometry, buffers | ? | `trace_tracy_memory` (CPU) |
+| Frame capture | none; GPU objects and passes are unlabelled | browser tools; WebGPU Inspector extension | Spector.js (WebGL); WebGPU debug groups | guide for PIX, RenderDoc, Xcode, RGP, Nsight | `d.vulkan.renderdoc_capture`, debug-utils names | RenderDoc; Tracy GPU row |
+| Errors to the application | WGSL `getCompilationInfo` and device loss go **only to the console**; `OnError` fires only when start-up fails; native: `NativeRenderer.Messages` (error scopes and device-lost callback, as strings) | overridable `onDeviceLost`, uncaptured-error handler | observables | ? | logs | panics converted to errors (0.20) |
+| Device-lost recovery | none (logged) | flag set, the app decides | ? | ? | n/a | n/a |
+| External tracing and metrics | none (no `Meter` or `ActivitySource`) | n/a | n/a | `TRACEID_RENDER_PASS` logs | systrace | Tracy, Chrome trace (Perfetto) |
+| Benchmarks and budgets in CI | **`FrameBenchmarkTests`** (draws, quiet-frame resend, packet KiB), **`FrameAllocationTests`** (≤ 4 KiB per frame), `gpu-bench.mjs` (fps and C#/JS ms per scenario on a named adapter) | e2e screenshots | visualisation tests | ? | ? | ? |
 
-Sources: [three.js render bundles PR](https://www.github.com/mrdoob/three.js/pull/28347),
-[three.js WebGPU manual](https://threejs.org/manual/en/webgpurenderer),
-[virtual sun shadows](https://discourse.threejs.org/t/sundial-paged-virtual-sun-shadows-for-three-js-webgpurenderer-mit-on-npm/94912),
-[Babylon.js 9 announcement](https://blogs.windows.com/windowsdeveloper/2026/03/26/announcing-babylon-js-9-0),
-[Filament documentation](https://google.github.io/filament/Filament.html),
-[Bevy 0.12 (clustered forward, CSM)](https://bevy.org/news/bevy-0-12/),
-[Bevy meshlets](https://docs.rs/bevy_pbr/latest/src/bevy_pbr/meshlet/mod.rs.html),
-[PlayCanvas graphics](https://developer.playcanvas.com/user-manual/graphics),
-[glTF Sample Renderer extensions](https://npmjs.com/package/@khronosgroup/gltf-viewer).
-"Partial" and "no" cells for other engines are best-effort readings of public documentation.
+Sources:
 
-## Results after R1 + R2 (2026-11-28)
+- three.js: [Inspector tabs](https://github.com/mrdoob/three.js/tree/dev/examples/jsm/inspector/tabs),
+  [`GPUTimer`](https://github.com/mrdoob/three.js/blob/dev/src/renderers/common/GPUTimer.js),
+  [`Renderer.js`, device loss](https://github.com/mrdoob/three.js/blob/dev/src/renderers/common/Renderer.js),
+  [stats-gl and WebGPU](https://discourse.threejs.org/t/webgpu-r181-fyi-stats-gl-no-longer-compatible-with-webgpu/87944).
+- Babylon.js: [instrumentation](https://doc.babylonjs.com/features/featuresDeepDive/scene/optimize_your_scene/),
+  [Spector.js](https://github.com/BabylonJS/Spector.js).
+- PlayCanvas: [MiniStats](https://developer.playcanvas.com/user-manual/optimization/mini-stats/),
+  [GPU profiling](https://developer.playcanvas.com/user-manual/optimization/gpu-profiling/).
+- Filament: [`Renderer.h`](https://github.com/google/filament/blob/main/filament/include/filament/Renderer.h),
+  [`Engine.cpp` debug registry](https://github.com/google/filament/blob/main/filament/src/details/Engine.cpp).
+- Bevy: [render diagnostics](https://docs.rs/crate/bevy_render/0.17.2/source/src/diagnostic/mod.rs),
+  [profiling](https://docs.rs/crate/bevy/0.18.1/source/docs/profiling.md).
+- .NET side: Stride's `GameProfiler` overlay and `Profiler.Begin(key)`
+  ([doc](https://doc.stride3d.net/latest/en/manual/troubleshooting/profiling.html)). WgpuSharp has an F3 stats overlay
+  ([repo](https://github.com/Oli-26/WGPUSharp)). Evergine documents no in-engine profiler.
 
-The scenes follow the Render Fidelity configuration: their environment HDRs, a camera at (0, 0, r)
-with a 45° vertical field of view, no tone mapping (`?preset=fidelity`). The score is the RMS colour
-distance against the Blender Cycles golden in dB; lower is closer.
+## Debugging aids
 
-| Model | Babylon.js | model-viewer (three.js) | glTF Sample Viewer | Ours before | Ours after |
-|---|---|---|---|---|---|
-| MetalRoughSpheres | -11.85 | -12.50 | -12.56 | metals black | **-12.51** |
-| DamagedHelmet | -13.68 | -14.50 | -13.99 | n/a | -10.69 |
+| Aid | Ours | three.js | Babylon.js | PlayCanvas | Filament | glTF Sample Renderer |
+|---|---|---|---|---|---|---|
+| Material channel views (base colour, metallic, roughness, AO, emissive, extension channels) | **none** | none built in (community helper) | Inspector debug modes | ? | matdbg | **full list** (`GltfState.DebugOutput`) |
+| Geometry views (normals, tangents, UV) | none | none built in | yes | ? | ? | yes |
+| Wireframe, bounding boxes | none | per material, `BoxHelper` | yes, also with frame graphs | yes | ? | bounding volumes |
+| Shadow cascades and light clusters | none | ? | per-step frame-graph view | ? | `visualize_cascades`, `debug_froxel_visualization` | n/a |
+| Overdraw | none | ? | ? | ? | ? | n/a |
+| Scene inspector | none in the library; Ultima's model preview lists parts and materials | Inspector Viewer and Parameters tabs | Inspector v2: extensible, 100k+ nodes, texture inspector | editor | viewer GUI | UI |
+| Render graph viewer | none (passes are fixed in the executors; see M4) | ? | NRGE, frame-graph steps with RTT capture | `TRACEID_RENDER_PASS_DETAIL` | fgviewer (live) | n/a |
+| Shader hot reload or live edit | none (C# Hot Reload changes WGSL strings, but pipelines are built at start) | TSL rebuild | Node Material Editor | editor | **matdbg**: GLSL, MSL, SPIR-V and WGSL live edit | n/a |
+| Validation | `WgslSourceTests` (reserved words, braces, `smoothstep` edges); WGSL compile messages logged; Dawn error scopes in native | browser | browser | browser | Vulkan validation layers | browser |
+| Reference comparison | **visual-regression gate** (8 scenarios, blocks deploy); **Render Fidelity** tooling (`render.mjs`, `render-all.mjs`, `score.mjs`); native `render --compare`; `gpu-capture.mjs` | e2e screenshots | visualisation tests | ? | renderdiff | is the reference |
+| Command-stream inspection | **`PacketReader`** (tests) decodes every section; `window.__sufficitGraphicsWebGpu` hook | n/a | n/a | n/a | n/a | n/a |
+| Cost ablation | viewer query options: `shadows=0`, `ao=`, `bloom=`, `msaa=1`, `cascades=`, `pshadows=`, `sshadows=`, `tshadows=0` | manual | Inspector toggles | ? | viewer GUI | n/a |
+| Asset check | `sufficit-graphics inspect` (round trip of glTF, Draco, OBJ, FBX, USD) | n/a | sandbox | editor | `gltf_viewer` | Khronos validator |
 
-The helmet gap is framing (our object is about 4.5% smaller) plus a darker, less warm result that
-is still under investigation. Measured on 512-pixel golden thumbnails after the best small
-scale/offset alignment for every renderer.
+Sources:
 
-## Improvement roadmap
+- Babylon.js: [Inspector v2](https://doc.babylonjs.com/toolsAndResources/inspectorv2),
+  [extensibility](https://doc.babylonjs.com/toolsAndResources/inspectorv2/extensibilityAPI).
+- Filament: [matdbg](https://google.github.io/filament/dup/matdbg.html),
+  [fgviewer](https://google.github.io/filament/dup/fgviewer.html),
+  [viewer GUI](https://github.com/google/filament/blob/main/libs/viewer/src/ViewerGui.cpp).
+- glTF Sample Renderer: [debug outputs](https://github.com/KhronosGroup/glTF-Sample-Renderer/blob/main/source/GltfState/gltf_state.js).
+- three.js: [community debug views](https://dev.to/tonyblu331/i-missed-engine-debug-views-in-threejs-so-i-built-a-webgpu-helper-3o32).
+- [WebGPU Inspector](https://addons.mozilla.org/firefox/addon/webgpu-inspector).
 
-Ordered by visible impact, then by cost. Each item keeps the architecture: C# decides, JS executes.
+Spector.js captures WebGL only, so it is not an option for us. In the browser, captures go through the WebGPU
+Inspector extension or through RenderDoc/PIX on Chrome's GPU process. Natively, RenderDoc and PIX attach to Dawn.
 
-### R1. Image-based lighting and a neutral default environment (largest visual gain)
+## Improvement opportunities
 
-- Load an equirectangular HDR (`.hdr` Radiance RGBE, decoded in C#) or a KTX2 cubemap.
-- Prefilter on the GPU with WGSL compute owned by C#: a GGX importance-sampled specular cubemap
-  with roughness across mips, diffuse irradiance as 9 spherical-harmonic coefficients computed in
-  C#, and a split-sum BRDF LUT generated once. References:
-  [Karis split-sum / LearnOpenGL](https://learnopengl.com/PBR/IBL/Specular-IBL) and
-  [Bruop IBL](https://bruop.github.io/ibl).
+All of these keep "C# decides, JS executes":
+
+- C# names passes, chooses what to measure, formats messages and owns resource sizes.
+- The executors only time, label and report raw facts.
+- Every change to the JS executor is mirrored in `NativeExecutor*.cs`.
+- Steady frames still allocate nothing.
+
+Items that [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md) already holds are referenced, not repeated:
+
+- M4: passes as data, the prerequisite for a frame-graph viewer.
+- M9: DamagedHelmet gap and Render Fidelity registration.
+- M13: splitting `FrameBuilder`.
+
+Impact and cost: H/M/L for impact; S is up to a day, M a few days, L more.
+
+| # | Opportunity | Impact | Cost | Depends on |
+|---|---|---|---|---|
+| T1 | Structured diagnostics (`OnDiagnostic` with codes) | H | S | none |
+| T2 | Device-lost recovery | H | M | T1 |
+| T3 | GPU timestamp queries per pass in `WebGpuStats` | H | M | none |
+| T4 | `SceneLighting.DebugView` (material, geometry, shadow, cluster views) | H | S–M | none |
+| T5 | GPU memory accounting in bytes | M | S | none |
+| T6 | `<WebGpuDiagnostics>` overlay component | M | S | T3, T4, T5 help |
+| T7 | .NET `Meter` and `ActivitySource` (OpenTelemetry) | M | S | T1, T3 |
+| T8 | Debug labels, debug groups and capture hooks (RenderDoc, PIX, WebGPU Inspector) | M | S (labels), M (RenderDoc API) | none |
+| T9 | Frame capture and replay (`.sgcap`: packets plus uploads) | M | M | T8 |
+| T10 | `<SceneInspector>` component | M | M | T4 |
+| T11 | WGSL hot reload in development | L–M | M | none |
+| T12 | Load-time asset diagnostics (unsupported or required extensions, missing data) | M | S | T1 |
+| T13 | Overdraw and wireframe views | L | M | T4 |
+
+### T1. Structured diagnostics
+
+Problem: an application cannot see WGSL errors, device loss, texture failures or frame exceptions. They reach only
+the console. `OnError` (a string) fires only when start-up fails.
+
+Design:
+
+- **The record.** A `WebGpuDiagnostic` record carries `Code`, `Severity`, `Source`, `Message`, optional `Detail` and
+  `ResourceId`. `Code` is an enum: `ShaderCompilation`, `Validation`, `OutOfMemory`, `DeviceLost`,
+  `TextureCreateFailed`, `Ktx2Unavailable`, `FrameFailed`, `SyncFramesUnavailable`, `UnsupportedExtension`, and so on.
+  `Source` is `Browser` or `Native`.
+- **Browser.** The executor forwards raw facts through one `callbacks.invokeMethodAsync("OnDiagnostic", code,
+  args...)`. Its sources are the `getCompilationInfo` messages, `device.onuncapturederror`, `device.lost`, the
+  texture catch and the frame catch. C# builds the message text.
+- **De-duplication.** Repeats are suppressed in C# by (code, resource), with a counter, so a broken shader does not
+  flood interop every frame.
+- **Surfaces.** `WebGpuRenderer.Diagnostic` (an event) and `<WebGpuView OnDiagnostic>`. `OnError` stays for
+  compatibility and receives errors only.
+- **Native.** `NativeRenderer.Messages` becomes `Diagnostics`. Error scopes and the device-lost callback map to the
+  same codes, and `Messages` stays as a projection.
+
+Tests: a fake JS callback drives every code. The native GPU tests assert one `Validation` diagnostic for a
+deliberately invalid pipeline.
+
+### T2. Device-lost recovery
+
+Problem: a lost device (driver reset, tab in the background on mobile, GPU process crash) leaves a dead canvas. We
+have an advantage here: C# already holds everything needed to rebuild. `GpuResources` has meshes, materials,
+textures and pipelines; the environment is in `SceneLighting`; the packet is self-describing.
+
+Design:
+
+- **Detection.** On `lost` with a reason other than `destroyed`, the executor reports `DeviceLost`.
+- **Rebuild.** C# calls `create` again on the same canvas, resets the upload cursors and the uploaded environment,
+  re-uploads, and sends a `full` packet.
+- **Retries.** At most three, with back-off. Then `<WebGpuView>` shows the `Unavailable` panel with the `Failed`
+  reason.
+- **Events.** `DeviceLost` and `DeviceRestored` diagnostics are raised.
+- **Native.** `NativeRenderer` recreates the device the same way for long-running servers.
+
+Tests:
+
+- **Browser.** Call `device.destroy()` through the `window.__sufficitGraphicsWebGpu` hook in headless Chrome. This
+  gives the reason `destroyed`, so the test needs a flag that forces the recovery path. Alternatively, use
+  `chrome://gpucrash`.
+- **Native.** Force a loss with the destroy path of `NativeRenderer`.
+
+### T3. GPU timestamp queries per pass
+
+No other WebGPU viewer in .NET has this. PlayCanvas is the web reference.
+
+Design:
+
+- **Option.** `WebGpuViewOptions.GpuTiming` (default off; on in the viewer). At creation the executor adds
+  `timestamp-query` to `requiredFeatures` when the adapter has it. It already does the same for compressed formats.
+- **Packet.** C# writes a header word with the timing flag and the number of timed passes. Following the packet
+  rule, this updates `FrameBuilder.Build` documentation, `PacketReader` and `PacketLayout`. C# also owns the pass
+  table, `RenderPassKind`: shadow cascade, spot, point face, tint, mirror, opaque, transmission copy, water, bloom
+  and output.
+- **Executor.** It adds `timestampWrites` to each pass it encodes, in packet order. It resolves into a ring of three
+  mappable buffers and maps asynchronously, so it never stalls. It reports raw tick pairs, a few frames late, as
+  PlayCanvas does.
+- **Stats.** C# converts ticks to milliseconds and aggregates by kind. `WebGpuStats` gains `GpuMs` and
+  `IReadOnlyList<PassTiming> Passes`, where `PassTiming` is (Kind, Count, Ms).
+- **Native.** Dawn has the same feature, so `NativeRenderer.LastFrameTimings` mirrors it. This needs a check that
+  WebGPUSharp exposes `QuerySet`.
+- **Benchmark.** `gpu-bench.mjs` prints the per-pass columns. That would have answered "the night scene is the fog"
+  directly, without the one-option-at-a-time ablation of 2026-11-29.
+
+Caveats: Chrome quantises timestamps to 100 µs unless `--enable-webgpu-developer-features` is set. Some adapters lack
+the feature; there `GpuMs` is null, not 0.
+
+### T4. Debug views
+
+Design:
+
+- **The option.** `SceneLighting.DebugView`, an enum:
+  - Material: `None`, `BaseColor`, `Metallic`, `Roughness`, `Occlusion`, `Emissive`, `Alpha`, `Transmission`,
+    `ClearCoat`, `Sheen`.
+  - Geometry: `ShadingNormal`, `GeometryNormal`, `Tangent`, `Uv0`, `Uv1`.
+  - Lighting: `DirectOnly`, `IblOnly`, `ShadowCascades`, `ShadowVisibility`, `LightClusters`.
+- **Shader.** One globals word, through `GlobalsLayout`, so no layout constant is written by hand. The surface shader
+  switches after material evaluation and writes the channel. The output pass reads the same word and skips tone
+  mapping, bloom and SSAO, so values are linear and comparable.
+- **Lighting views.** `ShadowCascades` tints by the cascade index that `shadow()` picked. `LightClusters` maps the
+  cluster's light count to a heat ramp from the existing cluster buffer.
+- **No executor change.** Both executors get it for free: same WGSL, same globals. A uniform switch costs nothing
+  when it is `None`; if measurement says otherwise, use a pipeline override constant chosen by C#.
+- **Channel names.** They follow the glTF Sample Renderer's `DebugOutput`, so the same model can be compared channel
+  by channel against the reference implementation. This also speeds up M9.
+- **Viewer.** A `debug=` query option.
+- **Tests.** One visual scenario per family, plus a `WgslSourceTests` entry.
+
+### T5. GPU memory accounting
+
+C# already knows every size, so no JS is needed:
+
+- vertex and index bytes per mesh;
+- texture width × height × format block size × mip chain, with KTX2 transcoded size taken from the chosen format;
+- environment cube and irradiance;
+- shadow arrays, from `SceneLighting` sizes and layer capacities;
+- render targets, from canvas size, sample count and `rgba16float`;
+- bloom mips, the opaque copy and tint layers.
+
+`WebGpuStats.Memory` reports bytes per category, next to `Resident` and `Released`. A `MemoryBudget` option raises a
+`MemoryBudgetExceeded` diagnostic (T1). The figure is an estimate, as PlayCanvas labels its own; drivers pad.
+
+### T6. `<WebGpuDiagnostics>` overlay component
+
+It is a pure Blazor component in `Sufficit.Graphics.WebGpu`, with no JavaScript:
+
+- **Input.** `<WebGpuDiagnostics Renderer="r" />` polls `StatsAsync` at 1 Hz, or listens to a stats event.
+- **Readout.** Adapter, fps and frame-time sparkline, C# and JS ms, GPU ms per pass (T3), draws and instances,
+  packet KiB, updated objects, memory per category (T5), and the last diagnostics (T1).
+- **Controls.** A debug-view selector (T4) and toggles for the existing `SceneLighting` cost switches: shadows, SSAO,
+  bloom, cascades and shadow budgets.
+- **Collapsed.** One line, like the viewer's current status line, which the overlay replaces.
+
+It is MiniStats and the three.js Inspector in Blazor. The viewer (`?stats=1`) and Ultima's preview use it.
+
+### T7. .NET metrics and traces
+
+- **Meter.** `Meter("Sufficit.Graphics")` with:
+  - histograms `graphics.frame.build` (C# ms) and `graphics.frame.gpu` (T3);
+  - counters `graphics.packet.bytes`, `graphics.uploads.bytes` and `graphics.diagnostics` (tag: code);
+  - observable gauges for resident bytes (T5) and draws.
+- **Activities.** `ActivitySource("Sufficit.Graphics")` spans for `LoadAsync`, uploads, environment preparation and
+  prefilter, KTX2 transcode, Draco and meshopt decode, and `NativeRenderer.Render`.
+- **Cost.** Instruments are static, and recording is skipped when nobody listens (`Enabled`). There are no tags on
+  per-frame instruments, so steady frames still allocate nothing (`FrameAllocationTests` guards this).
+- **Value.** It works on Blazor Server and in native thumbnail or server rendering, where OpenTelemetry or
+  `dotnet-counters` collect it with no browser at all. No JS engine can offer this to a .NET team.
+
+### T8. Labels, debug groups and capture hooks
+
+- **Labels.** C# sends labels with each create call: the mesh, material and texture name, otherwise the id, and the
+  pass kind. The executor sets `label` and wraps each pass in `pushDebugGroup` / `popDebugGroup`. This is on by
+  default in Debug builds and opt-in in Release (`WebGpuViewOptions.Labels`), because strings cost interop at load
+  time only.
+- **Effect.** Validation messages (T1) name the object. RenderDoc, PIX, Xcode and WebGPU Inspector captures show our
+  pass names.
+- **Native capture.** `NativeRenderer.CaptureNextFrame(path)` uses the RenderDoc in-app API when RenderDoc is loaded,
+  and `sufficit-graphics render --capture` exposes it.
+- **Documentation.** Document the browser path in the skill: the WebGPU Inspector extension, and Chrome with
+  `--disable-gpu-sandbox` under RenderDoc.
+
+### T9. Frame capture and replay
+
+This is unique to our architecture: everything a frame needs is the uploads plus the packet.
+
+- **Recording.** A recorder in `WebGpuRenderer` writes the create calls since load (mesh, material, texture,
+  pipeline, environment, release) and N packets to a `.sgcap` file. It is triggered from the overlay (T6) or by API.
+- **Replay.** `NativeRenderer.Replay(capture)` and `sufficit-graphics replay x.sgcap out.png` replay it headless.
+- **Use.** A user's broken frame becomes a reproducible test on lavapipe in CI, without their scene or their
+  application.
+
+### T10. `<SceneInspector>` component
+
+- **Tree.** Nodes with visibility and transform; meshes and primitives with triangles and attributes; materials with
+  live-editable factors and texture slots, which the live scene already picks up through `Sync` and material
+  comparison; lights; animation clips.
+- **Selection.** Selecting through `OnPick` highlights the part with an emissive `Material.Clone()`, the pattern
+  Ultima's model preview proved.
+- **Origin.** Promote that preview's generic parts into the library. It pairs with T4 and T6.
+
+### T11. WGSL hot reload in development
+
+- **Reload.** `WebGpuRenderer.ReloadShadersAsync()` rebuilds the modules and re-sends `createPipeline` for every
+  pipeline id. C# owns the WGSL, so `dotnet watch` Hot Reload of `WgslShaders*.cs` plus this call closes the loop.
+- **Override.** A dev-only `WgslShaders` override directory serves the native renderer, the CLI and the viewer
+  (`?shaders=`).
+- **Errors.** Compile errors arrive as T1 diagnostics with line and column.
+- **Reference.** Filament's matdbg; the full editor UI is out of scope.
+
+### T12. Load-time asset diagnostics
+
+The glTF reader reports these as diagnostics:
+
+- `extensionsUsed` entries that we ignore (we have the `GltfExtensions.Supported` set);
+- `extensionsRequired` entries that we fail on;
+- missing tangents (derived), oversized textures for the device, and KTX2 without the transcoder package.
+
+`sufficit-graphics inspect` prints the same list. This makes "why does my model look different" self-service.
+
+### T13. Overdraw and wireframe
+
+- **Overdraw.** An additive-count pipeline variant, chosen by C# as a pipeline key, into an `r32float` target; the
+  output pass reads it as a heat ramp.
+- **Wireframe.** WebGPU has no polygon mode. C# derives a line-list index buffer per mesh on demand and draws it
+  with a flat pipeline, or a barycentric shader uses a non-indexed copy.
+- **Priority.** Both need executor work in two places, so they come after T4.
+
+### Suggested order
+
+1. T1, T4 and T5: cheap, all in C#, immediate value.
+2. T3 and T6: measurement visible in the component.
+3. T2: robustness for production dashboards.
+4. T7, T8 and T12.
+5. T9, T10 and T11 as consumers ask.
+
+Outside telemetry, the feature gap with the most product value is `KHR_materials_variants` for configurators.
+
+## History: roadmap of 2026-11-28 (R1 to R7)
+
+Status on 2026-11-30, checked in code. The original text follows, unchanged except for the status lines.
+
+| Item | Status | Where |
+|---|---|---|
+| R1 IBL and neutral environment | **done** | C15a: `EnvironmentMap`, SH9, GGX prefilter, BRDF LUT, multiple scattering |
+| R2 HDR pipeline and output transform | **done** | C15a: `rgba16float`, PBR Neutral, AgX, ACES, exact sRGB |
+| R3 KHR material extensions | **done** (variants, diffuse transmission and gpu_instancing not started) | C15d, C15e |
+| R4 image quality | **done except TAA** (FXAA dropped) | C15h |
+| R5 shadows for large worlds | **done** | C15f, C15g, C15k, C15l |
+| R6 throughput | **done**: instancing, culling, delta packets, clustered lighting, KTX2, meshopt, Draco. Render bundles and GPU culling deferred on measurements | C15b, C15c, C15k, C17, M10 |
+| R7 fidelity as a test | **done** locally and in CI; registration pending | C15i, C15j; M9 |
+
+Results on 2026-11-28, after R1 and R2. MetalRoughSpheres went from black metals to -12.51 dB (Babylon.js -11.85,
+model-viewer -12.50, Sample Viewer -12.56). DamagedHelmet scored -10.69 (others -13.68 to -14.50). The current full
+suite is in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md).
+
+### R1. Image-based lighting and a neutral default environment
+
+Status: done (C15a).
+
+- Load an equirectangular HDR (Radiance RGBE, decoded in C#) or a KTX2 cubemap.
+- Prefilter on the GPU with WGSL compute owned by C#: a GGX importance-sampled specular cubemap with roughness across
+  mips, diffuse irradiance as 9 spherical-harmonic coefficients computed in C#, and a split-sum BRDF LUT
+  ([LearnOpenGL](https://learnopengl.com/PBR/IBL/Specular-IBL), [Bruop IBL](https://bruop.github.io/ibl)).
 - Multiple-scattering energy compensation
-  ([Fdez-Agüera 2019, JCGT](https://www.jcgt.org/published/0008/01/03/paper.pdf)) so rough metals
-  are not too dark. VTK 9.6 adopted it for the same reason
-  ([VTK note](https://docs.vtk.org/en/latest/release_details/9.6/multiscatter-ibl.html)).
-- A procedural neutral "studio room" environment as the default, like model-viewer's neutral
-  lighting, so metals look right with zero configuration.
+  ([Fdez-Agüera 2019](https://www.jcgt.org/published/0008/01/03/paper.pdf);
+  [VTK 9.6](https://docs.vtk.org/en/latest/release_details/9.6/multiscatter-ibl.html)).
+- A procedural neutral studio as the default, like model-viewer's neutral lighting.
 
 ### R2. HDR pipeline and a correct output transform
 
-- Render into `rgba16float`, then run a full-screen output pass: exposure, tone mapping (PBR
-  Neutral, AgX, ACES selectable) and the exact sRGB OETF instead of `pow(1/2.2)`.
-- This also fixes transparency. Today blending happens after tone mapping and gamma, in display
-  space; with an HDR target it happens in linear light, as in every reference engine.
-- It enables bloom and the fidelity comparisons (ground-truth renders are linear HDR).
+Status: done (C15a).
+
+- Render into `rgba16float`, then a full-screen output pass: exposure, tone mapping (PBR Neutral, AgX, ACES) and the
+  exact sRGB OETF.
+- Blending in linear light; enables bloom and the fidelity comparisons.
 
 ### R3. Material coverage (KHR extensions)
 
-In order of how often they appear in market assets:
+Status: done (C15d, C15e). Not started: `KHR_materials_variants`, `KHR_materials_diffuse_transmission`,
+`EXT_mesh_gpu_instancing`.
 
-1. `KHR_materials_specular` and `ior`, which are cheap.
-2. `clearcoat`: car paint and varnished wood.
-3. `transmission` and `volume`: glass. These need a copy of the opaque scene as a refraction
-   source.
-4. `sheen`: fabric.
-5. `emissive_strength`, which is already done.
-6. `iridescence`, `anisotropy` and `dispersion`.
+Planned order: specular and ior, clearcoat, transmission and volume, sheen, emissive_strength, then iridescence,
+anisotropy and dispersion. Also `KHR_texture_transform` and `texCoord` on every slot, and the `TANGENT` attribute.
 
-Also apply `KHR_texture_transform` and `texCoord` to every slot (today only base colour) and use
-the `TANGENT` attribute when present instead of always deriving the frame from screen derivatives.
+### R4. Image quality
 
-### R4. Image quality (done 2026-11-29, except TAA)
+Status: done except TAA (C15h).
 
-- Geometric specular anti-aliasing (Tokuyoshi and Kaplanyan; Unity HDRP uses it): this removes
-  sparkling highlights on curved, shiny surfaces
-  ([JCGT 2021](https://www.jcgt.org/published/0010/02/02/paper-lowres.pdf)).
-- Alpha-to-coverage for `MASK` materials under MSAA (foliage in Ultima).
-- Ambient occlusion (GTAO), bloom, and FXAA/TAA as optional passes.
+Geometric specular anti-aliasing
+([JCGT 2021](https://www.jcgt.org/published/0010/02/02/paper-lowres.pdf)), alpha-to-coverage, SSAO and bloom. FXAA was
+dropped, because MSAA plus specular anti-aliasing cover it.
 
-### R5. Shadows for large worlds (Ultima)
+### R5. Shadows for large worlds
 
-- Cascaded shadow maps for the sun, as Bevy does by default.
-- Spot and point shadows; alpha-tested casters (foliage); optional PCSS soft shadows.
-- Reverse-Z with a `depth32float` buffer for precision over kilometres.
+Status: done (C15f, C15g, C15k, C15l).
+
+Cascades, spot and point shadows, alpha-tested casters, and reverse-Z with `depth32float`. PCSS was not done.
 
 ### R6. Throughput
 
-- **Instancing.** Draws that share mesh, material and pipeline collapse into one instanced draw.
-  MetalRoughSpheres would go from 100 draws to about 2. Batching and render bundles together give
-  the largest wins
-  ([three.js PR](https://www.github.com/mrdoob/three.js/pull/28347)).
-- **Frustum culling in C#** (bounds per node), then GPU culling with all indirect arguments in a
-  single buffer
-  ([Toji, indirect draws](https://toji.dev/webgpu-best-practices/indirect-draws)).
-- **Render bundles** for static parts of the scene
-  ([Toji, render bundles](https://toji.dev/webgpu-best-practices/render-bundles)).
-- **Delta packets.** Send only transforms that changed. Today every object is re-sent every frame.
-- **Clustered forward lighting** beyond 8 lights (Filament, Bevy, PlayCanvas, Babylon 9).
-- **Asset compression.** KTX2/Basis transcoding (WASM), and `EXT_meshopt_compression` decoding in
-  C#.
+Status: done, except render bundles and GPU culling, which wait for a measurement.
 
-### R7. Fidelity as a test (CI goldens and the full local suite done 2026-11-29)
+- Instancing ([three.js PR](https://www.github.com/mrdoob/three.js/pull/28347)).
+- Frustum culling in C#, then GPU culling ([Toji, indirect draws](https://toji.dev/webgpu-best-practices/indirect-draws)).
+- Render bundles ([Toji](https://toji.dev/webgpu-best-practices/render-bundles)).
+- Delta packets and clustered forward lighting.
+- KTX2 and meshopt; Draco was added in C17.
 
-Full-suite results: [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md) (-16.85 dB mean against Cycles; Babylon.js -17.50).
+### R7. Fidelity as a test
 
-
-- Add a "fidelity" preset matching the Render Fidelity scenes (neutral environment, no ground,
-  front camera, linear output).
-- Render the fidelity models in CI (headless SwiftShader) and fail on regressions against our own
-  goldens.
-- Once R1 and R2 land, register as a renderer in the Render Fidelity generator; it supports
-  external renderers through configuration
-  ([model-viewer issue](https://github.com/google/model-viewer/issues/4483)). Being listed next to
-  three.js, Babylon and Filament is also the strongest way to publicise the library.
-
-## Suggested order
-
-R1 + R2 together, since IBL needs the HDR target, then R6 instancing and culling, then R3 (specular,
-ior, clearcoat, transmission), then R5 for Ultima, then R4. Run R7 continuously from R2 on.
+Status: CI goldens and the full local suite done (C15i, C15j). Registration in the Render Fidelity generator is
+submitted
+([generator PR #6](https://github.com/KhronosGroup/glTF-Render-Fidelity-Generator/pull/6)) and tracked under M9.
