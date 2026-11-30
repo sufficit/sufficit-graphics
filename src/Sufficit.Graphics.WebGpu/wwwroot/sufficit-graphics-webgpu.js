@@ -216,35 +216,48 @@ class Executor {
     }));
   }
 
+  // Pointer input in CSS pixels relative to the canvas. A DOM canvas feeds it from its own listeners; a worker host
+  // (OffscreenCanvas, no events) calls the same methods through the api returned by create().
+  pointerDown(x, y, button) { this.pointer = { last: [x, y], travelled: 0, button }; }
+
+  pointerMove(x, y) {
+    const p = this.pointer;
+    if (!p?.last) return;
+    const dx = x - p.last[0], dy = y - p.last[1];
+    p.travelled += Math.abs(dx) + Math.abs(dy);
+    if (this.options.interactive) this.callbacks.invokeMethodAsync("OnDrag", dx, dy);
+    p.last = [x, y];
+  }
+
+  pointerUp(x, y, width, height) {
+    const p = this.pointer;
+    // A press released without dragging is a click: C# casts the ray and decides what was hit.
+    if (p?.last && p.travelled < 4 && width > 0 && height > 0) this.callbacks.invokeMethodAsync("OnClick", x / width, y / height, p.button);
+    this.pointer = null;
+  }
+
+  pointerCancel() { this.pointer = null; }
+
+  wheel(delta) { if (this.options.interactive) this.callbacks.invokeMethodAsync("OnWheel", delta); }
+
   input() {
-    const canvas = this.canvas, orbit = this.options.interactive;
-    let last = null, travelled = 0, button = 0;
+    const canvas = this.canvas;
+    if (typeof HTMLCanvasElement === "undefined" || !(canvas instanceof HTMLCanvasElement)) return;
     // Removed when this executor is abandoned after a lost device (its successor listens on the same canvas).
     this.listening = new AbortController();
     const signal = this.listening.signal;
-    canvas.addEventListener("pointerdown", (e) => { last = [e.clientX, e.clientY]; travelled = 0; button = e.button; canvas.setPointerCapture(e.pointerId); }, { signal });
-    canvas.addEventListener("pointerup", (e) => {
-      // A press released without dragging is a click: C# casts the ray and decides what was hit.
-      if (last && travelled < 4) {
-        const r = canvas.getBoundingClientRect();
-        if (r.width > 0 && r.height > 0) this.callbacks.invokeMethodAsync("OnClick", (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, button);
-      }
-      last = null;
-    }, { signal });
-    canvas.addEventListener("pointercancel", () => { last = null; }, { signal });
-    canvas.addEventListener("pointermove", (e) => {
-      if (!last) return;
-      const dx = e.clientX - last[0], dy = e.clientY - last[1];
-      travelled += Math.abs(dx) + Math.abs(dy);
-      if (orbit) this.callbacks.invokeMethodAsync("OnDrag", dx, dy);
-      last = [e.clientX, e.clientY];
-    }, { signal });
-    if (orbit) canvas.addEventListener("wheel", (e) => { e.preventDefault(); this.callbacks.invokeMethodAsync("OnWheel", e.deltaY); }, { passive: false, signal });
+    const local = (e) => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
+    canvas.addEventListener("pointerdown", (e) => { const [x, y] = local(e); this.pointerDown(x, y, e.button); canvas.setPointerCapture(e.pointerId); }, { signal });
+    canvas.addEventListener("pointerup", (e) => this.pointerUp(...local(e)), { signal });
+    canvas.addEventListener("pointercancel", () => this.pointerCancel(), { signal });
+    canvas.addEventListener("pointermove", (e) => { const [x, y] = local(e); this.pointerMove(x, y); }, { signal });
+    if (this.options.interactive) canvas.addEventListener("wheel", (e) => { e.preventDefault(); this.wheel(e.deltaY); }, { passive: false, signal });
   }
 
   resize() {
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.max(1, Math.round(this.canvas.clientWidth * dpr)), h = Math.max(1, Math.round(this.canvas.clientHeight * dpr));
+    // A worker host has no layout: it reports the CSS size and pixel ratio through api.resize().
+    const host = this.hostSize ?? { width: this.canvas.clientWidth, height: this.canvas.clientHeight, ratio: globalThis.devicePixelRatio || 1 };
+    const w = Math.max(1, Math.round(host.width * host.ratio)), h = Math.max(1, Math.round(host.height * host.ratio));
     if (this.canvas.width === w && this.canvas.height === h && this.depth) return;
     this.canvas.width = w; this.canvas.height = h;
     this.depth?.destroy(); this.msaa?.destroy(); this.hdr?.destroy();
@@ -826,7 +839,7 @@ async function start(canvas, options, callbacks) {
   });
   // Keep the adapter reachable: when it is garbage collected the WebGPU instance can go away and the device is lost.
   executor.gpuAdapter = adapter;
-  window.__sufficitGraphicsWebGpu = executor; // diagnostics hook
+  globalThis.__sufficitGraphicsWebGpu = executor; // diagnostics hook
   return executor;
 }
 
@@ -838,8 +851,17 @@ export async function create(canvas, options, callbacks) {
     const exported = runtime && await runtime.getAssemblyExports(options.assembly);
     executor.frames = options.exports.split(".").reduce((scope, name) => scope?.[name], exported) ?? null;
   } catch (e) { console.warn("Sufficit.Graphics: synchronous frames are unavailable, using asynchronous interop.", e); executor.frames = null; executor.report("sync-frames", e?.message ?? e); }
+  // Size reported by a host without layout (a worker); kept for the executors that replace this one.
+  let hostSize = null;
   // Thin wrapper so C# can call methods by name through IJSObjectReference; it always targets the current executor.
   const api = {
+    // Host input and size for an OffscreenCanvas (CSS pixels relative to the canvas; see Executor.pointerDown).
+    resize: (width, height, ratio = 1) => { hostSize = { width, height, ratio }; executor.hostSize = hostSize; },
+    pointerDown: (x, y, button = 0) => executor.pointerDown(x, y, button),
+    pointerMove: (x, y) => executor.pointerMove(x, y),
+    pointerUp: (x, y, width, height) => executor.pointerUp(x, y, width, height),
+    pointerCancel: () => executor.pointerCancel(),
+    wheel: (delta) => executor.wheel(delta),
     createTexture: (...a) => executor.createTexture(...a),
     createMaterial: (...a) => executor.createMaterial(...a),
     createMesh: (...a) => executor.createMesh(...a),
@@ -859,6 +881,7 @@ export async function create(canvas, options, callbacks) {
       previous.abandon();
       executor = await start(canvas, options, callbacks);
       executor.frames = previous.frames;
+      executor.hostSize = hostSize;
     },
     // WGSL hot reload (development): a new executor on the same device compiles the given modules; C# uploads everything
     // again on the next frame, as after recover().
@@ -868,9 +891,9 @@ export async function create(canvas, options, callbacks) {
       previous.clear();
       options.shaders = shaders;
       executor = new Executor(previous.device, previous.adapterInfo, canvas, previous.context, previous.format, options, callbacks);
-      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter });
+      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter, hostSize });
       previous.device.sgExecutor = executor;
-      window.__sufficitGraphicsWebGpu = executor;
+      globalThis.__sufficitGraphicsWebGpu = executor;
     },
     dispose: () => executor.dispose(),
   };
