@@ -349,6 +349,31 @@ Published as a separate MIT repository so it can be shared publicly.
       Gpu and Samples 73 passed (8 Blender skipped) in Debug and Release on lavapipe.
   - Limitations: occlusion ignores morph targets and skinning poses; annotations added or removed need a re-render of
     the view; variant materials stay resident (GPU memory for every variant's textures, by design for instant switches).
+- [ ] C20. Viewer gaps (opened 2026-11-30): gaps 3 and 4 of
+  [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md) and lazy shadow maps.
+  - [ ] V1. `EXT_mesh_gpu_instancing`.
+  - [ ] V2. `KHR_materials_diffuse_transmission`.
+  - [x] V3. Lazy shadow-map allocation (2026-11-30). `FrameBuilder.UpdateShadowResidency` decides per frame which shadow
+    arrays the executors hold (`ShadowTarget`: cascades, spot, point, tint). An array is allocated on the first frame a
+    pass draws into it, kept while idle for `ShadowReleaseFrames` (120, about two seconds, so a light leaving the view
+    briefly does not reallocate), and released on the next frame when turned off (`Shadows`, a zero `SpotShadows` or
+    `PointShadows` budget, `TransmissiveShadows`). The header carries the decision with no new word: a layer capacity of
+    0 in [25], [26] or [29] or a tint size of 0 in [34] releases the array, and both executors (`shadowTargets`,
+    `shadowView`, `tintTargets`; `ShadowTargets`, `ShadowView`, `TintTargets`) bind the 1x1 depth stand-in in its place
+    and rebuild group 0 and the output group. `GpuMemoryEstimator.ShadowMaps` reads the same state, so `GpuMemory`
+    follows the allocation.
+    - DamagedHelmet at 640x440 (native, lavapipe): 192 MiB before (60 MiB of shadow arrays: four 2048 cascades, twelve
+      512 point faces, four 1024 spot layers); now 163.7 MiB with the default sun (32 MiB, the cascades only) and
+      131.7 MiB with the fidelity preset (0 MiB, shadows off).
+    - Toggling at runtime (`NativeShadowResidencyTests`, lavapipe): shadows off releases everything on the next frame
+      (estimate 0), spot budget 0 and transmissive shadows off release their arrays, and turning everything back gives the
+      same estimate (48 MiB for `TestScenes.Everything` at map size 1024) and the same image (mean difference 0.000),
+      with no validation message. `ShadowResidencyTests` (unit): first use, immediate release when turned off, release
+      after 120 idle frames and reallocation, tint layers.
+    - Visual regression: all ten scenarios at a mean difference of 0.00, including the resize round trip and its
+      validation-warning check. Unit tier 678 in Debug and Release; Gpu and Samples 74 passed (8 Blender skipped) in Debug
+      and Release on lavapipe.
+    - Limitation: the first frame that needs an array allocates it (32 MiB for the cascades) on that frame.
 
 ## Evidence (2026-11-28)
 

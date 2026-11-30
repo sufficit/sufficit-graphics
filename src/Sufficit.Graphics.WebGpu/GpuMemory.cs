@@ -9,7 +9,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// <param name="Meshes">Vertex streams (104 bytes per vertex) and 32-bit indices.</param>
 /// <param name="Buffers">Material uniforms, morph deltas, object slots and the globals.</param>
 /// <param name="RenderTargets">Depth, HDR and MSAA targets, the opaque copy with its mips, the reflection and bloom targets, at the last frame size.</param>
-/// <param name="ShadowMaps">Cascade, spot and point shadow arrays and transmissive tint layers.</param>
+/// <param name="ShadowMaps">Cascade, spot and point shadow arrays and transmissive tint layers, counted only while allocated (on first use, released when shadows are off or unused for a while).</param>
 /// <param name="Environment">Prefiltered specular cube and BRDF LUT.</param>
 public sealed record GpuMemory(long Textures, long Meshes, long Buffers, long RenderTargets, long ShadowMaps, long Environment)
 {

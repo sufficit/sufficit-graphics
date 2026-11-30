@@ -140,9 +140,9 @@ internal sealed partial class NativeExecutor
             _device.CreateBindGroup(new BindGroupDescriptor
             {
                 Layout = _outputPipeline.GetBindGroupLayout(0),
-                Entries = [Entry(0, _globalsBuffer), Entry(5, ViewOf(_shadowMap!, TextureViewDimension.D2Array)), Entry(6, _shadowSampler),
-                    Entry(7, ViewOf(_envCube, TextureViewDimension.Cube)), Entry(8, _envSampler), Entry(12, ViewOf(_pointShadowMap!, TextureViewDimension.D2Array)),
-                    Entry(13, ViewOf(_spotShadowMap!, TextureViewDimension.D2Array)), Entry(14, _localLightBuffer!), Entry(15, _clusterBuffer!)]
+                Entries = [Entry(0, _globalsBuffer), Entry(5, ShadowView(_shadowMap)), Entry(6, _shadowSampler),
+                    Entry(7, ViewOf(_envCube, TextureViewDimension.Cube)), Entry(8, _envSampler), Entry(12, ShadowView(_pointShadowMap)),
+                    Entry(13, ShadowView(_spotShadowMap)), Entry(14, _localLightBuffer!), Entry(15, _clusterBuffer!)]
             }),
             _device.CreateBindGroup(new BindGroupDescriptor
             {
@@ -175,10 +175,10 @@ internal sealed partial class NativeExecutor
                 Entry(9, _envLut.CreateView()), Entry(10, _instanceBuffer!), Entry(11, _target!.SceneColor.CreateView()), Entry(12, pointView),
                 Entry(13, spotView), Entry(14, _localLightBuffer!), Entry(15, _clusterBuffer!), Entry(16, _tintBuffer)]
         });
-        var shadowArray = ViewOf(_shadowMap!, TextureViewDimension.D2Array);
-        var pointArray = ViewOf(_pointShadowMap!, TextureViewDimension.D2Array);
-        var spotArray = ViewOf(_spotShadowMap!, TextureViewDimension.D2Array);
-        var standIn = ViewOf(_shadowStandIn, TextureViewDimension.D2Array);
+        var shadowArray = ShadowView(_shadowMap);
+        var pointArray = ShadowView(_pointShadowMap);
+        var spotArray = ShadowView(_spotShadowMap);
+        var standIn = ShadowView(null);
         _bindGroup0 = Group(_globalsBuffer, shadowArray, pointArray, spotArray);
         _bindGroup0Shadow = Group(_globalsBuffer, standIn, standIn, standIn);
         _bindGroup0Reflection = Group(_reflectionGlobals, shadowArray, pointArray, spotArray);

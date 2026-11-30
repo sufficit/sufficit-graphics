@@ -12,6 +12,6 @@ public sealed partial class NativeRenderer
     /// executor allocations). Released resources are left out, although the native executor keeps their GPU objects until
     /// the next <see cref="Load"/>.
     /// </summary>
-    public GpuMemory Memory => _memory.Estimate(_resources, _frame, Lighting, _size.Width, _size.Height, _options.SampleCount, _options.ShadowMapSize,
+    public GpuMemory Memory => _memory.Estimate(_resources, _frame, _size.Width, _size.Height, _options.SampleCount, _options.ShadowMapSize,
         _uploadedEnvironment is null ? GpuMemoryEstimator.NoEnvironmentBytes : _environmentBytes);
 }

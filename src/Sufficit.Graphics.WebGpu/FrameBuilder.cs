@@ -148,6 +148,7 @@ internal sealed partial class FrameBuilder
                 shadowCounts.Add(AddShadowPass(matrix, point, instances, shadowDraws));
                 passMatrices.Add(matrix);
             }
+        UpdateShadowResidency(lighting, cascadePasses, spotPasses, shadowCounts.Count - cascadePasses - spotPasses);
         var local = PrepareLocalLights(view, projection, camera, pointShadows, spotShadows, full);
         var water = CollectWater(cameraFrustum);
         var reflection = PrepareReflection(water, view, projection, camera.Position, items, instances);
@@ -169,25 +170,27 @@ internal sealed partial class FrameBuilder
         // 12 water surfaces, 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present,
         // 16 rain drops, 17 object update runs, 18 object slot capacity, 19 instance indices, 20 opaque scene copy needed,
         // 21 cascade shadow passes, 22 bloom mip levels (0 disables bloom), 23 point-shadow face passes (six per light, after
-        // the spot passes), 24 point-shadow face size in texels, 25 point-shadow layer capacity (six per budgeted light, at
-        // least one), 26 cascade layer capacity, 27 spot-shadow passes (after the cascades), 28 spot-shadow map size in
-        // texels, 29 spot-shadow layer capacity (the budget, at least one), 30 local lights in this packet, 31 local light
-        // size, 32 cluster words in this packet (grid, then light lists; see LightClusters), 33 tint layers (shadow passes
-        // with transmissive casters; 0: no tint this frame), 34 tint layer size in texels, 35 tint draws, 36 tint pass entry
+        // the spot passes), 24 point-shadow face size in texels, 25 point-shadow layer capacity (six per budgeted light),
+        // 26 cascade layer capacity, 27 spot-shadow passes (after the cascades), 28 spot-shadow map size in texels, 29
+        // spot-shadow layer capacity (the budget), 30 local lights in this packet, 31 local light size, 32 cluster words in
+        // this packet (grid, then light lists; see LightClusters), 33 tint layers (shadow passes with transmissive casters;
+        // 0: no tint this frame), 34 tint layer size in texels, 35 tint draws, 36 tint pass entry
         // size, 37 tint table size. Every shadow pass has a 16-word matrix after the globals, a draw count after the main
         // draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the next [27] render spot layer
         // i - [21], the others point-shadow layer i - [21] - [27]. The local lights and the clusters follow the water; each is
         // sent only when it changed (0: keep the copy). The tint section comes last, only when [33] > 0: one [36]-word entry
-        // per shadow pass, the [37]-word table, then [35] tint draws (shadow draw size) in pass order.
+        // per shadow pass, the [37]-word table, then [35] tint draws (shadow draw size) in pass order. Shadow arrays are
+        // allocated lazily (UpdateShadowResidency): a capacity of 0 in [25], [26] or [29], or a tint size of 0 in [34], means
+        // the array is not needed and the executor releases it and binds its 1x1 stand-in.
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
             (uint)(shadowDraws.Count / ShadowDrawWords), (uint)GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
             RainDrops(_source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count,
             water.Count > 0 || transmissive ? 1u : 0u, (uint)cascadePasses, lighting.Bloom > 0 ? 6u : 0u,
             (uint)(shadowCounts.Count - cascadePasses - spotPasses), (uint)Math.Max(16, lighting.PointShadowMapSize),
-            (uint)Math.Max(1, Math.Clamp(lighting.PointShadows, 0, MaxPointShadows) * 6), MaxCascades, (uint)spotPasses,
-            (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)Math.Max(1, Math.Clamp(lighting.SpotShadows, 0, MaxSpotShadows)),
-            (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)_tintLayers, _tintTable[TintSizeWord],
+            (uint)_pointTarget.Layers, (uint)_cascadeTarget.Layers, (uint)spotPasses,
+            (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)_spotTarget.Layers,
+            (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)_tintLayers, (uint)_tintTarget.Size,
             (uint)(_tintLayers > 0 ? _tintDraws.Count / ShadowDrawWords : 0), TintPassWords, TintTableWords);
         // The cascade shadow lookup is on when any cascade drew a caster.
         var shadowsDrawn = false;

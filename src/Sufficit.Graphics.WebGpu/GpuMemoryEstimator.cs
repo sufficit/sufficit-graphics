@@ -13,7 +13,7 @@ internal sealed class GpuMemoryEstimator
     private readonly Dictionary<int, long> _textures = [], _meshes = [];
     private GpuResources? _resources;
 
-    internal GpuMemory Estimate(GpuResources? resources, FrameBuilder? frame, SceneLighting lighting, int width, int height, int samples,
+    internal GpuMemory Estimate(GpuResources? resources, FrameBuilder? frame, int width, int height, int samples,
         int cascadeSize, long environment)
     {
         if (!ReferenceEquals(resources, _resources)) { _textures.Clear(); _meshes.Clear(); _resources = resources; }
@@ -29,7 +29,7 @@ internal sealed class GpuMemoryEstimator
             buffers += Math.Max(16, resources.MorphDeltas.Count * 4L);
         }
         if (frame is not null) buffers += (long)frame.SlotCapacity * FrameBuilder.ObjectWords * 4;
-        return new GpuMemory(textures, meshes, buffers, RenderTargets(width, height, samples), ShadowMaps(lighting, frame, cascadeSize), environment);
+        return new GpuMemory(textures, meshes, buffers, RenderTargets(width, height, samples), ShadowMaps(frame, cascadeSize), environment);
     }
 
     /// <summary>The specular cube with its roughness mips and the BRDF LUT, both half-float RGBA.</summary>
@@ -52,15 +52,17 @@ internal sealed class GpuMemoryEstimator
             + TextureFootprint.MipChain(bw, bh, bloomLevels, 8);
     }
 
-    // The arrays sized from the packet header (shadowTargets): cascade layers at the renderer's map size in 16 bits, spot and
-    // point layers in 32-bit float, plus the tint layers and the buffer the scene shader reads them from.
-    internal static long ShadowMaps(SceneLighting lighting, FrameBuilder? frame, int cascadeSize)
+    // The arrays the executors hold (shadowTargets and tintTargets, sized from the packet header): cascade layers at the
+    // renderer's map size in 16 bits, spot and point layers in 32-bit float, the tint layers and the buffer the scene shader
+    // reads them from. Arrays are allocated on first use and released when not needed (FrameBuilder.ShadowResidency).
+    internal static long ShadowMaps(FrameBuilder? frame, int cascadeSize)
     {
-        long cascade = Math.Max(16, cascadeSize), point = Math.Max(16, lighting.PointShadowMapSize), spot = Math.Max(16, lighting.SpotShadowMapSize);
-        var pointLayers = Math.Max(1, Math.Clamp(lighting.PointShadows, 0, FrameBuilder.MaxPointShadows) * 6);
-        var spotLayers = Math.Max(1, Math.Clamp(lighting.SpotShadows, 0, FrameBuilder.MaxSpotShadows));
-        var bytes = cascade * cascade * FrameBuilder.MaxCascades * 2 + point * point * pointLayers * 4 + spot * spot * spotLayers * 4;
-        if (frame?.TintTargets is { Layers: > 0 } tint) bytes += 2L * tint.Size * tint.Size * tint.Layers * 4 + FrameBuilder.TintTableWords * 4;
+        if (frame is null) return 0;
+        long cascade = Math.Max(16, cascadeSize);
+        var (spot, point, tint) = (frame.SpotTargets, frame.PointTargets, frame.TintTargets);
+        var bytes = cascade * cascade * frame.CascadeLayers * 2 + (long)point.Size * point.Size * point.Layers * 4
+            + (long)spot.Size * spot.Size * spot.Layers * 4;
+        if (tint.Layers > 0) bytes += 2L * tint.Size * tint.Size * tint.Layers * 4 + FrameBuilder.TintTableWords * 4;
         return bytes;
     }
 

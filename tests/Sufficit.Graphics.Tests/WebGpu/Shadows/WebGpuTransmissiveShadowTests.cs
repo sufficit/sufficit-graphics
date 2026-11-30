@@ -91,7 +91,8 @@ public class WebGpuTransmissiveShadowTests
         var (p, resources) = Build(scene, new SceneLighting { TransmissiveShadows = false, TransmissiveShadowMapSize = 100 });
         Assert.Equal(0, p.Header(33));
         Assert.Equal(0, p.Header(35));
-        Assert.Equal(128, p.Header(34));                  // rounded up to a multiple of 64
+        Assert.Equal(0, p.Header(34));                    // turned off: the executor holds no tint layers
+        Assert.Equal(128, Build(scene, new SceneLighting { TransmissiveShadowMapSize = 100 }).Packet.Header(34)); // a multiple of 64
         Assert.Equal(p.Words.Length, p.Length);           // no tint section
         var glass = (uint)resources.MeshId(scene.Nodes[1].Mesh!.Primitives[0]);
         var counts = Enumerable.Range(0, p.ShadowPasses).Select(i => (int)p.U(p.ShadowCountsOffset + i)).Sum();

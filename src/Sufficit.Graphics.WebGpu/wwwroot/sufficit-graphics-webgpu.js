@@ -340,25 +340,30 @@ class Executor {
     this.bindGroup0 = null; this.outputGroup = null;
   }
 
-  // Shadow arrays sized from the header: cascade layers at the configured size, point-light faces at their own size.
+  // Shadow arrays sized from the header: cascade layers at the configured size, point-light faces at their own size. C#
+  // allocates them lazily: 0 layers releases an array, and the scene binds the 1x1 stand-in in its place (shadowView).
   shadowTargets(cascadeLayers, pointSize, pointLayers, spotSize, spotLayers) {
-    const device = this.device;
     const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
-    if (!this.shadowMap || this.shadowMap.depthOrArrayLayers !== cascadeLayers) {
-      this.shadowMap?.destroy();
-      this.shadowMap = device.createTexture({ size: [this.shadowSize, this.shadowSize, cascadeLayers], format: this.shadowFormats.cascade, usage });
+    const target = (texture, width, layers, format) => {
+      if (!layers) {
+        if (!texture) return null;
+        texture.destroy();
+        this.bindGroup0 = null; this.outputGroup = null;
+        return null;
+      }
+      if (texture && texture.width === width && texture.depthOrArrayLayers === layers) return texture;
+      texture?.destroy();
       this.bindGroup0 = null; this.outputGroup = null;
-    }
-    if (!this.pointShadowMap || this.pointShadowMap.width !== pointSize || this.pointShadowMap.depthOrArrayLayers !== pointLayers) {
-      this.pointShadowMap?.destroy();
-      this.pointShadowMap = device.createTexture({ size: [pointSize, pointSize, pointLayers], format: this.shadowFormats.local, usage });
-      this.bindGroup0 = null; this.outputGroup = null;
-    }
-    if (!this.spotShadowMap || this.spotShadowMap.width !== spotSize || this.spotShadowMap.depthOrArrayLayers !== spotLayers) {
-      this.spotShadowMap?.destroy();
-      this.spotShadowMap = device.createTexture({ size: [spotSize, spotSize, spotLayers], format: this.shadowFormats.local, usage });
-      this.bindGroup0 = null; this.outputGroup = null;
-    }
+      return this.device.createTexture({ size: [width, width, layers], format, usage });
+    };
+    this.shadowMap = target(this.shadowMap, this.shadowSize, cascadeLayers, this.shadowFormats.cascade);
+    this.pointShadowMap = target(this.pointShadowMap, pointSize, pointLayers, this.shadowFormats.local);
+    this.spotShadowMap = target(this.spotShadowMap, spotSize, spotLayers, this.shadowFormats.local);
+  }
+
+  // A shadow array as bound by the scene: the stand-in while it is not allocated.
+  shadowView(texture) {
+    return (texture ?? this.shadowStandIn).createView({ dimension: "2d-array" });
   }
 
   // Draws one shadow pass's casters into a depth layer; masked casters cut their silhouette.
@@ -384,7 +389,16 @@ class Executor {
 
   // Transmissive shadows: tint layers sized from the header, and the buffer the scene shader reads them from (table, then
   // the layers row by row). A replaced buffer rebuilds the scene bind groups.
+  // A size of 0 releases the layers and shrinks the buffer back (C# decides when, see FrameBuilder.ShadowResidency).
   tintTargets(size, layers, TINT_TABLE) {
+    if (!size) {
+      if (!this.tintMap) return false;
+      this.tintMap.destroy();
+      this.tintMap = null;
+      this.tintBuffer.destroy();
+      this.tintBuffer = this.device.createBuffer({ size: 256, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      return true;
+    }
     if (!layers) return false;
     if (!this.tintMap || this.tintMap.width !== size || this.tintMap.depthOrArrayLayers < layers) {
       this.tintMap?.destroy();
@@ -499,10 +513,10 @@ class Executor {
         { binding: 11, resource: this.sceneColor.createView() }, { binding: 12, resource: pointView }, { binding: 13, resource: spotView },
         { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } },
         { binding: 16, resource: { buffer: this.tintBuffer } }];
-      const shadowArray = this.shadowMap.createView({ dimension: "2d-array" });
-      const pointArray = this.pointShadowMap.createView({ dimension: "2d-array" });
-      const spotArray = this.spotShadowMap.createView({ dimension: "2d-array" });
-      const standIn = this.shadowStandIn.createView({ dimension: "2d-array" });
+      const shadowArray = this.shadowView(this.shadowMap);
+      const pointArray = this.shadowView(this.pointShadowMap);
+      const spotArray = this.shadowView(this.spotShadowMap);
+      const standIn = this.shadowView(null);
       this.bindGroup0 = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, shadowArray, pointArray, spotArray) });
       this.bindGroup0Shadow = device.createBindGroup({ layout: this.layout0, entries: entries(this.globalsBuffer, standIn, standIn, standIn) });
       this.bindGroup0Reflection = device.createBindGroup({ layout: this.layout0, entries: entries(this.reflectionGlobals, shadowArray, pointArray, spotArray) });
@@ -569,10 +583,10 @@ class Executor {
     bloomPasses(this, encoder, words[22]);
     this.outputGroup ??= [
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
-        { binding: 5, resource: this.shadowMap.createView({ dimension: "2d-array" }) }, { binding: 6, resource: this.shadowSampler },
+        { binding: 5, resource: this.shadowView(this.shadowMap) }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
-        { binding: 12, resource: this.pointShadowMap.createView({ dimension: "2d-array" }) },
-        { binding: 13, resource: this.spotShadowMap.createView({ dimension: "2d-array" }) },
+        { binding: 12, resource: this.shadowView(this.pointShadowMap) },
+        { binding: 13, resource: this.shadowView(this.spotShadowMap) },
         { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
         { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];

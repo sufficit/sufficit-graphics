@@ -132,7 +132,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     /// Estimated GPU memory per category, computed in C# from the uploaded resources, the lighting sizes and the last canvas
     /// size (no JavaScript call). Measuring walks the resource lists: read it about once a second, not every frame.
     /// </summary>
-    public GpuMemory Memory => _memory.Estimate(_resources, _frame, Lighting, _size.Width, _size.Height, _options.SampleCount, _options.ShadowMapSize,
+    public GpuMemory Memory => _memory.Estimate(_resources, _frame, _size.Width, _size.Height, _options.SampleCount, _options.ShadowMapSize,
         _uploadedEnvironment is null ? GpuMemoryEstimator.NoEnvironmentBytes : _environmentBytes);
 
     /// <inheritdoc />

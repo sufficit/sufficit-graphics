@@ -70,7 +70,7 @@ public class WebGpuSpotShadowTests
         Assert.Equal(0, slots[3]);                        // 400 m behind the camera
         var none = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(camera, 1, new SceneLighting { SpotShadows = 0 }));
         Assert.Equal(0, none.Header(27));
-        Assert.Equal(1, none.Header(29));
+        Assert.Equal(0, none.Header(29));                 // no budget: the spot array is not allocated
         Assert.Equal(0, none.Words[G + GlobalsLayout.SpotShadowParams]);
     }
 

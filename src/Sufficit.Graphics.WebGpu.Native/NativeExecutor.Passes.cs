@@ -4,29 +4,32 @@ namespace Sufficit.Graphics.WebGpu.Native;
 
 internal sealed partial class NativeExecutor
 {
-    // Shadow arrays sized from the header: cascade layers at the configured size; spot and point-light layers at theirs.
+    // Shadow arrays sized from the header: cascade layers at the configured size, point-light faces at their own size. C#
+    // allocates them lazily: 0 layers releases an array, and the scene binds the 1x1 stand-in in its place (ShadowView).
     private void ShadowTargets(uint cascadeLayers, uint pointSize, uint pointLayers, uint spotSize, uint spotLayers)
     {
-        var usage = TextureUsage.RenderAttachment | TextureUsage.TextureBinding;
-        if (_shadowMap is null || _shadowMap.GetDepthOrArrayLayers() != cascadeLayers)
-        {
-            _shadowMap?.Destroy();
-            _shadowMap = CreateTexture(_shadowSize, _shadowSize, cascadeLayers, _cascadeFormat, usage);
-            (_bindGroup0, _outputGroup) = (null, null);
-        }
-        if (_pointShadowMap is null || _pointShadowMap.GetWidth() != pointSize || _pointShadowMap.GetDepthOrArrayLayers() != pointLayers)
-        {
-            _pointShadowMap?.Destroy();
-            _pointShadowMap = CreateTexture(pointSize, pointSize, pointLayers, _localFormat, usage);
-            (_bindGroup0, _outputGroup) = (null, null);
-        }
-        if (_spotShadowMap is null || _spotShadowMap.GetWidth() != spotSize || _spotShadowMap.GetDepthOrArrayLayers() != spotLayers)
-        {
-            _spotShadowMap?.Destroy();
-            _spotShadowMap = CreateTexture(spotSize, spotSize, spotLayers, _localFormat, usage);
-            (_bindGroup0, _outputGroup) = (null, null);
-        }
+        _shadowMap = ShadowTarget(_shadowMap, _shadowSize, cascadeLayers, _cascadeFormat);
+        _pointShadowMap = ShadowTarget(_pointShadowMap, pointSize, pointLayers, _localFormat);
+        _spotShadowMap = ShadowTarget(_spotShadowMap, spotSize, spotLayers, _localFormat);
     }
+
+    private Texture? ShadowTarget(Texture? texture, uint width, uint layers, TextureFormat format)
+    {
+        if (layers == 0)
+        {
+            if (texture is null) return null;
+            texture.Destroy();
+            (_bindGroup0, _outputGroup) = (null, null);
+            return null;
+        }
+        if (texture is not null && texture.GetWidth() == width && texture.GetDepthOrArrayLayers() == layers) return texture;
+        texture?.Destroy();
+        (_bindGroup0, _outputGroup) = (null, null);
+        return CreateTexture(width, width, layers, format, TextureUsage.RenderAttachment | TextureUsage.TextureBinding);
+    }
+
+    // A shadow array as bound by the scene: the stand-in while it is not allocated.
+    private TextureView ShadowView(Texture? texture) => ViewOf(texture ?? _shadowStandIn, TextureViewDimension.D2Array);
 
     // Draws one shadow pass's casters into a depth layer; masked casters cut their silhouette. Returns the next word.
     private int ShadowPass(CommandEncoder encoder, TextureView target, RenderPipeline[] pipelines, int passIndex, ReadOnlySpan<uint> words, int o, int count,

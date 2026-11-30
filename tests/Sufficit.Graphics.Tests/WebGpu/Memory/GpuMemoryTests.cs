@@ -51,7 +51,7 @@ public class GpuMemoryTests
         var frame = new FrameBuilder(scene, resources);
         var lighting = new SceneLighting();
         frame.Build(new OrbitCamera(), 1, lighting);
-        var memory = new GpuMemoryEstimator().Estimate(resources, frame, lighting, 100, 50, 4, 2048, 0);
+        var memory = new GpuMemoryEstimator().Estimate(resources, frame, 100, 50, 4, 2048, 0);
 
         Assert.Equal(TextureFootprint.MipChain(8, 8, 0, 4), memory.Textures);
         var box = scene.Nodes[0].Mesh!.Primitives[0];
@@ -60,8 +60,9 @@ public class GpuMemoryTests
         // Depth and colour at 4 samples, the resolved HDR target, the opaque copy, the half-size mirror and bloom.
         var targets = 100 * 50 * (4 * 4 + 8 * 4 + 8) + TextureFootprint.MipChain(100, 50, 0, 8) + 50 * 25 * 12 + TextureFootprint.MipChain(50, 25, 6, 8);
         Assert.Equal(targets, memory.RenderTargets);
-        // Defaults: four 2048 cascade layers in 16 bits, twelve 512 point faces and four 1024 spot layers in 32 bits.
-        Assert.Equal(2048L * 2048 * 4 * 2 + 512L * 512 * 12 * 4 + 1024L * 1024 * 4 * 4, memory.ShadowMaps);
+        // The default sun casts into four 2048 cascade layers in 16 bits; without spot or point lights their arrays are
+        // never allocated.
+        Assert.Equal(2048L * 2048 * 4 * 2, memory.ShadowMaps);
         Assert.Equal(memory.Textures + memory.Meshes + memory.Buffers + memory.RenderTargets + memory.ShadowMaps, memory.Total);
         Assert.Contains("MiB", memory.ToString(), StringComparison.Ordinal);
     }
@@ -81,9 +82,9 @@ public class GpuMemoryTests
         var scene = TestScenes.Box();
         var resources = new GpuResources(scene);
         var estimator = new GpuMemoryEstimator();
-        var before = estimator.Estimate(resources, null, new SceneLighting(), 0, 0, 1, 2048, 0);
+        var before = estimator.Estimate(resources, null, 0, 0, 1, 2048, 0);
         resources.Collect([]);
-        var after = estimator.Estimate(resources, null, new SceneLighting(), 0, 0, 1, 2048, 0);
+        var after = estimator.Estimate(resources, null, 0, 0, 1, 2048, 0);
         Assert.True(before.Meshes > 0);
         Assert.Equal(0, after.Meshes);
         Assert.Equal(0, after.RenderTargets);
