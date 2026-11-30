@@ -174,7 +174,10 @@ class Executor {
     // Scene renders linear HDR; the output pass tone maps into the canvas.
     this.msaa = this.samples > 1 ? this.device.createTexture({ size: [w, h], format: HDR, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
     this.hdr = this.device.createTexture({ size: [w, h], format: HDR, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+    // Group 0 binds the opaque scene copy (sceneColor) that resizeWater just replaced, so it must be rebuilt too, as the
+    // native executor does in Resize. Keeping it made every frame after a resize submit a destroyed texture.
     this.outputGroup = null;
+    this.bindGroup0 = null;
   }
 
   loop() {

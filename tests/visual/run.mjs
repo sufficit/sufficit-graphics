@@ -2,7 +2,7 @@
 //          headless Chrome (SwiftShader WebGPU), compares each canvas with tests/visual/goldens/<name>.png and fails on
 //          regressions. Writes actual and diff images plus a Markdown summary.
 // Usage: node run.mjs <publish/wwwroot> [--update] [--out <dir>]   (CHROME=<path> overrides /usr/bin/google-chrome)
-// Last modified: 2026-11-29 (page clip capture)
+// Last modified: 2026-11-30 (resize round trip, validation warnings fail); was 2026-11-29 (page clip capture)
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
@@ -44,9 +44,17 @@ for (const scenario of scenarios) {
   const page = await browser.newPage({ viewport: { width: 640, height: 520 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("404")) errors.push(m.text()); });
+  // WebGPU validation messages arrive as warnings; they are failures too (a destroyed texture in a submit, 2026-11-30).
+  page.on("console", (m) => {
+    const text = m.text();
+    if ((m.type() === "error" && !text.includes("404")) || /WebGPU validation error|Destroyed texture|Destroyed buffer/.test(text)) errors.push(text);
+  });
   await page.goto(`${base}?${scenario.query}`);
   await page.waitForFunction(() => /fps/.test(document.querySelector(".status")?.textContent ?? ""), null, { timeout: 240000 });
+  // Resize and restore before capturing: every resource rebuilt on resize must also leave no stale bind group behind.
+  await page.setViewportSize({ width: 700, height: 560 });
+  await page.waitForTimeout(1500);
+  await page.setViewportSize({ width: 640, height: 520 });
   await page.waitForTimeout(4000);
   const status = (await page.textContent(".status")) ?? "";
   // Clip the page instead of an element screenshot: slow CI frames (SwiftShader) never satisfy the stability wait.

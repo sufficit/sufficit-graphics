@@ -178,6 +178,7 @@ Work from the outside in.
 | A dark studio rendered as bright fog | The RGBE decoder added half a step to each mantissa, so black pixels with an exponent became light. |
 | The lake had no water | `smoothstep(0.5, 0.0, x)`: WGSL rejects reversed constant edges. |
 | Big bright blobs on glossy curved surfaces that warp while orbiting | The default neutral studio used huge circular softboxes; it now uses compact rectangles with a smooth horizon (2026-11-30). |
+| The image breaks after the window is resized, with `Destroyed texture ... used in a submit` every frame | `resize()` in the JS executor replaced the opaque scene copy but kept group 0, which binds it (2026-11-30). The visual tests now resize every scenario and fail on validation warnings. |
 | A black frame in tiny canvases | Bloom asked for 6 mips below 64 px. |
 | Saturated colours off against Cycles | The tone curve: Cycles is not linear. The fidelity preset uses ACES at 1/0.6. |
 | A "real GPU" benchmark on NVIDIA reported `google swiftshader` | Chrome needs `--use-vulkan=native` to give WebGPU the Vulkan adapter; ANGLE alone only moves compositing to the GPU. |
