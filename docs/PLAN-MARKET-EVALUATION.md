@@ -306,6 +306,25 @@ The container is stopped and stays available for another run; the maintainer dec
 without use (from 2026-12-01). How to start, run and delete it is in `sufficit-servers/castrum-graphics-gpu-test/config.json`.
 The host was not changed.
 
+## First consumer: Ultima's model preview (2026-11-29)
+
+Ultima (`sufficit-game-ultima`) uses the library in two places: `Sufficit.Graphics.Physics` for player balance, and the
+renderer for its `/graphics/` model preview, which is the visualisation use case this plan targets. The preview now
+lists every catalog asset, shows each model's parts, triangles, materials, textures and the drawing adapter, and
+identifies the part under a click (picking) by highlighting an emissive copy of its material (live scene edit).
+Another work stream added a light-direction indicator and wind, water and rain on the same page.
+
+What the consumer asked of the library:
+
+- `Material.Clone()` (`125229d`, package 1.0.52): a part's material is often shared, so highlighting one part needs an
+  independent copy. Added with a test before the preview used it.
+- A part is a primitive, not a node: the catalog models have one mesh split by material (trunk and leaves), so
+  `RayHit.Primitive` is what a viewer must use to name and highlight what was clicked.
+
+Evidence: Ultima `88dbbac`; browser scenario `model-preview` on the integrated GPU: 9 models, the click identified
+`Pine_4 (material Leaves_Pine)` at 15.84 m, a model change replaced the facts and cleared the selection, no errors.
+Ultima's activity record: `docs/activities/202611292114-model-preview-inspector.md` in that repository.
+
 ## Decisions
 
 - 2026-11-29, maintainer: the Babylon.js backend will not be kept once WebGPU coverage is enough (M7).
