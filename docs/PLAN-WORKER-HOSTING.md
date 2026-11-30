@@ -33,7 +33,7 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
    The diagnostics hook is `globalThis.__sufficitGraphicsWebGpu`. Annotations still need a DOM overlay and stay
    unavailable to a worker host. Evidence: the visual regression on a local viewer publish passed all 12 scenarios
    with zero difference; the worker path itself is exercised from checkpoint 3.
-3. In progress. JSImport/JSExport transport for a plain .NET WebAssembly runtime (no Blazor), created from a `JSObject`
+3. Done. JSImport/JSExport transport for a plain .NET WebAssembly runtime (no Blazor), created from a `JSObject`
    canvas inside a worker; callbacks through `[JSExport]` entry points keyed by renderer id. In the code:
    `WebGpuRenderer.CreateAsync(JSObject canvas, hostModuleUrl, options, onFrame)` imports
    `sufficit-graphics-webgpu-host.js`, which builds the executor with a callbacks shim over `WorkerExports`
@@ -42,9 +42,12 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
    memory views copied before any await, `float[]` roughness as `double[]`, lists as arrays, and the creation
    options, statistics, timings and shaders as JSON written or read without reflection (`ExecutorOptionsJson`,
    `WebGpuJsonContext`). Public host input: `ResizeAsync`, `PointerAsync` (`HostPointer`) and `WheelAsync`.
-   Downloads and annotations need a page. Tests: 873 passed, 107 skipped, 0 failed. Pending: the first end-to-end
-   run in a worker (Ultima's rendering worker, checkpoint 5 here).
+   Downloads and annotations need a page. Tests: 873 passed, 107 skipped, 0 failed. End to end: Ultima's
+   `/graphics-game` page, built against a local pack of this commit, started the renderer in a module worker on a
+   transferred `OffscreenCanvas` (ready about 1 s after load on the real GPU, no console errors), drew the engine
+   terrain and walked the player with keys forwarded from the page; the same scene on the main thread (Blazor
+   `WebGpuView`) was ready in about 0.75 s.
 4. Pending. Viewer sample option that renders in a worker, and a visual regression run on that path.
 5. Pending. Ultima consumes the worker host (tracked in its plan); publish, then convert this plan into an activity.
 
-Next action: checkpoint 3.
+Next action: checkpoint 4.
