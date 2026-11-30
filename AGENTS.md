@@ -125,7 +125,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   validation errors.
 - Viewer query options: `demo=live|forest|lake|night|lights|glass` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
-  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, ...), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
+  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, resident and released GPU resources, packet size and the C#/JS time per frame.
 - Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--shots <dir>]` prints
   adapter, frames per second, draws and C#/JS milliseconds per scenario, and clicks the canvas to check picking. On
@@ -146,8 +146,9 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - Native: `dotnet run --project tools/Sufficit.Graphics.Cli -- render <model.glb|demo:forest|demo:night|demo:lake|demo:glass> out.png`
   with the viewer's options (`--preset fidelity --radius 3 --fov 45`, `--compare <golden.png>` prints the visual-test
   metric). Dawn needs libc++ on Linux (`apt install libc++1`); `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`
-  forces Mesa's CPU lavapipe. `NativeRenderer.Messages` lists WGSL and validation errors (error scopes; Dawn's
-  uncaptured-error callback does not reach managed code, see `docs/upstream/webgpusharp-uncaptured-error.md`). GPU tests
+  forces Mesa's CPU lavapipe. `NativeRenderer.Diagnostics` lists WGSL and validation errors as `WebGpuDiagnostic` (error
+  scopes; Dawn's uncaptured-error callback does not reach managed code, see `docs/upstream/webgpusharp-uncaptured-error.md`);
+  `Messages` is their text. GPU tests
   are skipped when there is no adapter;
   `SUFFICIT_GRAPHICS_MODELS=<dir with DamagedHelmet.glb>` enables the parity test against the browser golden.
   WebP is decoded natively by a managed decoder; KTX2 needs `Sufficit.Graphics.WebGpu.Native.Ktx2`

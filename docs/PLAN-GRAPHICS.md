@@ -222,21 +222,71 @@ Published as a separate MIT repository so it can be shared publicly.
   - Viewer: `demo=lights&count=` (a plaza of coloured point lights over columns and four spots; lamps drift unless
     `still=1`). New visual scenario `many-lights` (68 lights, fog). `gpu-bench.mjs` has two many-lights scenarios.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
-- [ ] C18. Telemetry and debugging (opened 2026-11-30, not started). Comparison and designs:
+- [ ] C18. Telemetry and debugging (opened 2026-11-30; first phase, T1, T4, T5 and the first part of T6, done
+  2026-11-30). Comparison and designs:
   [RESEARCH-RENDERER-COMPARISON.md, "Improvement opportunities"](RESEARCH-RENDERER-COMPARISON.md#improvement-opportunities)
   (T1 to T13). Passes as data, fidelity registration and the `FrameBuilder` split stay under M4, M9 and M13 in
   [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md).
-  - [ ] T1. Structured diagnostics: `WebGpuDiagnostic` (code, severity, source) through `WebGpuRenderer.Diagnostic` and
+  - [x] T1. Structured diagnostics: `WebGpuDiagnostic` (code, severity, source) through `WebGpuRenderer.Diagnostic` and
     `<WebGpuView OnDiagnostic>`, fed by WGSL compilation info, uncaptured errors, device loss, texture and frame
     failures; native `Messages` mapped to the same codes.
-  - [ ] T4. `SceneLighting.DebugView`: material channels, normals, tangents, UVs, direct or IBL only, shadow cascades,
+    - Delivered: `WebGpuDiagnostic` (code, severity, source, message, detail, resource id, count) with the stable enum
+      `WebGpuDiagnosticCode` (`Other` 0, `ShaderCompilation` 1, `Validation` 2, `OutOfMemory` 3, `Internal` 4,
+      `DeviceLost` 5, `TextureDecodeFailed` 6, `Ktx2Unavailable` 7, `FrameFailed` 8, `EnvironmentFailed` 9,
+      `SyncFramesUnavailable` 10). The JS executor reports raw facts through one `OnDiagnostic` callback (compilation
+      info of all nine modules, `uncapturederror`, `device.lost` except after dispose, the texture and frame catches,
+      failed synchronous exports), forwarding repeats at powers of two; C# words them (`BrowserDiagnosticFacts`) and a
+      shared `DiagnosticLog` raises each distinct report once and keeps the last 64 with counts. Environment failures
+      are reported from C# and the previous lighting stays. Natively, `NativeRenderer.Diagnostic`/`Diagnostics` come
+      from compilation messages, error scopes, device loss and the executor (`NativeDiagnosticFacts`);
+      `Messages` is their text, unchanged. `<WebGpuView OnDiagnostic>` replays reports raised before it was ready.
+    - Evidence: `WebGpuDiagnosticTests` (every executor kind, repeat counting, the bound, the code values) and the GPU
+      tests `NativeDiagnosticsTests` (a corrupt PNG gives one `TextureDecodeFailed` with its id on RADV; a 131072-texel
+      cascade map gives `Validation: Texture size ... exceeded maximum texture size`). In headless Chrome, facts
+      injected through `window.__sufficitGraphicsWebGpu.report` reached C# once each, and the viewer printed them.
+  - [x] T4. `SceneLighting.DebugView`: material channels, normals, tangents, UVs, direct or IBL only, shadow cascades,
     light-cluster heat map; one globals word, shared WGSL, channel names as in the glTF Sample Renderer.
-  - [ ] T5. GPU memory accounting in bytes per category, computed in C# from what `GpuResources` and `SceneLighting`
+    - Delivered: `DebugView` (`BaseColor`, `Alpha`, `Metallic`, `Roughness`, `Occlusion`, `Emissive`, `ShadingNormal`,
+      `GeometryNormal`, `Tangent`, `Bitangent`, `Uv0`, `Uv1`, `DirectOnly`, `IblOnly`, `ShadowCascades`,
+      `LightClusters`) in a new `debug` globals field (view, raw-output flag decided in C#). The scene shader branches on
+      the uniform after material evaluation; the output pass copies value views without tone mapping, fog, SSAO or
+      bloom. No executor change. Viewer option `debug=`. Water and rain keep their own shading (frozen features).
+    - Evidence: `DebugViewTests` (globals word and mode per view, a branch for every value), `GlobalsLayoutTests` (888
+      words), and on RADV `NativeDebugViewTests`: all 17 views replay `TestScenes.Everything()` with no diagnostic, and
+      the box's base colour reads (231, 89, 89) (sRGB of 0.8, 0.1, 0.1), roughness 128, metallic and occlusion 255.
+      SwiftShader captures of every view looked right: DamagedHelmet channels and normals, forest cascades red, green
+      and blue by distance with shadows darkened, the glass demo split into sun-only and IBL-only light, and the 68-lamp
+      scene as a heat map that turns red where lamps crowd. Two visual scenarios were added (`debug-shading-normal`,
+      `debug-shadow-cascades`); the earlier eight stayed at 0.00 mean difference. Native/browser parity on
+      DamagedHelmet: mean 0.25, 0.15% off (RADV).
+  - [x] T5. GPU memory accounting in bytes per category, computed in C# from what `GpuResources` and `SceneLighting`
     already know, in `WebGpuStats`.
+    - Delivered: `GpuMemory` (textures, meshes, buffers, render targets, shadow maps, environment, total) in
+      `WebGpuStats.Memory`, `WebGpuRenderer.Memory` and `NativeRenderer.Memory`, from `GpuMemoryEstimator`: texture
+      sizes read from PNG, JPEG, WebP, BMP and KTX2 headers (RGBA8 with mips; Basis KTX2 as 16-byte blocks), 104 bytes
+      per vertex plus 32-bit indices, and the executors' own target, shadow-array and tint-layer rules. Cached per id;
+      no JavaScript. Released ids are left out (the native executor keeps their objects until the next load).
+    - Evidence: `GpuMemoryTests` (headers, mip chains, KTX2 blocks, every category of a textured box, releases) and the
+      GPU test `NativeMemoryTests`. DamagedHelmet at 640×440 reads 191.7 MiB: textures 106.7 (five 2048² maps),
+      meshes 1.6, targets 19.4, shadows 60.0 (allocated even with shadows off), environment 4.0.
+    - Not done: the `MemoryBudget` option and its diagnostic from the design.
   - [ ] T3. GPU timestamp queries per pass (`timestamp-query`, header flag, C#-owned pass table, a non-blocking ring of
     readback buffers) exposed as `WebGpuStats.GpuMs` and `Passes`, mirrored natively and printed by `gpu-bench.mjs`.
   - [ ] T6. `<WebGpuDiagnostics>` overlay component (stats, per-pass GPU time, memory, diagnostics, debug-view and cost
     toggles) replacing the viewer's status line.
+    - First part done (2026-11-30): `<WebGpuDiagnostics Renderer="r" />`, an opt-in Blazor component without
+      JavaScript that polls `StatsAsync` at `Interval` (1 s). Collapsed: fps, draws, C#/JS ms, KiB/frame, MiB and the
+      error count; expanded: adapter, instances, updated objects, resources, memory per category, the last diagnostics
+      (coloured by severity) and a debug-view picker. The viewer shows it with `stats=1` (`stats=open` starts
+      expanded) next to the status line, which keeps the tokens the scripts wait for (`fps`, `N draws`, `IBL ready`)
+      and now also the latest diagnostic, before `picked`. Checked in headless Chrome: the expanded panel over
+      DamagedHelmet listed the memory above and two injected diagnostics, and choosing `ShadingNormal` in the picker
+      switched the canvas to the normal view.
+    - Pending: per-pass GPU time (after T3), cost toggles, and replacing the status line.
+  - Validation of the first phase (2026-11-30, RADV on the maintainer's desktop and SwiftShader in headless Chrome): unit
+    tier 616 passed in Debug and Release (`FrameAllocationTests` included); GPU tier 28 passed in Debug and Release (5
+    sample tests skipped there); samples tier 39 passed (8 Blender tests skipped); visual regression 10 of 10 at 0.00
+    mean difference, the two new goldens reproduced on a second run.
   - [ ] T2. Device-lost recovery: recreate the device, re-upload from `GpuResources`, send a full packet, bounded retries.
   - [ ] T7. `Meter` and `ActivitySource` named `Sufficit.Graphics` (frame build, GPU time, uploads, loads, decoders,
     native renders), allocation-free on steady frames.

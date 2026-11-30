@@ -101,15 +101,15 @@ AR/WebXR and splats are outside the current scope. They are recorded, not propos
 
 | Capability | Ours | three.js | Babylon.js | PlayCanvas | Filament | Bevy |
 |---|---|---|---|---|---|---|
-| Frame-rate and frame-time readout | `WebGpuStats.Fps`, polled by `StatsAsync()`; the viewer's status line (sample only, not a component) | Inspector Performance tab (r181+; stats-gl no longer works on WebGPU) | Inspector statistics, Performance Viewer | MiniStats overlay | `Renderer::getFrameInfoHistory()` | `FrameTimeDiagnosticsPlugin`, `LogDiagnosticsPlugin` |
+| Frame-rate and frame-time readout | `WebGpuStats.Fps`, polled by `StatsAsync()`; the `<WebGpuDiagnostics>` overlay (C18) and the viewer's status line | Inspector Performance tab (r181+; stats-gl no longer works on WebGPU) | Inspector statistics, Performance Viewer | MiniStats overlay | `Renderer::getFrameInfoHistory()` | `FrameTimeDiagnosticsPlugin`, `LogDiagnosticsPlugin` |
 | CPU split | `CSharpMs` (packet build) and `EncodeMs` (JS upload and encode), as moving averages | Inspector Timeline | `SceneInstrumentation`: frame, render, draw calls, active meshes, render targets | CPU timings in MiniStats | `FrameInfo` | CPU time per render pass (`RenderDiagnosticsPlugin`) |
 | GPU time | **none** | `trackTimestamp` / `resolveTimestampsAsync`, replaced by `GPUTimer` in r188 (`dev`) | `EngineInstrumentation.gpuFrameTimeCounter` | **per pass** on WebGPU (`timestamp-query`); total only on WebGL2 | `gpuFrameDuration`, denoised | per pass on Vulkan and DX12; **not on WebGPU** |
 | Shader compile time | none | ? | `shaderCompilationTimeCounter` | ? | ? | ? |
 | Draws and instances | `Draws`, `Instances` (after culling) | `renderer.info` | yes | yes | yes | pipeline statistics |
 | Upload and packet traffic | **`FrameBytes`, `UpdatedObjects`** (unique: a delta-packet measure) | n/a | n/a | n/a | n/a | n/a |
-| GPU memory | resource counts only (`Resident`, `Released`), **no bytes** | Inspector Memory tab (r185), `renderer.info.memory` | ? | VRAM estimate: textures, geometry, buffers | ? | `trace_tracy_memory` (CPU) |
+| GPU memory | `Resident`, `Released`, and since C18 `WebGpuStats.Memory` / `NativeRenderer.Memory`: estimated bytes per category, computed in C# | Inspector Memory tab (r185), `renderer.info.memory` | ? | VRAM estimate: textures, geometry, buffers | ? | `trace_tracy_memory` (CPU) |
 | Frame capture | none; GPU objects and passes are unlabelled | browser tools; WebGPU Inspector extension | Spector.js (WebGL); WebGPU debug groups | guide for PIX, RenderDoc, Xcode, RGP, Nsight | `d.vulkan.renderdoc_capture`, debug-utils names | RenderDoc; Tracy GPU row |
-| Errors to the application | WGSL `getCompilationInfo` and device loss go **only to the console**; `OnError` fires only when start-up fails; native: `NativeRenderer.Messages` (error scopes and device-lost callback, as strings) | overridable `onDeviceLost`, uncaptured-error handler | observables | ? | logs | panics converted to errors (0.20) |
+| Errors to the application | since C18, `WebGpuDiagnostic` with stable codes through `WebGpuRenderer.Diagnostic`, `<WebGpuView OnDiagnostic>` and `NativeRenderer.Diagnostic` (WGSL messages, uncaptured errors, device loss, texture, frame and environment failures); `OnError` stays for start-up | overridable `onDeviceLost`, uncaptured-error handler | observables | ? | logs | panics converted to errors (0.20) |
 | Device-lost recovery | none (logged) | flag set, the app decides | ? | ? | n/a | n/a |
 | External tracing and metrics | none (no `Meter` or `ActivitySource`) | n/a | n/a | `TRACEID_RENDER_PASS` logs | systrace | Tracy, Chrome trace (Perfetto) |
 | Benchmarks and budgets in CI | **`FrameBenchmarkTests`** (draws, quiet-frame resend, packet KiB), **`FrameAllocationTests`** (≤ 4 KiB per frame), `gpu-bench.mjs` (fps and C#/JS ms per scenario on a named adapter) | e2e screenshots | visualisation tests | ? | ? | ? |
@@ -136,10 +136,10 @@ Sources:
 
 | Aid | Ours | three.js | Babylon.js | PlayCanvas | Filament | glTF Sample Renderer |
 |---|---|---|---|---|---|---|
-| Material channel views (base colour, metallic, roughness, AO, emissive, extension channels) | **none** | none built in (community helper) | Inspector debug modes | ? | matdbg | **full list** (`GltfState.DebugOutput`) |
-| Geometry views (normals, tangents, UV) | none | none built in | yes | ? | ? | yes |
+| Material channel views (base colour, metallic, roughness, AO, emissive, extension channels) | `SceneLighting.DebugView` (C18): base colour, alpha, metallic, roughness, occlusion, emissive; no extension channels yet | none built in (community helper) | Inspector debug modes | ? | matdbg | **full list** (`GltfState.DebugOutput`) |
+| Geometry views (normals, tangents, UV) | `DebugView`: shading and geometry normal, tangent, bitangent, UV0, UV1 | none built in | yes | ? | ? | yes |
 | Wireframe, bounding boxes | none | per material, `BoxHelper` | yes, also with frame graphs | yes | ? | bounding volumes |
-| Shadow cascades and light clusters | none | ? | per-step frame-graph view | ? | `visualize_cascades`, `debug_froxel_visualization` | n/a |
+| Shadow cascades and light clusters | `DebugView.ShadowCascades`, `DebugView.LightClusters` (heat map) | ? | per-step frame-graph view | ? | `visualize_cascades`, `debug_froxel_visualization` | n/a |
 | Overdraw | none | ? | ? | ? | ? | n/a |
 | Scene inspector | none in the library; Ultima's model preview lists parts and materials | Inspector Viewer and Parameters tabs | Inspector v2: extensible, 100k+ nodes, texture inspector | editor | viewer GUI | UI |
 | Render graph viewer | none (passes are fixed in the executors; see M4) | ? | NRGE, frame-graph steps with RTT capture | `TRACEID_RENDER_PASS_DETAIL` | fgviewer (live) | n/a |

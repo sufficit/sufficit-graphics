@@ -1,9 +1,9 @@
 ---
 name: sufficit-graphics
-description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, WGSL and validation errors, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
+description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -56,8 +56,10 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 
 | Source | What it gives | How |
 |---|---|---|
-| `await renderer.StatsAsync()` → `WebGpuStats` | `Adapter`, `Fps`, `Draws`, `Instances` (after culling), `FrameBytes` (packet size), `UpdatedObjects` (slots re-sent), `CSharpMs` (C# frame build), `EncodeMs` (JS upload and encode), `Resident` and `Released` (GPU meshes, materials and textures held, and freed since the load) | Poll about once a second, not every frame. |
-| Viewer status line | The same numbers, plus `IBL ready` when the requested HDR is in use | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready` and `[1-9] draws`. |
+| `await renderer.StatsAsync()` → `WebGpuStats` | `Adapter`, `Fps`, `Draws`, `Instances` (after culling), `FrameBytes` (packet size), `UpdatedObjects` (slots re-sent), `CSharpMs` (C# frame build), `EncodeMs` (JS upload and encode), `Resident` and `Released` (GPU meshes, materials and textures held, and freed since the load), `Memory` | Poll about once a second, not every frame. |
+| `renderer.Memory` → `GpuMemory` (also `NativeRenderer.Memory`) | Estimated bytes of `Textures` (RGBA8 with mips; KTX2 as 16-byte blocks), `Meshes` (104 B per vertex plus 32-bit indices), `Buffers`, `RenderTargets` (at the last frame size), `ShadowMaps` (allocated even when shadows are off), `Environment`, and `Total` | Computed in C# from headers and sizes, no JS call; a lower bound (drivers pad). DamagedHelmet: 107 MiB of textures, 192 MiB in total at 640×440. |
+| `<WebGpuDiagnostics Renderer="r" />` | One line (fps, draws, C#/JS ms, KiB/frame, MiB, error count); expanded: adapter, resources, memory per category, the last diagnostics and a debug-view picker | Opt-in Blazor component, polls `StatsAsync` at `Interval` (1 s); nothing runs without it. Viewer: `stats=1` (collapsed) or `stats=open`. |
+| Viewer status line | The same numbers, plus `IBL ready` when the requested HDR is in use and the latest diagnostic | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready`, `[1-9] draws` and `fps`. |
 | `node tools/bench/gpu-bench.mjs <wwwroot> --gpu real\|swiftshader [--uncapped] [--seconds N] [--shots dir]` | A Markdown table of fps and C#/JS ms per scenario (forest, lake, night, helmet, many lights) | Run `npm ci --prefix tests/visual` first. Check `uptime`, because a load above about 20 (a Render Fidelity run, for example) invalidates the numbers. |
 | `node tools/bench/gpu-capture.mjs <wwwroot> <out> [--gpu real\|swiftshader]` | One PNG per visual scenario, copied from the canvas texture on the GPU, and its difference from the golden | Use it where page screenshots of the canvas are black (servers without a display). |
 | `tests/Sufficit.Graphics.Tests/WebGpu/FramePacket/FrameBenchmarkTests.cs` | C# build time, allocations and packet size per frame, without a GPU | `dotnet test -c Release --filter Category=Benchmark` |
@@ -87,14 +89,20 @@ Work from the outside in.
      --use-angle=vulkan --disable-vulkan-surface --ignore-gpu-blocklist`.
    - **Read the adapter before trusting a number.** On NVIDIA, without `--use-vulkan=native`, WebGPU gets SwiftShader
      while the page still reports 60 fps.
-2. **Look at the browser console.** The executor logs:
-   - WGSL compilation messages (from `getCompilationInfo`), e.g. `WGSL water error 244:62 ...`;
-   - `WebGPU device lost: ...`;
-   - `Sufficit.Graphics: texture N (mime) could not be created`;
-   - exceptions while replaying a frame.
+2. **Read the diagnostics.** `WebGpuRenderer.Diagnostic` (event), `Diagnostics` (the last 64 distinct ones with
+   counts), `<WebGpuView OnDiagnostic>` and natively `NativeRenderer.Diagnostic`/`Diagnostics` report a
+   `WebGpuDiagnostic` with a stable `WebGpuDiagnosticCode`:
+   - `ShaderCompilation` (`getCompilationInfo` of every module; `Detail` names it, e.g. `WGSL water error 244:62 ...`);
+   - `Validation`, `OutOfMemory`, `Internal` (browser: `uncapturederror`; native: Dawn error scopes);
+   - `DeviceLost` (`Detail` is the reason; a device destroyed by dispose is not reported);
+   - `TextureDecodeFailed` (`ResourceId` is the texture id, `Detail` the MIME type; the texture is drawn white),
+     `Ktx2Unavailable` (native renderer without `UseKtx2()`);
+   - `FrameFailed`, `EnvironmentFailed` (the previous lighting stays), `SyncFramesUnavailable`.
 
-   Any WGSL message is a bug: `WgslSourceTests` must catch it next time. They already check reserved words, balanced
-   braces and reversed constant `smoothstep` edges.
+   The executor only reports raw facts; C# words them (`BrowserDiagnosticFacts`, `NativeDiagnosticFacts`). Repeats are
+   raised once and counted. The browser console still has the same lines, and the viewer logs every diagnostic.
+   `NativeRenderer.Messages` is their text. Any WGSL message is a bug: `WgslSourceTests` must catch it next time. They
+   already check reserved words, balanced braces and reversed constant `smoothstep` edges.
 3. **Capture headless.** Use the flags `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader
    --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`. Without the ANGLE flags the
    device can be lost.
@@ -104,6 +112,12 @@ Work from the outside in.
    - Capture a page clip of the canvas, not an element screenshot: slow SwiftShader frames never pass Playwright's
      stability wait.
 4. **Wrong image.** Compare against references before reading shaders.
+   - **Debug views first.** `renderer.Lighting.DebugView` (viewer `debug=`, or the overlay's picker) shows one channel:
+     `BaseColor`, `Alpha`, `Metallic`, `Roughness`, `Occlusion`, `Emissive`, `ShadingNormal`, `GeometryNormal`, `Tangent`,
+     `Bitangent`, `Uv0`, `Uv1` (raw values, no tone mapping, fog, SSAO or bloom; colours sRGB-encoded), `DirectOnly` and
+     `IblOnly` (tone mapped as usual), `ShadowCascades` (red, green, blue, yellow from near to far, darkened in shadow) and
+     `LightClusters` (lights per cluster, dark blue none to red 16+). Names match the glTF Sample Renderer's debug
+     outputs, so a channel can be compared with the reference viewer. Water and rain keep their shading.
    - **Our goldens.** Run `tests/visual/fetch-models.sh <wwwroot>`, then `node tests/visual/run.mjs <wwwroot>`. Actual
      and diff images go to `tests/visual/output/`. Use `--update` only for intended changes, after looking at them.
    - **Khronos references.** `tools/fidelity/render.mjs` renders one scenario, `render-all.mjs` renders all of them in

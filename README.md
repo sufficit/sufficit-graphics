@@ -201,7 +201,24 @@ missing features (a second UV set, sheen textures). Per-scenario numbers are in
 Viewer query options: `demo=live` (a scene edited four times a second; click a shape to pick it), `demo=forest&count=N` (instancing and culling stress test), `demo=lake` (water, `calm=1` for
 a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
 `skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), `bg=r,g,b` (background, 0..1),
-`embed=1` (canvas only), `still=1` (rest pose), and `radius=` with `fov=` for a fixed (0, 0, radius) camera.
+`embed=1` (canvas only), `still=1` (rest pose), `debug=<DebugView>` (for example `basecolor`, `roughness`,
+`shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`), `stats=1` or `stats=open` (the diagnostics overlay), and
+`radius=` with `fov=` for a fixed (0, 0, radius) camera.
+
+Telemetry and debugging, in the browser and natively:
+
+```razor
+<div style="position:relative;height:480px">
+    <WebGpuView Scene="_scene" OnReady="r => _renderer = r" OnDiagnostic="d => _log.Add(d)" />
+    <WebGpuDiagnostics Renderer="_renderer" />  @* fps, C#/JS ms, draws, packet KiB, GPU memory, diagnostics, debug-view picker *@
+</div>
+```
+
+- `WebGpuDiagnostic` (code, severity, source, message, detail, resource id) reports WGSL compiler messages, validation
+  and out-of-memory errors, device loss, texture, frame and environment failures, with the same stable
+  `WebGpuDiagnosticCode` values from `WebGpuRenderer.Diagnostic` and `NativeRenderer.Diagnostic`.
+- `SceneLighting.DebugView` shows a material, geometry or lighting channel (names follow the glTF Sample Renderer).
+- `WebGpuStats.Memory` and `NativeRenderer.Memory` estimate GPU bytes per category, computed in C#.
 
 | | WebGPU renderer |
 |---|---|
