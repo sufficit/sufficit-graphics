@@ -40,7 +40,7 @@
         }
     </header>
     <main class="view">
-        <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" />
+        <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" OnDiagnostic="Diagnosed" />
     </main>
     <footer class="status">
         @if (_error is not null) { <span class="error">@_error</span> }
@@ -66,6 +66,15 @@
     {
         _picked = pick.Hit is { } hit ? FormattableString.Invariant($"picked {hit.Node.Name ?? "(node)"} at {hit.Distance:0.00} m") : null;
         if (_live is not null && pick.Hit is { } shape) LiveDemo.Highlight(shape.Node);
+    }
+
+    // Renderer diagnostics (WGSL messages, validation errors, texture and frame failures): the console gets every one, the
+    // status line the latest.
+    private string? _diagnostic;
+    private void Diagnosed(WebGpuDiagnostic diagnostic)
+    {
+        Console.WriteLine($"Sufficit.Graphics diagnostic: {diagnostic}");
+        _diagnostic = diagnostic.ToString();
     }
 
     private LiveDemo? _live;
@@ -341,7 +350,7 @@
             var prefix = _demo is not null
                 ? $"Balance: {_demo.State} · profile {_demo.Profile.Name} · margin {_demo.Margin * 100:0.0} cm · lean {_demo.Lean.Length() * 57.3:0.0}°"
                 : _status?.Split(" · fps")[0];
-            _status = $"{prefix} · fps {fps:0} · {engine}{(_picked is null ? "" : " · " + _picked)}";
+            _status = $"{prefix} · fps {fps:0} · {engine}{(_picked is null ? "" : " · " + _picked)}{(_diagnostic is null ? "" : " · " + _diagnostic)}";
             StateHasChanged();
         }
     }

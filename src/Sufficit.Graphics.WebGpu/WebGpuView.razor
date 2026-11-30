@@ -38,6 +38,12 @@ else
     [Parameter] public EventCallback<PointerPick> OnPick { get; set; }
     /// <summary>Raised when WebGPU cannot start (unsupported browser or adapter), with the message shown to the user.</summary>
     [Parameter] public EventCallback<string> OnError { get; set; }
+    /// <summary>
+    /// Raised on the first occurrence of each distinct <see cref="WebGpuDiagnostic"/> (WGSL messages, validation errors,
+    /// device loss, texture, frame and environment failures), on the UI thread. Reports raised before the renderer was
+    /// ready are delivered when it is. <see cref="OnError"/> stays for start-up failures only.
+    /// </summary>
+    [Parameter] public EventCallback<WebGpuDiagnostic> OnDiagnostic { get; set; }
     /// <summary>Raised when WebGPU cannot start, with the reason, the message and a hint for the user.</summary>
     [Parameter] public EventCallback<WebGpuAvailability> OnUnavailable { get; set; }
     /// <summary>
@@ -77,6 +83,12 @@ else
             }
             // The ray is cast only when the page listens for picks.
             if (OnPick.HasDelegate) _renderer.Picked += pick => _ = InvokeAsync(() => OnPick.InvokeAsync(pick));
+            if (OnDiagnostic.HasDelegate)
+            {
+                _renderer.Diagnostic += diagnostic => _ = InvokeAsync(() => OnDiagnostic.InvokeAsync(diagnostic));
+                // Shader messages can arrive while the renderer is being created: hand over what is already there.
+                foreach (var early in _renderer.Diagnostics) await OnDiagnostic.InvokeAsync(early);
+            }
             await OnReady.InvokeAsync(_renderer);
         }
         if (_renderer is not null && Scene is not null && !ReferenceEquals(Scene, _loaded))

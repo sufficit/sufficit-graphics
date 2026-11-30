@@ -25,7 +25,7 @@ public sealed partial class NativeRenderer
         for (var i = Filters.Length - 1; i >= 0; i--)
         {
             var (type, message) = _device.PopErrorScopeSync();
-            if (type != ErrorType.NoError) _messages.Add($"{type}: {message}");
+            if (type != ErrorType.NoError) _log.Report(NativeDiagnosticFacts.Scope(type, message));
         }
     }
 }

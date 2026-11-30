@@ -25,8 +25,8 @@ internal sealed partial class NativeExecutor
         }
         catch (Exception e)
         {
-            // One unreadable texture must not stop the scene: it is drawn white and the reason is recorded.
-            _messages.Add($"Texture {id} ({mime}) could not be created: {e.Message}");
+            // One unreadable texture must not stop the scene: it is drawn white and the reason is reported.
+            _log.Report(NativeDiagnosticFacts.Texture(id, mime, e));
             texture = Upload(1, 1, [255, 255, 255, 255], srgb);
         }
         var filter = nearest ? FilterMode.Nearest : FilterMode.Linear;

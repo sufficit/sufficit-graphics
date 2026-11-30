@@ -16,7 +16,7 @@ public sealed partial class NativeRenderer : IDisposable
     private readonly Device _device;
     private readonly NativeExecutor _executor;
     private readonly NativeRendererOptions _options;
-    private readonly List<string> _messages = [];
+    private readonly DiagnosticLog _log = new();
     private FrameBuilder? _frame;
     private GpuResources? _resources;
     private EnvironmentMap? _uploadedEnvironment;
@@ -34,17 +34,21 @@ public sealed partial class NativeRenderer : IDisposable
         var info = adapter.GetInfo();
         Adapter = string.Join(" | ", new[] { info.Vendor, info.Architecture, info.Device, info.Description, info.BackendType.ToString() }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
-        var messages = _messages;
+        var log = _log;
         // Compressed texture formats are optional features: ask for the ones of the C# table the adapter has (KTX2).
         var features = CompressedTextureFormat.Preferred.Select(f => GpuEnums.FeatureOf(f.Feature)).Where(adapter.HasFeature).Distinct().ToArray();
         _device = adapter.RequestDeviceSync(new DeviceDescriptor
         {
             RequiredFeatures = features,
-            DeviceLostCallback = (reason, message) => messages.Add($"Device lost ({reason}): {System.Text.Encoding.UTF8.GetString(message)}")
+            DeviceLostCallback = (reason, message) =>
+            {
+                // Dispose destroys the device on purpose.
+                if (reason != DeviceLostReason.Destroyed) log.Report(NativeDiagnosticFacts.DeviceLost(reason.ToString(), System.Text.Encoding.UTF8.GetString(message)));
+            }
         });
         Lighting.ShadowMapSize = options.ShadowMapSize;
         NativeExecutor? executor = null;
-        Scoped(() => executor = new NativeExecutor(_device, options.SampleCount, options.ShadowMapSize, _messages));
+        Scoped(() => executor = new NativeExecutor(_device, options.SampleCount, options.ShadowMapSize, _log));
         _executor = executor!;
         var transcoder = options.Ktx2Transcoder;
         if (transcoder is null && options.Ktx2TranscoderFactory is { } factory) transcoder = _ownedTranscoder = factory();
@@ -59,8 +63,25 @@ public sealed partial class NativeRenderer : IDisposable
     public SceneLighting Lighting { get; } = new();
     /// <summary>Scene currently loaded.</summary>
     public Scene? Scene { get; private set; }
-    /// <summary>WGSL compiler messages, validation, out-of-memory and internal errors, and device loss, in order.</summary>
-    public IReadOnlyList<string> Messages => _messages;
+    /// <summary>
+    /// The text of <see cref="Diagnostics"/>, oldest first: WGSL compiler messages, validation, out-of-memory and internal
+    /// errors, device loss, texture, frame and environment failures. Kept for compatibility; prefer <see cref="Diagnostics"/>.
+    /// </summary>
+    public IReadOnlyList<string> Messages => _log.Messages;
+    /// <summary>
+    /// The most recent distinct diagnostics, oldest first, with their repeat counts (at most 64), using the codes of the
+    /// browser renderer (<see cref="WebGpuDiagnosticCode"/>) and <see cref="WebGpuDiagnosticSource.Native"/>.
+    /// </summary>
+    public IReadOnlyList<WebGpuDiagnostic> Diagnostics => _log.Recent;
+    /// <summary>
+    /// Raised on the first occurrence of each distinct diagnostic, on the thread that rendered (device loss may arrive on
+    /// another thread).
+    /// </summary>
+    public event Action<WebGpuDiagnostic>? Diagnostic
+    {
+        add => _log.Raised += value;
+        remove => _log.Raised -= value;
+    }
     /// <summary>Draw calls of the last frame.</summary>
     public int Draws => _executor.Draws;
 
@@ -116,7 +137,7 @@ public sealed partial class NativeRenderer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(scene);
         (_frame, _resources) = (null, null);
-        if (!_environmentUploaded || !ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) SetEnvironment(Lighting.Environment);
+        if (!_environmentUploaded || !ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
         var resources = new GpuResources(drawn, scene.Water);
@@ -130,7 +151,26 @@ public sealed partial class NativeRenderer : IDisposable
     }
 
     /// <summary>Replaces the image-based lighting (null disables it). C# prepares the data; the GPU prefilters it.</summary>
+    /// <remarks>A failure is reported as <see cref="WebGpuDiagnosticCode.EnvironmentFailed"/> and rethrown; the previous lighting stays.</remarks>
     public void SetEnvironment(EnvironmentMap? environment)
+    {
+        try { UploadEnvironment(environment); }
+        catch (Exception e)
+        {
+            _log.Report(NativeDiagnosticFacts.Environment(e));
+            throw;
+        }
+    }
+
+    // Load and Render apply SceneLighting.Environment without throwing: the failure is reported, and the environment is
+    // not retried until it changes again.
+    private void ApplyEnvironment()
+    {
+        try { SetEnvironment(Lighting.Environment); }
+        catch (Exception) { }
+    }
+
+    private void UploadEnvironment(EnvironmentMap? environment)
     {
         Lighting.Environment = environment;
         (_uploadedEnvironment, _environmentUploaded) = (environment, true);
@@ -163,17 +203,26 @@ public sealed partial class NativeRenderer : IDisposable
     {
         if (_frame is not { } frame || _resources is not { } resources) throw new InvalidOperationException("Load a scene before rendering.");
         Scene?.Weather.Advance(seconds);
-        if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) SetEnvironment(Lighting.Environment);
-        frame.Sync();
-        Scoped(() =>
+        if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
+        try
         {
-            UploadPending(resources);
-            _executor.Resize(width, height);
-            var full = _executor.NeedFull;
-            var packet = frame.BuildPacket(Camera, height > 0 ? (float)width / height : 1, Lighting, full);
-            _executor.Execute(packet, full);
-            finish();
-        });
+            frame.Sync();
+            Scoped(() =>
+            {
+                UploadPending(resources);
+                _executor.Resize(width, height);
+                var full = _executor.NeedFull;
+                var packet = frame.BuildPacket(Camera, height > 0 ? (float)width / height : 1, Lighting, full);
+                _executor.Execute(packet, full);
+                finish();
+            });
+        }
+        catch (Exception e)
+        {
+            // The browser skips a failed frame and tries the next one; here the caller sees the exception as well.
+            _log.Report(NativeDiagnosticFacts.Frame(e));
+            throw;
+        }
     }
 
     /// <inheritdoc />

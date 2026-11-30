@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-29
+// Last modified: 2026-11-30
 
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
 
@@ -29,7 +29,8 @@ class Executor {
     this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
     this.module = device.createShaderModule({ code: options.shaders.scene });
     this.mipModule = device.createShaderModule({ code: options.shaders.mipmap });
-    this.module.getCompilationInfo().then((info) => info.messages.forEach((m) => console[m.type === "error" ? "error" : "warn"](`WGSL ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`)));
+    this.watchShader(this.module, "scene");
+    this.watchShader(this.mipModule, "mipmap");
     this.globalsBuffer = device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const storage = (binding) => ({ binding, visibility: GPUShaderStage.VERTEX, buffer: { type: "read-only-storage" } });
     this.layout0 = device.createBindGroupLayout({ entries: [
@@ -54,6 +55,7 @@ class Executor {
     this.envCube = device.createTexture({ size: [1, 1, 6], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
     this.envLut = device.createTexture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
     this.outputModule = device.createShaderModule({ code: options.shaders.output });
+    this.watchShader(this.outputModule, "output");
     this.outputPipeline = device.createRenderPipeline({ layout: "auto", vertex: { module: this.outputModule, entryPoint: "vsOutput" },
       fragment: { module: this.outputModule, entryPoint: "fsOutput", targets: [{ format }] } });
     this.shadowSize = options.shadowMapSize || 2048;
@@ -113,6 +115,26 @@ class Executor {
     this.stats = { draws: 0, fps: 0, frameBytes: 0 };
     this.input();
     this.loop();
+  }
+
+  // Raw facts for C#, which decides the code, severity and wording (WebGpuDiagnostic). Repeats are forwarded at powers of
+  // two with their count, so a failure on every frame costs a handful of interop calls.
+  report(kind, message, detail = null, resource = -1, line = 0, column = 0) {
+    const seen = (this.reported ??= new Map());
+    const key = `${kind}|${detail}|${resource}|${message}`;
+    if (seen.size > 1024) seen.clear();
+    const count = (seen.get(key) ?? 0) + 1;
+    seen.set(key, count);
+    if ((count & (count - 1)) !== 0 || this.disposed) return;
+    this.callbacks.invokeMethodAsync("OnDiagnostic", kind, String(message ?? ""), detail, resource, line, column, count).catch(() => {});
+  }
+
+  // WGSL compiler messages go to the console and, as facts, to C#.
+  watchShader(module, name) {
+    module.getCompilationInfo().then((info) => info.messages.forEach((m) => {
+      console[m.type === "error" ? "error" : "warn"](`WGSL ${name} ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`);
+      this.report(`shader-${m.type}`, m.message, name, -1, m.lineNum, m.linePos);
+    }));
   }
 
   input() {
@@ -194,7 +216,7 @@ class Executor {
         // Smoothed timings: C# frame (update + packet) and JS encoding/submission.
         this.stats.csharpMs = (this.stats.csharpMs ?? 0) * 0.9 + (received - started) * 0.1;
         this.stats.encodeMs = (this.stats.encodeMs ?? 0) * 0.9 + (performance.now() - received) * 0.1;
-      } catch (e) { console.error(e); } finally { busy = false; }
+      } catch (e) { console.error(e); this.report("frame", e?.message ?? e); } finally { busy = false; }
     };
     this.frameRequest = requestAnimationFrame(tick);
   }
@@ -208,6 +230,7 @@ class Executor {
     } catch (e) {
       // One unreadable texture must not stop the scene: it is drawn white and the reason goes to the console.
       console.error(`Sufficit.Graphics: texture ${id} (${mime}) could not be created.`, e);
+      this.report("texture", e?.message ?? e, mime, id);
       this.textures[id] = { view: this.white, sampler, texture: null };
     }
   }
@@ -568,10 +591,10 @@ class Executor {
     const base = device.createTexture({ size: [baseSize, baseSize, 6], format: HDR, mipLevelCount: baseLevels, usage });
     const specular = device.createTexture({ size: [specularSize, specularSize, 6], format: HDR, mipLevelCount: roughness.length, usage });
     const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "clamp-to-edge" });
-    const pipeline = (code) => device.createRenderPipeline({ layout: "auto", vertex: { module: device.createShaderModule({ code }), entryPoint: "vs" },
-      fragment: { module: device.createShaderModule({ code }), entryPoint: "fs", targets: [{ format: HDR }] } });
-    const equirectPipeline = pipeline(this.options.shaders.equirect);
-    const prefilterPipeline = pipeline(this.options.shaders.prefilter);
+    const pipeline = (code, name) => { const module = device.createShaderModule({ code }); this.watchShader(module, name);
+      return device.createRenderPipeline({ layout: "auto", vertex: { module, entryPoint: "vs" }, fragment: { module, entryPoint: "fs", targets: [{ format: HDR }] } }); };
+    const equirectPipeline = pipeline(this.options.shaders.equirect, "equirect");
+    const prefilterPipeline = pipeline(this.options.shaders.prefilter, "prefilter");
     const faceView = (texture, level, face) => texture.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: face, arrayLayerCount: 1 });
     const buffers = [];
     const run = (encoder, pipe, target, params, sourceView) => {
@@ -637,17 +660,30 @@ export async function create(canvas, options, callbacks) {
   // Compressed texture formats are optional features: ask for the ones C# listed that this adapter has.
   const wanted = [...new Set((options.compressedTextures ?? []).map((f) => f.feature))].filter((f) => adapter.features.has(f));
   const device = await adapter.requestDevice({ requiredFeatures: wanted });
-  device.lost.then((info) => console.error("WebGPU device lost:", info.message));
   const context = canvas.getContext("webgpu");
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: "opaque" });
   const executor = new Executor(device, adapter.info, canvas, context, format, options, callbacks);
+  // Errors and device loss arrive as events after this synchronous setup, so nothing is missed. A device destroyed by
+  // dispose() is not a failure.
+  device.lost.then((info) => {
+    if (executor.disposed) return;
+    console.error("WebGPU device lost:", info.message);
+    executor.report("device-lost", info.message, String(info.reason ?? "unknown"));
+  });
+  device.addEventListener("uncapturederror", (event) => {
+    const error = event.error;
+    const kind = typeof GPUOutOfMemoryError !== "undefined" && error instanceof GPUOutOfMemoryError ? "out-of-memory"
+      : typeof GPUInternalError !== "undefined" && error instanceof GPUInternalError ? "internal" : "validation";
+    console.error(`WebGPU ${kind} error:`, error?.message);
+    executor.report(kind, error?.message);
+  });
   // Synchronous frame exports exist only when .NET runs in this page (WebAssembly); otherwise every frame is asynchronous.
   try {
     const runtime = globalThis.getDotnetRuntime?.(0);
     const exported = runtime && await runtime.getAssemblyExports(options.assembly);
     executor.frames = options.exports.split(".").reduce((scope, name) => scope?.[name], exported) ?? null;
-  } catch (e) { console.warn("Sufficit.Graphics: synchronous frames are unavailable, using asynchronous interop.", e); executor.frames = null; }
+  } catch (e) { console.warn("Sufficit.Graphics: synchronous frames are unavailable, using asynchronous interop.", e); executor.frames = null; executor.report("sync-frames", e?.message ?? e); }
   // Keep the adapter reachable: when it is garbage collected the WebGPU instance can go away and the device is lost.
   executor.gpuAdapter = adapter;
   // Thin wrapper so C# can call methods by name through IJSObjectReference.

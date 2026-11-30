@@ -13,7 +13,7 @@ export function initWater(x, options) {
     { binding: 3, visibility: GPUShaderStage.FRAGMENT, texture: {} },
     { binding: 4, visibility: GPUShaderStage.FRAGMENT, sampler: {} }] });
   const module = device.createShaderModule({ code: options.shaders.water });
-  module.getCompilationInfo().then((info) => info.messages.forEach((m) => console[m.type === "error" ? "error" : "warn"](`WGSL water ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`)));
+  x.watchShader(module, "water");
   x.waterPipeline = device.createRenderPipeline({
     layout: device.createPipelineLayout({ bindGroupLayouts: [x.layout0, x.waterLayout] }),
     vertex: { module, entryPoint: "vsWater", buffers: x.vertexLayout() },
@@ -26,7 +26,7 @@ export function initWater(x, options) {
   x.reflectionGlobals = device.createBuffer({ size: 4096, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   x.reflectionPipelines = [];
   const rain = device.createShaderModule({ code: options.shaders.rain });
-  rain.getCompilationInfo().then((info) => info.messages.forEach((m) => console[m.type === "error" ? "error" : "warn"](`WGSL rain ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`)));
+  x.watchShader(rain, "rain");
   x.rainPipeline = device.createRenderPipeline({
     layout: device.createPipelineLayout({ bindGroupLayouts: [x.layout0] }),
     vertex: { module: rain, entryPoint: "vsRain" },
@@ -120,7 +120,7 @@ export function drawWater(x, pass, packet, words, offset, waters, blockWords) {
 export function initBloom(x, options) {
   const device = x.device;
   const module = device.createShaderModule({ code: options.shaders.bloom });
-  module.getCompilationInfo().then((info) => info.messages.forEach((m) => console[m.type === "error" ? "error" : "warn"](`WGSL bloom ${m.type} ${m.lineNum}:${m.linePos} ${m.message}`)));
+  x.watchShader(module, "bloom");
   const pipeline = (entryPoint, additive) => device.createRenderPipeline({ layout: "auto",
     vertex: { module, entryPoint: "vsBloom" },
     fragment: { module, entryPoint, targets: [{ format: HDR, blend: additive

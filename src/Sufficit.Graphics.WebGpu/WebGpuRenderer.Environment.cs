@@ -17,7 +17,27 @@ public sealed partial class WebGpuRenderer
     /// Replaces the image-based lighting. C# prepares the equirectangular data, the SH9 irradiance and the BRDF LUT;
     /// the GPU projects it to a cube and prefilters the specular mips with C#-provided WGSL. Null disables IBL.
     /// </summary>
+    /// <remarks>A failure is reported as <see cref="WebGpuDiagnosticCode.EnvironmentFailed"/> and rethrown; the previous lighting stays.</remarks>
     public async Task SetEnvironmentAsync(EnvironmentMap? environment)
+    {
+        try { await UploadEnvironmentAsync(environment); }
+        catch (Exception e) when (e is not JSDisconnectedException and not OperationCanceledException)
+        {
+            Report(new WebGpuDiagnostic(WebGpuDiagnosticCode.EnvironmentFailed, WebGpuDiagnosticSeverity.Error, WebGpuDiagnosticSource.Browser,
+                $"The environment could not be prepared or uploaded: {e.Message}", e.GetType().Name));
+            throw;
+        }
+    }
+
+    // The frame loop and LoadAsync apply SceneLighting.Environment without throwing: a failure is already reported, and the
+    // environment is not retried until it changes again.
+    private async Task ApplyEnvironmentAsync()
+    {
+        try { await SetEnvironmentAsync(Lighting.Environment); }
+        catch (Exception e) when (e is not JSDisconnectedException and not OperationCanceledException) { }
+    }
+
+    private async Task UploadEnvironmentAsync(EnvironmentMap? environment)
     {
         Lighting.Environment = environment;
         _uploadedEnvironment = environment;

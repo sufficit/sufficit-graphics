@@ -9,6 +9,9 @@ public sealed partial class WebGpuRenderer
     {
         internal WebGpuRenderer? Owner { get; set; }
 
+        // Lives with the callbacks so that reports arriving before the renderer object exists are kept.
+        internal DiagnosticLog Log { get; } = new();
+
         /// <summary>Advances the application and returns the frame packet.</summary>
         /// <param name="seconds">Elapsed time.</param>
         /// <param name="width">Canvas width in pixels.</param>
@@ -30,7 +33,7 @@ public sealed partial class WebGpuRenderer
             }
             // Environments assigned after LoadAsync (an HDR still downloading, a runtime switch) are uploaded here.
             if (Owner is { } owner && !ReferenceEquals(owner.Lighting.Environment, owner._uploadedEnvironment))
-                await owner.SetEnvironmentAsync(owner.Lighting.Environment);
+                await owner.ApplyEnvironmentAsync();
             // The scene is live: pick up added, removed or edited content and upload what it needs before drawing.
             if (Owner is { } live) await live.SyncSceneAsync();
             return Owner?.BuildFrame(width, height, full) ?? [];
@@ -46,6 +49,21 @@ public sealed partial class WebGpuRenderer
         /// <summary>Click at a canvas position in [0, 1] (origin at the top left).</summary>
         [JSInvokable]
         public void OnClick(double x, double y, int button) => Owner?.Click(x, y, button);
+
+        /// <summary>
+        /// A raw fact from the executor (a WGSL message, an uncaptured error, device loss, a texture or frame failure). C#
+        /// turns it into a <see cref="WebGpuDiagnostic"/>; see <see cref="BrowserDiagnosticFacts"/> for the kinds.
+        /// </summary>
+        /// <param name="kind">What happened.</param>
+        /// <param name="message">The browser's message.</param>
+        /// <param name="detail">Shader module, MIME type or device-lost reason.</param>
+        /// <param name="resource">Texture id, or -1.</param>
+        /// <param name="line">WGSL line (shader messages).</param>
+        /// <param name="column">WGSL column (shader messages).</param>
+        /// <param name="count">Occurrences so far (the executor forwards repeats at powers of two).</param>
+        [JSInvokable]
+        public void OnDiagnostic(string kind, string? message, string? detail = null, int resource = -1, int line = 0, int column = 0, int count = 1) =>
+            Log.Report(BrowserDiagnosticFacts.From(kind, message, detail, resource, line, column), count);
 
         /// <summary>Wheel delta.</summary>
         [JSInvokable]

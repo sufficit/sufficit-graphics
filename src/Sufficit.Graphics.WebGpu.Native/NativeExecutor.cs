@@ -32,7 +32,7 @@ internal sealed partial class NativeExecutor : IDisposable
     private readonly Sampler _envSampler, _shadowSampler, _defaultSampler;
     private readonly Texture _shadowStandIn;
     private readonly TextureView _white, _flatNormal;
-    private readonly List<string> _messages;
+    private readonly DiagnosticLog _log;
     private Buffer _globalsBuffer, _morphBuffer;
     private Texture _envCube, _envLut;
     private Texture? _shadowMap, _pointShadowMap, _spotShadowMap;
@@ -45,9 +45,9 @@ internal sealed partial class NativeExecutor : IDisposable
     private BindGroup[]? _outputGroup;
     private bool _needFull;
 
-    internal NativeExecutor(Device device, int sampleCount, int shadowMapSize, List<string> messages)
+    internal NativeExecutor(Device device, int sampleCount, int shadowMapSize, DiagnosticLog log)
     {
-        (_device, _queue, _messages) = (device, device.GetQueue(), messages);
+        (_device, _queue, _log) = (device, device.GetQueue(), log);
         _samples = sampleCount == 1 ? 1 : 4;
         _shadowSize = (uint)Math.Max(16, shadowMapSize);
         (_depthFormat, _depthCompare) = (GpuEnums.TextureFormatOf(FrameBuilder.DepthFormat), GpuEnums.CompareOf(FrameBuilder.DepthCompare));
@@ -161,11 +161,11 @@ internal sealed partial class NativeExecutor : IDisposable
     private ShaderModule Compile(string name, string code)
     {
         var module = _device.CreateShaderModuleWGSL(new ShaderModuleWGSLDescriptor { Code = code });
-        var messages = _messages;
+        var log = _log;
         module.GetCompilationInfoSync((_, info) =>
         {
-            foreach (var message in info)
-                messages.Add($"WGSL {name} {message.Type} {message.LineNum}:{message.LinePos} {System.Text.Encoding.UTF8.GetString(message.Message)}");
+            foreach (var message in info) log.Report(NativeDiagnosticFacts.Shader(name, message.Type, message.LineNum, message.LinePos,
+                System.Text.Encoding.UTF8.GetString(message.Message)));
         });
         return module;
     }

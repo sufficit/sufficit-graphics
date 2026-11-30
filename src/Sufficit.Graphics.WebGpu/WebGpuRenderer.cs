@@ -86,7 +86,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(scene);
         (_frame, _resources) = (null, null);
-        if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await SetEnvironmentAsync(Lighting.Environment);
+        if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await ApplyEnvironmentAsync();
         await _handle.InvokeVoidAsync("clear");
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
@@ -105,6 +105,22 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     {
         if (Scene is not null) Camera.Frame(Scene.ComputeBounds());
     }
+
+    /// <summary>
+    /// Raised on the first occurrence of each distinct diagnostic (WGSL messages, validation errors, device loss, texture,
+    /// frame and environment failures). It can be raised before <see cref="LoadAsync"/> and from the frame loop: marshal to
+    /// the UI thread before rendering. Reports that arrived before a handler was attached are in <see cref="Diagnostics"/>.
+    /// </summary>
+    public event Action<WebGpuDiagnostic>? Diagnostic
+    {
+        add => _callbacks.Value.Log.Raised += value;
+        remove => _callbacks.Value.Log.Raised -= value;
+    }
+
+    /// <summary>The most recent distinct diagnostics, oldest first, with their repeat counts (at most 64).</summary>
+    public IReadOnlyList<WebGpuDiagnostic> Diagnostics => _callbacks.Value.Log.Recent;
+
+    internal void Report(WebGpuDiagnostic diagnostic) => _callbacks.Value.Log.Report(diagnostic);
 
     /// <summary>Adapter, draw calls, frame rate and packet size.</summary>
     public ValueTask<WebGpuStats> StatsAsync() => _handle.InvokeAsync<WebGpuStats>("stats");
