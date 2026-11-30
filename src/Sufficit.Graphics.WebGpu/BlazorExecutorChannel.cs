@@ -1,0 +1,56 @@
+using Microsoft.JSInterop;
+
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>The executor channel of a Blazor host: the module and the executor handle are <see cref="IJSObjectReference"/>s.</summary>
+internal sealed class BlazorExecutorChannel(IJSObjectReference module, IJSObjectReference handle) : ExecutorChannel
+{
+    internal override ValueTask CreateTextureAsync(int id, byte[] data, string mime, bool srgb, int wrapS, int wrapT,
+        bool nearest, string? label, int width, int height) =>
+        handle.InvokeVoidAsync("createTexture", id, data, mime, srgb, wrapS, wrapT, nearest, label, width, height);
+
+    internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) =>
+        handle.InvokeVoidAsync("createMaterial", id, uniform, textures, label);
+
+    internal override ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
+        byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label) =>
+        handle.InvokeVoidAsync("createMesh", id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label);
+
+    internal override ValueTask CreateMorphAsync(byte[] deltas) => handle.InvokeVoidAsync("createMorph", deltas);
+
+    internal override ValueTask CreatePipelineAsync(int id, bool blend, bool cull, string topology, bool mask,
+        string? label, bool overdraw) =>
+        handle.InvokeVoidAsync("createPipeline", id, blend, cull, topology, mask, label, overdraw);
+
+    internal override ValueTask ReleaseAsync(List<int> meshes, List<int> materials, List<int> textures) =>
+        handle.InvokeVoidAsync("release", meshes, materials, textures);
+
+    internal override ValueTask CreateEnvironmentAsync(int width, int height, byte[] equirect, int baseSize,
+        int specularSize, float[] roughness, int samples, int lutSize, byte[] lut) =>
+        handle.InvokeVoidAsync("createEnvironment", width, height, equirect, baseSize, specularSize, roughness, samples, lutSize, lut);
+
+    internal override ValueTask ClearEnvironmentAsync() => handle.InvokeVoidAsync("clearEnvironment");
+
+    internal override ValueTask ClearAsync() => handle.InvokeVoidAsync("clear");
+
+    internal override ValueTask<WebGpuStats> StatsAsync() => handle.InvokeAsync<WebGpuStats>("stats");
+
+    internal override ValueTask<double[]?> TimingsAsync() => handle.InvokeAsync<double[]?>("timings");
+
+    internal override ValueTask<int> MaxTextureDimensionAsync() => handle.InvokeAsync<int>("maxTextureDimension");
+
+    internal override ValueTask RecoverAsync() => handle.InvokeVoidAsync("recover");
+
+    internal override ValueTask ReloadShadersAsync(Dictionary<string, string> shaders) =>
+        handle.InvokeVoidAsync("reloadShaders", shaders);
+
+    internal override ValueTask DownloadAsync(byte[] data, string fileName) =>
+        module.InvokeVoidAsync("download", data, fileName);
+
+    public override async ValueTask DisposeAsync()
+    {
+        await handle.InvokeVoidAsync("dispose");
+        await handle.DisposeAsync();
+        await module.DisposeAsync();
+    }
+}

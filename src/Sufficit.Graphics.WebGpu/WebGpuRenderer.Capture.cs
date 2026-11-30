@@ -18,7 +18,7 @@ public sealed partial class WebGpuRenderer
     {
         _recorder?.Cancel();
         // The adapter name goes into the file header (one interop call per capture).
-        try { _adapter = (await _handle.InvokeAsync<WebGpuStats>("stats")).Adapter; }
+        try { _adapter = (await _executor.StatsAsync()).Adapter; }
         catch (JSException) { }
         var recorder = new FrameRecorder(frames, _options.SampleCount, _options.ShadowMapSize, "browser", _adapter);
         recorder.Snapshot(_resources, _uploaded.Textures, _uploaded.Materials, _uploaded.Meshes, _uploaded.Pipelines,
@@ -34,7 +34,7 @@ public sealed partial class WebGpuRenderer
     public async Task<FrameCapture> DownloadCaptureAsync(int frames = 1, string fileName = "frame" + FrameCapture.FileExtension)
     {
         var capture = await CaptureAsync(frames);
-        await _module.InvokeVoidAsync("download", capture.ToArray(), fileName);
+        await _executor.DownloadAsync(capture.ToArray(), fileName);
         return capture;
     }
 

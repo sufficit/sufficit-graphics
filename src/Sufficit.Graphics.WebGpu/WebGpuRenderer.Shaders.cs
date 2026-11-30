@@ -15,7 +15,7 @@ public sealed partial class WebGpuRenderer
     public async Task ReloadShadersAsync(IReadOnlyDictionary<string, string>? sources = null)
     {
         var shaders = WgslSources.Resolve(sources, _options.SampleCount);
-        await _handle.InvokeVoidAsync("reloadShaders", shaders);
+        await _executor.ReloadShadersAsync(shaders);
         // A new executor: resources from the first id, the environment and every object slot on the next frame.
         (_uploaded, _uploadedEnvironment, _appliedEnvironment) = (default, null, null);
     }

@@ -20,9 +20,11 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
 
 ## Checkpoints
 
-1. Pending. Executor channel in C#: one internal type owns every call to the executor and every callback, with the
-   Blazor transport as its first implementation. No behaviour change; the packet goldens and visual regression stay
-   identical.
+1. Done. Executor channel in C#: `ExecutorChannel` owns every call from C# to the executor (15 methods, typed with
+   the arguments the executor takes), and `BlazorExecutorChannel` implements it over the `IJSObjectReference` module
+   and handle. `WebGpuRenderer` no longer holds JS references. Callbacks from the executor still go through the
+   `DotNetObjectReference` of `Callbacks`; the worker transport replaces them in checkpoint 3. Tests: 866 passed,
+   107 skipped (native GPU tests), 0 failed; the visual regression runs in the Pages workflow on push.
 2. Pending. Host-neutral executor: accept an `OffscreenCanvas`; take the drawing size and pixel ratio from the host
    (`resize(width, height, pixelRatio)`) when there is no DOM element; take pointer and wheel input from host calls
    instead of canvas listeners; use `globalThis` for the diagnostics hook.
@@ -31,4 +33,4 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
 4. Pending. Viewer sample option that renders in a worker, and a visual regression run on that path.
 5. Pending. Ultima consumes the worker host (tracked in its plan); publish, then convert this plan into an activity.
 
-Next action: checkpoint 1.
+Next action: checkpoint 2.

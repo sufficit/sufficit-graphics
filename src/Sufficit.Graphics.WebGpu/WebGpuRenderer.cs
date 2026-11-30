@@ -13,8 +13,7 @@ namespace Sufficit.Graphics.WebGpu;
 public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
 {
     private const string ModulePath = "./_content/Sufficit.Graphics.WebGpu/sufficit-graphics-webgpu.js";
-    private readonly IJSObjectReference _module;
-    private readonly IJSObjectReference _handle;
+    private readonly ExecutorChannel _executor;
     private readonly DotNetObjectReference<Callbacks> _callbacks;
     private readonly WebGpuViewOptions _options;
     private FrameBuilder? _frame;
@@ -22,9 +21,9 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     // Canvas size of the last frame, for the render-target estimate.
     private (int Width, int Height) _size;
 
-    private WebGpuRenderer(IJSObjectReference module, IJSObjectReference handle, DotNetObjectReference<Callbacks> callbacks, WebGpuViewOptions options, int id)
+    private WebGpuRenderer(ExecutorChannel executor, DotNetObjectReference<Callbacks> callbacks, WebGpuViewOptions options, int id)
     {
-        (_module, _handle, _callbacks, _options, _id) = (module, handle, callbacks, options, id);
+        (_executor, _callbacks, _options, _id) = (executor, callbacks, options, id);
         Live[id] = this;
         WebGpuTelemetry.Track(this);
         callbacks.Value.Owner = this;
@@ -84,7 +83,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             // Every WGSL module by name (scene, mipmap, output, equirect, prefilter, water, rain, bloom); ReloadShadersAsync replaces them.
             Shaders = WgslSources.Resolve(null, options.SampleCount)
         }, callbacks);
-        return new WebGpuRenderer(module, handle, callbacks, options, id) { _maxTextureDimension = await handle.InvokeAsync<int>("maxTextureDimension") };
+        var executor = new BlazorExecutorChannel(module, handle);
+        return new WebGpuRenderer(executor, callbacks, options, id) { _maxTextureDimension = await executor.MaxTextureDimensionAsync() };
     }
 
     /// <summary>
@@ -114,7 +114,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
         (_frame, _resources) = (null, null);
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await ApplyEnvironmentAsync();
         _recorder?.Clear();
-        await _handle.InvokeVoidAsync("clear");
+        await _executor.ClearAsync();
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
         var resources = new GpuResources(drawn, scene.Water, DebugGeometryOf(Lighting.DebugView));
@@ -154,11 +154,11 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     /// <summary>Adapter, draw calls, frame rate, packet size, the estimated GPU memory and, with <see cref="WebGpuViewOptions.GpuTiming"/>, GPU time per pass.</summary>
     public async ValueTask<WebGpuStats> StatsAsync()
     {
-        var stats = await _handle.InvokeAsync<WebGpuStats>("stats") with { Memory = Memory };
+        var stats = await _executor.StatsAsync() with { Memory = Memory };
         CheckBudget();
         if (!_options.GpuTiming) return stats;
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.
-        var raw = await _handle.InvokeAsync<double[]?>("timings");
+        var raw = await _executor.TimingsAsync();
         var (total, passes) = GpuTimings.Aggregate(raw);
         if (total is { } gpu) WebGpuTelemetry.FrameGpu.Record(gpu);
         return stats with { GpuMs = total, Passes = passes };
@@ -194,9 +194,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
         _disposed = true;
         try
         {
-            await _handle.InvokeVoidAsync("dispose");
-            await _handle.DisposeAsync();
-            await _module.DisposeAsync();
+            await _executor.DisposeAsync();
         }
         catch (JSDisconnectedException) { }
         _callbacks.Dispose();

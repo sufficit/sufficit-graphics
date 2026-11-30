@@ -47,13 +47,13 @@ public sealed partial class WebGpuRenderer
             Lighting.EnvironmentSH = null;
             _appliedEnvironment = null;
             _recorder?.ClearEnvironment();
-            await _handle.InvokeVoidAsync("clearEnvironment");
+            await _executor.ClearEnvironmentAsync();
             return;
         }
         var upload = EnvironmentUpload.Prepare(environment);
         _environmentBytes = GpuMemoryEstimator.EnvironmentBytes(upload);
         _recorder?.Environment(upload);
-        await _handle.InvokeVoidAsync("createEnvironment", upload.Width, upload.Height, upload.Equirect,
+        await _executor.CreateEnvironmentAsync(upload.Width, upload.Height, upload.Equirect,
             upload.BaseSize, upload.SpecularSize, upload.Roughness, upload.Samples, upload.LutSize, upload.Lut);
         // A newer environment may have been requested while this one uploaded; its SH must win.
         if (!ReferenceEquals(_uploadedEnvironment, environment)) return;
