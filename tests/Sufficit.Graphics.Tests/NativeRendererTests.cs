@@ -5,22 +5,16 @@ using Xunit.Abstractions;
 
 namespace Sufficit.Graphics.Tests;
 
-// C13c: GPU tests of the native executor. They pass without running when this machine has no Dawn library or no adapter
-// (CI installs libc++ and lavapipe so they run there on the CPU).
+// C13c: GPU tests of the native executor. They are skipped when this machine has no Dawn library or no adapter (see
+// NativeGpu); the CI jobs install one (lavapipe, WARP or Metal) and require them to render.
 public class NativeRendererTests(ITestOutputHelper output)
 {
-    private NativeRenderer? Create(NativeRendererOptions? options = null)
-    {
-        if (NativeRenderer.TryCreate(out var renderer, out var reason, options)) { output.WriteLine(renderer!.Adapter); return renderer; }
-        output.WriteLine($"Skipped: {reason}");
-        return null;
-    }
+    private NativeRenderer Create(NativeRendererOptions? options = null) => NativeGpu.Create(output, options);
 
-    [Fact]
+    [SkippableFact]
     public void RendersALitBoxWithoutValidationErrors()
     {
         using var renderer = Create();
-        if (renderer is null) return;
         renderer.Load(NativeTestScenes.Box());
         var image = renderer.Render(96, 64);
         Assert.Empty(renderer.Messages);
@@ -35,13 +29,12 @@ public class NativeRendererTests(ITestOutputHelper output)
         Assert.Equal(0, again.Compare(image).MeanDifference);
     }
 
-    [Theory]
+    [SkippableTheory]
     [InlineData(4)]
     [InlineData(1)]
     public void ReplaysEveryPassWithoutValidationErrors(int samples)
     {
         using var renderer = Create(new NativeRendererOptions { SampleCount = samples });
-        if (renderer is null) return;
         renderer.Load(NativeTestScenes.Everything());
         (renderer.Camera.Radius, renderer.Camera.Beta) = (9, 1.15f);
         var image = renderer.Render(128, 96, .1);
@@ -55,11 +48,10 @@ public class NativeRendererTests(ITestOutputHelper output)
         Assert.Contains(small.Rgba, b => b != 0);
     }
 
-    [Fact]
+    [SkippableFact]
     public void EnvironmentCanBeSwitchedOffAndBack()
     {
         using var renderer = Create();
-        if (renderer is null) return;
         renderer.Load(NativeTestScenes.Box());
         var lit = renderer.Render(48, 48);
         renderer.SetEnvironment(null);
@@ -75,14 +67,13 @@ public class NativeRendererTests(ITestOutputHelper output)
     /// visual-regression golden captured in Chrome (SwiftShader WebGPU). Needs SUFFICIT_GRAPHICS_MODELS pointing at a
     /// directory with DamagedHelmet.glb (tests/visual/fetch-models.sh downloads it).
     /// </summary>
-    [Fact]
+    [SkippableFact]
     public void DamagedHelmetMatchesTheBrowserGolden()
     {
         var models = Environment.GetEnvironmentVariable("SUFFICIT_GRAPHICS_MODELS");
         var model = models is null ? null : Path.Combine(models, "DamagedHelmet.glb");
-        if (model is null || !File.Exists(model)) { output.WriteLine("Skipped: set SUFFICIT_GRAPHICS_MODELS to a directory with DamagedHelmet.glb."); return; }
+        Skip.If(model is null || !File.Exists(model), "Set SUFFICIT_GRAPHICS_MODELS to a directory with DamagedHelmet.glb.");
         using var renderer = Create(new NativeRendererOptions { Ground = false });
-        if (renderer is null) return;
         renderer.Lighting.UseFidelityPreset();
         renderer.Load(GltfReader.Load(model), frameCamera: false);
         var camera = renderer.Camera;
@@ -90,18 +81,12 @@ public class NativeRendererTests(ITestOutputHelper output)
         (camera.Near, camera.Far) = (.03f, 300);
         var image = renderer.Render(640, 440);
         Assert.Empty(renderer.Messages);
-        var result = image.Compare(CanvasRows(RenderedImage.Load(Path.Combine(GoldenDirectory(), "damaged-helmet.png"))));
+        // The golden is the raw 640x440 canvas (integer CSS height since C13c9), so the images compare pixel for pixel.
+        var result = image.Compare(RenderedImage.Load(Path.Combine(GoldenDirectory(), "damaged-helmet.png")));
         output.WriteLine($"mean {result.MeanDifference:0.00}, off {result.OffShare:P2}");
-        // Measured 0.87 and 0.77%: the rest is Chrome compositing a 441-row canvas into 440.8 CSS pixels (a resample).
-        Assert.InRange(result.MeanDifference, 0, 1.5);
-        Assert.InRange(result.OffShare, 0, .015);
-    }
-
-    // The 640x442 capture clips one row of page chrome above and below the canvas.
-    private static RenderedImage CanvasRows(RenderedImage capture)
-    {
-        var row = capture.Width * 4;
-        return new RenderedImage(capture.Width, capture.Height - 2, capture.Rgba.AsSpan(row, row * (capture.Height - 2)).ToArray());
+        // Measured on RADV 0.24 and 0.13%, on lavapipe 0.27 and 0.17% (it was 1.00 and 0.98% against a resampled capture).
+        Assert.InRange(result.MeanDifference, 0, .75);
+        Assert.InRange(result.OffShare, 0, .006);
     }
 
     private static string GoldenDirectory()

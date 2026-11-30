@@ -26,7 +26,7 @@ internal sealed partial class NativeExecutor
             CreateTexture(rw, rh, 1, _depthFormat, TextureUsage.RenderAttachment),
             CreateTexture(Math.Max(1, w >> 1), Math.Max(1, h >> 1), 1, Hdr, TextureUsage.RenderAttachment | TextureUsage.TextureBinding,
                 BloomChain(Math.Max(1, w >> 1), Math.Max(1, h >> 1))),
-            CreateTexture(w, h, 1, OutputFormat, TextureUsage.RenderAttachment | TextureUsage.CopySrc));
+            CreateTexture(w, h, 1, OutputFormat, TextureUsage.RenderAttachment | TextureUsage.CopySrc | TextureUsage.TextureBinding));
         (_bindGroup0, _outputGroup) = (null, null);
     }
 

@@ -52,7 +52,7 @@ own. glTF is the asset format.
 | `Sufficit.Graphics.Formats.Obj` | `ObjReader` (OBJ and MTL) |
 | `Sufficit.Graphics.Physics` | `BalanceController`, `DampedPendulum`, `SegmentMassTable`, `SupportPolygon` |
 | `Sufficit.Graphics.WebGpu` | `<WebGpuView>` component and `WebGpuRenderer` (own renderer, WebGPU) |
-| `Sufficit.Graphics.WebGpu.Native` | `NativeRenderer`: the same renderer on the desktop (Dawn over Vulkan, Metal or Direct3D 12), offscreen to an image |
+| `Sufficit.Graphics.WebGpu.Native` | `NativeRenderer`: the same renderer on the desktop (Dawn over Vulkan, Metal or Direct3D 12), offscreen to an image or into a window |
 | `Sufficit.Graphics.Cli` | `sufficit-graphics inspect`, `convert` and `render` (.NET tool; glTF with Draco or meshopt, OBJ, FBX, USD) |
 
 ## glTF coverage
@@ -152,6 +152,16 @@ using Sufficit.Graphics.WebGpu.Native;
 using var renderer = NativeRenderer.Create();
 renderer.Load(GltfReader.Load("DamagedHelmet.glb"));
 renderer.Render(1280, 720).SavePng("helmet.png");
+```
+
+In a window, pass the platform handles from your windowing library (Win32, X11, Wayland or a Metal layer) and call
+`Present` once per frame with the drawable size in pixels. `samples/Sufficit.Graphics.Desktop` does it with SDL3:
+mouse orbit, wheel zoom, animation playback and resizing.
+
+```csharp
+using var renderer = NativeRenderer.CreateForWindow(NativeWindowHandle.FromXlib(display, window));
+renderer.Load(scene);
+while (running) renderer.Present(width, height, deltaSeconds);
 ```
 
 Balance with event-driven profiles:

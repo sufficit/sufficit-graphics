@@ -1,6 +1,6 @@
 :root { color-scheme: dark; --bg: #0f1115; --panel: #171a21; --line: #2a2f3a; --text: #e6e8ee; --muted: #9aa3b2; --accent: #6cb4ff; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/20px system-ui, -apple-system, "Segoe UI", sans-serif; }
 #app { height: 100%; }
 .boot { padding: 24px; color: var(--muted); }
 .shell { display: grid; grid-template-rows: auto 1fr auto; height: 100%; }

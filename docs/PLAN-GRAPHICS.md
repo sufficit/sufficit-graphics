@@ -50,16 +50,20 @@ Published as a separate MIT repository so it can be shared publicly.
   - [x] C13c3. `NativeRenderer` (offscreen, synchronous) and `sufficit-graphics render`: glTF or a viewer demo
     (`demo:forest|night|lake`) to PNG, with the viewer's camera and lighting options and `--compare`.
   - [x] C13c4. Parity with the browser on the visual-regression scenarios and tests that run without a GPU.
-  - [ ] C13c5. Windowed presentation: a surface and swap chain (Silk.NET windowing or SDL), a frame loop, orbit input
-    and animation playback. The executor already renders a frame per call, so only the target changes.
-  - [ ] C13c6. Validate on Windows (Direct3D 12) and macOS (Metal). Only Linux Vulkan was run (RADV and lavapipe).
+  - [x] C13c5. Windowed presentation: `NativeRenderer.CreateForWindow(NativeWindowHandle)` and `Present(w, h, dt)`
+    (Dawn surface, BGRA8 or RGBA8, Fifo or mailbox), and `samples/Sufficit.Graphics.Desktop` (SDL3: orbit, zoom,
+    animation playback, resize). Evidence under C13c5 below.
+  - [x] C13c6. Validate on Windows (Direct3D 12) and macOS (Metal): a CI matrix renders every native test on WARP and
+    on the macOS runner's Metal device, with the parity test (evidence under C13c6 below).
   - [x] C13c7. Native texture decoding beyond PNG, JPEG, BMP and TGA: WebP through a managed decoder
     (Sdcb.SimdCodecs.Webp, MIT) and KTX2 through the upstream Basis transcoder in the new package
     `Sufficit.Graphics.WebGpu.Native.Ktx2` (`NativeRendererOptions.UseKtx2()`). See the C13c7 evidence.
   - [ ] C13c8. Report upstream that WebGPUSharp 0.5.8 never delivers Dawn's uncaptured-error callback (error scopes
-    work). Move to a released fix when one exists.
-  - [ ] C13c9. Give the viewer canvas an integer CSS height (it is 441 pixels in 440.81 CSS pixels), so browser
-    captures stop resampling. Then regenerate the goldens and compare native against them directly.
+    work). Move to a released fix when one exists. Cause found and issue drafted in
+    [upstream/webgpusharp-uncaptured-error.md](upstream/webgpusharp-uncaptured-error.md); filing is the maintainer's.
+  - [x] C13c9. Give the viewer canvas an integer CSS height (it was 441 pixels in 440.81 CSS pixels), so browser
+    captures stop resampling. Then regenerate the goldens and compare native against them directly. Evidence under
+    C13c9 below.
 - [x] C14. FBX and USD import through offline conversion to glTF (2026-11-29).
   - Decision: `Sufficit.Graphics.Formats.Blender` runs Blender (4.2 or later) in background mode with an embedded
     script (`convert.py`: empty factory scene, `import_scene.fbx` or `wm.usd_import`, `export_scene.gltf` as GLB),
@@ -531,6 +535,58 @@ Published as a separate MIT repository so it can be shared publicly.
       PNG) and to BC7, and the three GPU comparisons above. The sample-based ones skip without
       `tests/samples/fetch-samples.sh`, which now downloads ChronographWatch.
 
+- C13c5 (2026-11-29, windowed presentation):
+  - API (no new dependency in the packages): `NativeWindowHandle` carries Win32, Xlib, Wayland or Metal-layer pointers;
+    `NativeRenderer.CreateForWindow` creates the Dawn surface and asks for an adapter compatible with it;
+    `Present(w, h, dt)` reconfigures the surface when the size changes, renders the usual packet and draws the RGBA8
+    output into the surface texture (BGRA8 or RGBA8, never sRGB, because the output pass already encodes). Outdated or
+    lost surfaces skip one frame and reconfigure. `NativeRendererOptions.VSync = false` picks mailbox or immediate.
+  - Sample: `samples/Sufficit.Graphics.Desktop` (not packable) with SDL3 through `ppy.SDL3-CS` 2026.1002.1 (MIT
+    bindings, zlib SDL binaries for win, linux and osx in the package). Left drag orbits with the browser's sensitivity
+    (motion scaled by the pixel density), the wheel zooms like the browser's `deltaY`, Space pauses, N cross-fades to
+    the next clip, Esc quits; `--frames`, `--spin` and `--capture` serve scripted runs.
+  - Linux desktop (GNOME on Wayland, AMD RDNA 2 iGPU through RADV): the Wayland surface presents DamagedHelmet, the
+    night demo and Fox; with `SDL_VIDEO_DRIVER=x11` (XWayland) `import -window` captured Fox in two poses 3 s apart
+    (the Survey clip plays). The frame rate (9 to 15 fps at 640x440 to 1280x720) is not representative: the GPU was at
+    100% busy from other sessions, and offscreen renders took 40 to 200 ms per frame at the same time.
+  - Xvfb (`:97`, lavapipe; RADV cannot present without DRI3): xdotool drag of 200 px rotated the helmet, six wheel
+    clicks zoomed out, resizing the window to 900x520 reconfigured the surface (aspect correct), Esc exited with no
+    messages. 18 to 27 fps on the CPU.
+  - Tests: `NativePresentTests` presents into a BGRA8 texture standing in for the surface and checks every pixel
+    against the offscreen output (RGB swizzled, alpha 255); `Present` without a window throws; handle factories keep
+    their pointers. The present shader joined `WgslSourceTests`.
+- C13c6 (2026-11-29, CI): `ci.yml` gained a `native-gpu` matrix (windows-latest, macos-latest) next to the Ubuntu job.
+  `NativeGpu` reports GPU tests as skipped without an adapter; `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (set by the matrix, and
+  on Ubuntu once Dawn's libraries resolve) turns that into a failure. Every job downloads DamagedHelmet, so the parity
+  test runs on each OS. Branch run [46328346889](https://github.com/sufficit/sufficit-graphics/actions/runs/46328346889):
+  - Windows: `microsoft | warp | Microsoft Basic Render Driver | D3D12` (no GPU on the runner); every native test
+    renders, DamagedHelmet against the golden 0.19 and 0.13%; GPU tests take 5 to 12 s each on WARP. The windowed
+    sample builds.
+  - macOS: `apple | Apple Paravirtual device | Metal driver on macOS 26.7.2 | Metal`; DamagedHelmet 0.18 and 0.13%.
+  - Ubuntu: lavapipe, all native tests required and passing (locally 0.27 and 0.17%).
+  - 466 tests pass and 40 skip on Linux and macOS (Release); Windows skips one more, the pre-existing Blender stand-in
+    test.
+- C13c9 (2026-11-29, integer canvas): the viewer's line height is now 20 px instead of 1.4, so the bar is 47 px, the
+  status line 33 px and the canvas exactly 640x440 at y = 47 in the 640x520 test viewport (measured in headless
+  Chrome). The goldens were regenerated (all six inspected: forest, night fog, many lights, helmet, car paint, cutouts;
+  no page chrome in the edges) and a second run matched them at 0.00. Native renders at 640x440 now compare with the
+  goldens directly, with no resample:
+
+  | Scenario | RADV | lavapipe | before (resampled capture) |
+  |---|---|---|---|
+  | damaged-helmet | 0.24, 0.13% | 0.27, 0.17% | 1.00, 0.98% |
+  | clearcoat-car-paint | 0.04, 0.01% | 0.03, 0.01% | |
+  | forest | 0.12, 0.05% | 0.07, 0.03% | |
+  | night-fog | 0.07, 0.01% | 0.06, 0.01% | |
+  | alpha-cutout | 0.98, 0.77% | 0.61, 0.30% | 3.44, 4.69% |
+
+  The parity test drops the row cropping and tightens from 1.5 and 1.5% to 0.75 and 0.6%; the CLI's default height is
+  440.
+- C13c8 (2026-11-29): a repro showed the callback never runs while an error scope sees the same error. The cause is in
+  WebGPUSharp's trampoline, which casts the user data to `Action<DeviceHandle, ErrorType, ReadOnlySpan<byte>>` while
+  the public field is `Action<ErrorType, ReadOnlySpan<byte>>`; the `InvalidCastException` is swallowed. The issue text
+  is in [upstream/webgpusharp-uncaptured-error.md](upstream/webgpusharp-uncaptured-error.md), not filed.
+
 ## Decisions
 
 - glTF 2.0 is the interchange format of reference. Other formats convert into the
@@ -548,3 +604,7 @@ Published as a separate MIT repository so it can be shared publicly.
   renderer. `FrameBuilder`, `GpuResources`, the WGSL and the IBL preparation are shared, and the native executor is a
   port of the JS one, kept in step with it (AGENTS.md). The native project reads WebGpu internals through
   `InternalsVisibleTo`; extracting a browser-free core assembly can wait until a third executor exists.
+- 2026-11-29 (C13c5): windows come from the application. The packages take platform handles (`NativeWindowHandle`)
+  and depend on no windowing library; the sample uses SDL3 through `ppy.SDL3-CS` (MIT, maintained by the osu! team,
+  natives in the package, `SDL_Metal_GetLayer` covers macOS). Silk.NET.Windowing 2.23 was the alternative; its 2.x line
+  is in maintenance while 3.0 is rewritten, and it would still need Objective-C calls for the Metal layer.

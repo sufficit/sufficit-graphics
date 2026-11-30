@@ -137,10 +137,16 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   with the viewer's options (`--preset fidelity --radius 3 --fov 45`, `--compare <golden.png>` prints the visual-test
   metric). Dawn needs libc++ on Linux (`apt install libc++1`); `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`
   forces Mesa's CPU lavapipe. `NativeRenderer.Messages` lists WGSL and validation errors (error scopes; Dawn's
-  uncaptured-error callback does not reach managed code). GPU tests pass without rendering when there is no adapter;
+  uncaptured-error callback does not reach managed code, see `docs/upstream/webgpusharp-uncaptured-error.md`). GPU tests
+  are skipped when there is no adapter;
   `SUFFICIT_GRAPHICS_MODELS=<dir with DamagedHelmet.glb>` enables the parity test against the browser golden.
   WebP is decoded natively by a managed decoder; KTX2 needs `Sufficit.Graphics.WebGpu.Native.Ktx2`
   (`new NativeRendererOptions().UseKtx2()`), otherwise those textures are white with a message naming the package.
+- Windowed: `dotnet run --project samples/Sufficit.Graphics.Desktop -- <model|demo:...> [--frames n] [--spin deg/s]`
+  (SDL3; left drag orbits, wheel zooms, Space pauses, N next clip). Without a desktop session, run it in `Xvfb` with
+  `SDL_VIDEO_DRIVER=x11` and lavapipe (RADV cannot present without DRI3) and capture with `import -window <id>`.
+  `NativeGpu` in the tests skips GPU tests without an adapter; `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (CI) makes that a
+  failure. CI runs them on lavapipe (Linux), WARP (Windows, Direct3D 12) and the macOS runner's Metal device.
 - On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, so the viewer shows the "no usable
   graphics adapter" panel there. Real-GPU validation uses the benchmark tool above, which starts Chrome with a Vulkan
   adapter.
@@ -155,4 +161,5 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - `samples/Sufficit.Graphics.Viewer` holds the demos and the query options.
 - `.agents/skills/sufficit-graphics/SKILL.md` (linked from `.claude/skills`) explains usage, telemetry and debugging.
 - `src/Sufficit.Graphics.WebGpu.Native` holds the desktop executor (WebGPUSharp over Dawn) and `NativeRenderer`;
-  `tools/Sufficit.Graphics.Cli/RenderCommand.cs` is the offscreen `render` command.
+  `tools/Sufficit.Graphics.Cli/RenderCommand.cs` is the offscreen `render` command and `samples/Sufficit.Graphics.Desktop`
+  the windowed sample (SDL3 from `ppy.SDL3-CS`; the packages take window handles and depend on no windowing library).

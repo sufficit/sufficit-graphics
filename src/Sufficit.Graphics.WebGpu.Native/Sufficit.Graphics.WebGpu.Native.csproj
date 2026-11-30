@@ -1,8 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <IsPackable>true</IsPackable>
-    <Description>Native desktop executor for the Sufficit.Graphics WebGPU renderer: replays the same C#-built frame packet and C#-owned WGSL through Dawn (Vulkan, Metal or Direct3D 12) and renders offscreen images without a browser.</Description>
-    <PackageTags>$(PackageTags);webgpu;dawn;vulkan;metal;d3d12;offscreen</PackageTags>
+    <!-- Window surfaces take platform handles as pointers (NativeRenderer.Window.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Description>Native desktop executor for the Sufficit.Graphics WebGPU renderer: replays the same C#-built frame packet and C#-owned WGSL through Dawn (Vulkan, Metal or Direct3D 12) and renders offscreen images or into a window without a browser.</Description>
+    <PackageTags>$(PackageTags);webgpu;dawn;vulkan;metal;d3d12;offscreen;desktop</PackageTags>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sufficit.Graphics.Tests" />

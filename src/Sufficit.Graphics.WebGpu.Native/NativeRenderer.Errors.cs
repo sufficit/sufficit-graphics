@@ -10,15 +10,22 @@ public sealed partial class NativeRenderer
     // managed code through WebGPUSharp 0.5.8, so scopes are the reliable way to see validation errors.
     private void Scoped(Action work)
     {
-        foreach (var filter in Filters) _device.PushErrorScope(filter);
+        PushScopes();
         try { work(); }
-        finally
+        finally { PopScopes(); }
+    }
+
+    private void PushScopes()
+    {
+        foreach (var filter in Filters) _device.PushErrorScope(filter);
+    }
+
+    private void PopScopes()
+    {
+        for (var i = Filters.Length - 1; i >= 0; i--)
         {
-            for (var i = Filters.Length - 1; i >= 0; i--)
-            {
-                var (type, message) = _device.PopErrorScopeSync();
-                if (type != ErrorType.NoError) _messages.Add($"{type}: {message}");
-            }
+            var (type, message) = _device.PopErrorScopeSync();
+            if (type != ErrorType.NoError) _messages.Add($"{type}: {message}");
         }
     }
 }

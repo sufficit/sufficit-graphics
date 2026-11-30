@@ -7,6 +7,39 @@ on:
   workflow_dispatch:
 
 jobs:
+  # C13c6: the native executor on Direct3D 12 (WARP, the runners have no GPU) and Metal (the macOS runner's
+  # paravirtual GPU). The tests fail instead of skipping when no adapter is found. Packages are published by `build` only.
+  native-gpu:
+    name: Native GPU (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      SUFFICIT_GRAPHICS_REQUIRE_GPU: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      # DamagedHelmet enables the parity test against the browser golden (not committed; downloaded from Khronos).
+      - name: Sample model for the parity test
+        shell: bash
+        run: |
+          tests/visual/fetch-models.sh "$RUNNER_TEMP/parity"
+          echo "SUFFICIT_GRAPHICS_MODELS=$RUNNER_TEMP/parity/models" >> "$GITHUB_ENV"
+      # Detailed verbosity prints each GPU test's output: the adapter it ran on and the parity numbers.
+      - name: Native GPU tests (Debug)
+        run: dotnet test tests/Sufficit.Graphics.Tests --filter "FullyQualifiedName~Native" --logger "console;verbosity=detailed"
+      - name: All tests (Release)
+        run: dotnet test tests/Sufficit.Graphics.Tests -c Release
+      - name: Build the windowed sample
+        run: dotnet build samples/Sufficit.Graphics.Desktop -c Release
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -29,11 +62,19 @@ jobs:
           sudo apt-get install -y -q --no-install-recommends libunwind-18 || sudo apt-get install -y -q --no-install-recommends libunwind-19 || true
       - name: Restore
         run: dotnet restore Sufficit.Graphics.slnx
+      # When they resolve, the native GPU tests must render (SUFFICIT_GRAPHICS_REQUIRE_GPU); otherwise they are skipped.
       - name: Check that Dawn's dependencies resolve
         continue-on-error: true
         run: |
           dawn=$(find ~/.nuget/packages/webgpusharp -path '*linux-x64/native/webgpu_dawn.so' | head -1)
-          ldd "$dawn" | grep 'not found' && exit 1 || echo "Dawn dependencies resolve: the native GPU tests render on lavapipe"
+          ldd "$dawn" | grep 'not found' && exit 1
+          echo "Dawn dependencies resolve: the native GPU tests render on lavapipe"
+          echo "SUFFICIT_GRAPHICS_REQUIRE_GPU=1" >> "$GITHUB_ENV"
+      - name: Sample model for the parity test
+        continue-on-error: true
+        run: |
+          tests/visual/fetch-models.sh "$RUNNER_TEMP/parity"
+          echo "SUFFICIT_GRAPHICS_MODELS=$RUNNER_TEMP/parity/models" >> "$GITHUB_ENV"
       - name: Test (includes the one-class-per-file and 400-line rules)
         run: dotnet test Sufficit.Graphics.slnx -c Release
       - name: Pack

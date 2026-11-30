@@ -24,9 +24,10 @@ public sealed partial class NativeRenderer : IDisposable
     private (int Textures, int Materials, int Meshes, int Pipelines, int Morph) _uploaded;
     private bool _environmentUploaded;
 
-    private NativeRenderer(Instance instance, Adapter adapter, NativeRendererOptions options)
+    private NativeRenderer(Instance instance, Adapter adapter, NativeRendererOptions options, Surface? surface)
     {
-        (_instance, _adapter, _options) = (instance, adapter, options);
+        (_instance, _adapter, _options, _surface) = (instance, adapter, options, surface);
+        if (surface is not null) _surfaceFormat = SurfaceFormat(surface, adapter);
         var info = adapter.GetInfo();
         Adapter = string.Join(" | ", new[] { info.Vendor, info.Architecture, info.Device, info.Description, info.BackendType.ToString() }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
@@ -60,7 +61,9 @@ public sealed partial class NativeRenderer : IDisposable
 
     /// <summary>Creates a renderer on the default adapter.</summary>
     /// <exception cref="NativeGpuUnavailableException">No native WebGPU library or no adapter.</exception>
-    public static NativeRenderer Create(NativeRendererOptions? options = null)
+    public static NativeRenderer Create(NativeRendererOptions? options = null) => Create(options, null);
+
+    private static NativeRenderer Create(NativeRendererOptions? options, NativeWindowHandle? window)
     {
         options ??= new NativeRendererOptions();
         Instance instance;
@@ -70,17 +73,18 @@ public sealed partial class NativeRenderer : IDisposable
             throw new NativeGpuUnavailableException(
                 "The Dawn library could not be loaded. On Linux it needs libc++ (Debian and Ubuntu: apt install libc++1). " + e.Message, e);
         }
+        var surface = window is { } handle ? CreateSurface(instance, handle) : null;
         Adapter adapter;
         try
         {
             adapter = instance.RequestAdapterSync(new RequestAdapterOptions
             {
-                CompatibleSurface = null!, ForceFallbackAdapter = options.ForceFallbackAdapter,
+                CompatibleSurface = surface!, ForceFallbackAdapter = options.ForceFallbackAdapter,
                 PowerPreference = options.HighPerformance ? PowerPreference.HighPerformance : PowerPreference.LowPower
             });
         }
         catch (WebGPUException e) { throw new NativeGpuUnavailableException($"No WebGPU adapter: {e.Message}", e); }
-        return new NativeRenderer(instance, adapter, options);
+        return new NativeRenderer(instance, adapter, options, surface);
     }
 
     /// <summary>Creates a renderer, or answers why none is available (no native library or no adapter).</summary>
@@ -143,11 +147,19 @@ public sealed partial class NativeRenderer : IDisposable
     /// <param name="seconds">Elapsed time for the weather (wind, rain).</param>
     public RenderedImage Render(int width, int height, double seconds = 0)
     {
+        byte[] pixels = [];
+        Frame(width, height, seconds, () => pixels = _executor.ReadOutput());
+        return new RenderedImage(Math.Max(1, width), Math.Max(1, height), pixels);
+    }
+
+    // Advances the weather, syncs the live scene, uploads what is new, builds and replays the packet, then runs
+    // `finish` (a readback or a presentation) inside the same error scopes.
+    private void Frame(int width, int height, double seconds, Action finish)
+    {
         if (_frame is not { } frame || _resources is not { } resources) throw new InvalidOperationException("Load a scene before rendering.");
         Scene?.Weather.Advance(seconds);
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) SetEnvironment(Lighting.Environment);
         frame.Sync();
-        byte[] pixels = [];
         Scoped(() =>
         {
             UploadPending(resources);
@@ -155,15 +167,15 @@ public sealed partial class NativeRenderer : IDisposable
             var full = _executor.NeedFull;
             var packet = frame.BuildPacket(Camera, height > 0 ? (float)width / height : 1, Lighting, full);
             _executor.Execute(packet, full);
-            pixels = _executor.ReadOutput();
+            finish();
         });
-        return new RenderedImage(Math.Max(1, width), Math.Max(1, height), pixels);
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
         _executor.Dispose();
+        _surface?.Unconfigure();
         // The managed wrappers release their handles when collected; destroying the device frees its memory now.
         WebGPUMarshal.GetHandle(_device).Destroy();
         GC.KeepAlive(_adapter);

@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Windowed desktop sample over Sufficit.Graphics.WebGpu.Native. Not packable: SDL3 is the sample's choice of windowing
+       library, and the library packages take window handles (NativeWindowHandle) instead of depending on one. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- MIT bindings by ppy (osu!) with SDL3 (zlib) binaries for win, linux and osx from the package; nothing native is committed. -->
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu.Native/Sufficit.Graphics.WebGpu.Native.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf/Sufficit.Graphics.Formats.Gltf.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf.Draco/Sufficit.Graphics.Formats.Gltf.Draco.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Obj/Sufficit.Graphics.Formats.Obj.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Sufficit.Graphics.Viewer/ForestDemo.cs" Link="Demos/ForestDemo.cs" />
+    <Compile Include="../Sufficit.Graphics.Viewer/NightDemo.cs" Link="Demos/NightDemo.cs" />
+    <Compile Include="../Sufficit.Graphics.Viewer/LakeDemo.cs" Link="Demos/LakeDemo.cs" />
+  </ItemGroup>
+</Project>

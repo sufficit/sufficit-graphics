@@ -14,7 +14,7 @@ using Sufficit.Graphics.WebGpu.Native.Ktx2;
 /// </summary>
 internal static class RenderCommand
 {
-    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake> <output.png> [--width 640] [--height 442] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
+    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
         + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--compare golden.png]";
 
@@ -66,7 +66,7 @@ internal static class RenderCommand
         if (Number("fog") is { } fog) scene.Weather.FogDensity = fog;
         renderer.Load(scene, frameCamera: Number("radius") is null);
         if (Number("radius") is { } radius) PlaceCamera(renderer.Camera, radius, Number);
-        var (width, height) = ((int)(Number("width") ?? 640), (int)(Number("height") ?? 442));
+        var (width, height) = ((int)(Number("width") ?? 640), (int)(Number("height") ?? 440));
         var loaded = clock.ElapsedMilliseconds;
         var image = renderer.Render(width, height);
         var frameMs = clock.ElapsedMilliseconds - loaded;

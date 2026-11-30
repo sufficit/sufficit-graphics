@@ -7,8 +7,8 @@ namespace Sufficit.Graphics.Tests;
 
 /// <summary>
 /// C13c7 on the GPU: the Khronos ChronographWatch drawn with its KTX2 and WebP textures matches the same model with
-/// PNG/JPEG textures. Needs the sample (tests/samples/fetch-samples.sh) and an adapter; passes without rendering when
-/// there is no adapter.
+/// PNG/JPEG textures. Needs the sample (tests/samples/fetch-samples.sh) and an adapter; skipped without them (see
+/// NativeGpu).
 /// </summary>
 public class NativeTextureRenderTests(ITestOutputHelper output)
 {
@@ -24,13 +24,7 @@ public class NativeTextureRenderTests(ITestOutputHelper output)
         // block formats takes.
         var options = new NativeRendererOptions().UseKtx2();
         if (rgbaOnly) options.Ktx2Transcoder = new RgbaOnlyKtx2Transcoder(options.Ktx2Transcoder!);
-        if (!NativeRenderer.TryCreate(out var created, out var reason, options))
-        {
-            output.WriteLine($"Skipped: {reason}");
-            return;
-        }
-        using var renderer = created!;
-        output.WriteLine(renderer.Adapter);
+        using var renderer = NativeGpu.Create(output, options);
         RenderedImage Draw(string path)
         {
             renderer.Load(GltfReader.Load(path));
@@ -44,12 +38,11 @@ public class NativeTextureRenderTests(ITestOutputHelper output)
         Assert.InRange(result.MeanDifference, 0, tolerance);
     }
 
-    [Fact]
+    [SkippableFact]
     public void WithoutATranscoderKtx2IsDrawnWhiteAndNamesThePackage()
     {
-        var path = Path.Combine(SampleAssets.Root, "khronos", "ChronographWatch", "glTF-KTX-BasisU", "ChronographWatch.gltf");
-        if (!File.Exists(path) || !NativeRenderer.TryCreate(out var created, out _)) return;
-        using var renderer = created!;
+        var path = SampleAssets.Require("khronos", "ChronographWatch", "glTF-KTX-BasisU", "ChronographWatch.gltf");
+        using var renderer = NativeGpu.Create(output);
         renderer.Load(GltfReader.Load(path));
         renderer.Render(64, 44);
         Assert.Contains(renderer.Messages, m => m.Contains("Sufficit.Graphics.WebGpu.Native.Ktx2", StringComparison.Ordinal));

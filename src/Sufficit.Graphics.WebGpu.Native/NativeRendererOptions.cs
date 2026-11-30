@@ -18,4 +18,9 @@ public sealed class NativeRendererOptions
     /// <c>Sufficit.Graphics.WebGpu.Native.Ktx2</c> sets it; without one they are drawn white with a message.
     /// </summary>
     public IKtx2Transcoder? Ktx2Transcoder { get; set; }
+    /// <summary>
+    /// Window renderers only (<see cref="NativeRenderer.CreateForWindow"/>): wait for the display's vertical blank. When false, the
+    /// renderer presents through mailbox or immediate mode where the surface offers one.
+    /// </summary>
+    public bool VSync { get; set; } = true;
 }
