@@ -301,7 +301,7 @@ Published as a separate MIT repository so it can be shared publicly.
       (opaque 7.1, output 3.6), lake 8.5 (opaque 3.3, output 3.4), night 17.7 (output 13.6: the volumetric fog, which
       answers the 2026-11-29 ablation in one run), 104 lights 16.8 (opaque 12.2), 260 lights 28.5 (opaque 23.9),
       live 7.6, DamagedHelmet 8.3 (opaque 3.5, output 3.5); bloom is 0.37 ms for its 11 passes everywhere.
-  - [ ] T6. `<WebGpuDiagnostics>` overlay component (stats, per-pass GPU time, memory, diagnostics, debug-view and cost
+  - [x] T6. `<WebGpuDiagnostics>` overlay component (stats, per-pass GPU time, memory, diagnostics, debug-view and cost
     toggles) replacing the viewer's status line.
     - First part done (2026-11-30): `<WebGpuDiagnostics Renderer="r" />`, an opt-in Blazor component without
       JavaScript that polls `StatsAsync` at `Interval` (1 s). Collapsed: fps, draws, C#/JS ms, KiB/frame, MiB and the
@@ -311,7 +311,16 @@ Published as a separate MIT repository so it can be shared publicly.
       and now also the latest diagnostic, before `picked`. Checked in headless Chrome: the expanded panel over
       DamagedHelmet listed the memory above and two injected diagnostics, and choosing `ShadingNormal` in the picker
       switched the canvas to the normal view.
-    - Pending: per-pass GPU time (after T3), cost toggles, and replacing the status line.
+    - Completed (2026-11-30): the collapsed line adds `GPU n ms`; expanded, a GPU row lists the time per pass kind
+      (`PassTiming`, with counts) when `GpuTiming` is on and the adapter has timestamp queries; cost toggles switch
+      `Lighting.Shadows`, SSAO (`AmbientOcclusion`), `Bloom` and the scene's fog (`Weather.FogDensity`), and a toggle
+      turned off remembers the value it replaced. The viewer's status line stays next to the overlay instead of being
+      replaced (decision of this phase): scripts, `gpu-bench.mjs` and the visual tests read its tokens (`fps`, `N draws`,
+      `IBL ready`, `GPU n ms (...)`, `picked`).
+    - Evidence: headless Chrome on the AMD RDNA 2 adapter, `demo=night&stats=open`: the panel listed spot shadow ×2,
+      point shadow ×6, opaque, bloom ×11 and output; unticking the four toggles took the frame from 41 draws and
+      10.96 ms of GPU time (output 7.94 ms) to 11 draws and 2.75 ms (opaque 2.49, output 0.27), shadow memory to 0, and
+      ticking them again restored 41 draws and 10.62 ms (output 7.92).
   - Validation of the first phase (2026-11-30, RADV on the maintainer's desktop and SwiftShader in headless Chrome): unit
     tier 616 passed in Debug and Release (`FrameAllocationTests` included); GPU tier 28 passed in Debug and Release (5
     sample tests skipped there); samples tier 39 passed (8 Blender tests skipped); visual regression 10 of 10 at 0.00

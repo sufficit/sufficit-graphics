@@ -213,7 +213,7 @@ Telemetry and debugging, in the browser and natively:
 ```razor
 <div style="position:relative;height:480px">
     <WebGpuView Scene="_scene" OnReady="r => _renderer = r" OnDiagnostic="d => _log.Add(d)" />
-    <WebGpuDiagnostics Renderer="_renderer" />  @* fps, C#/JS ms, draws, packet KiB, GPU memory, diagnostics, debug-view picker *@
+    <WebGpuDiagnostics Renderer="_renderer" />  @* fps, C#/JS/GPU ms per pass, draws, packet KiB, GPU memory, diagnostics, debug view, cost toggles *@
 </div>
 ```
 

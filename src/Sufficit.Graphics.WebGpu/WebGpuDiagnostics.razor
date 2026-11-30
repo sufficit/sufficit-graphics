@@ -18,6 +18,14 @@
                     <span>Adapter</span><span>@s.Adapter</span>
                     <span>Draws</span><span>@s.Draws draws · @s.Instances instances · @s.UpdatedObjects objects updated</span>
                     <span>Frame</span><span>@Kib(s.FrameBytes) KiB/frame · C# @Ms(s.CSharpMs) ms · JS @Ms(s.EncodeMs) ms</span>
+                    @if (s.GpuMs is { } gpu)
+                    {
+                        <span>GPU</span><span>@Ms(gpu) ms (timestamp queries)</span>
+                        @foreach (var pass in s.Passes ?? [])
+                        {
+                            <span></span><span>@PassTiming.Label(pass.Kind) @Ms2(pass.Ms) ms@(pass.Count > 1 ? $" ×{pass.Count}" : "")</span>
+                        }
+                    }
                     <span>Resources</span><span>@s.Resident resident · @s.Released released</span>
                     @if (s.Memory is { } m)
                     {
@@ -35,6 +43,16 @@
                             <option value="@view" selected="@(view == Renderer.Lighting.DebugView)">@view</option>
                         }
                     </select>
+                    <span>Cost</span>
+                    <span style="display:flex;flex-wrap:wrap;gap:.2em .8em">
+                        <label><input type="checkbox" checked="@Renderer.Lighting.Shadows" @onchange="ToggleShadows" /> shadows</label>
+                        <label><input type="checkbox" checked="@(Renderer.Lighting.AmbientOcclusion > 0)" @onchange="ToggleOcclusion" /> SSAO</label>
+                        <label><input type="checkbox" checked="@(Renderer.Lighting.Bloom > 0)" @onchange="ToggleBloom" /> bloom</label>
+                        @if (Renderer.Scene is { } scene)
+                        {
+                            <label><input type="checkbox" checked="@(scene.Weather.FogDensity > 0)" @onchange="ToggleFog" /> fog</label>
+                        }
+                    </span>
                 }
             </div>
             @if (_diagnostics.Count > 0)
@@ -70,7 +88,10 @@
     [Parameter] public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(1);
     /// <summary>Start expanded instead of as one line.</summary>
     [Parameter] public bool Expanded { get; set; }
-    /// <summary>Show the debug-view picker (<see cref="SceneLighting.DebugView"/>) when expanded.</summary>
+    /// <summary>
+    /// Show the debug-view picker (<see cref="SceneLighting.DebugView"/>) and the cost toggles (shadows, SSAO, bloom, fog)
+    /// when expanded. A toggle turned off remembers the value it replaced and restores it when turned on again.
+    /// </summary>
     [Parameter] public bool ShowControls { get; set; } = true;
     /// <summary>Diagnostics listed when expanded, newest first.</summary>
     [Parameter] public int MaxDiagnostics { get; set; } = 8;
@@ -79,10 +100,36 @@
     /// <summary>Extra inline style, appended to the default (a translucent panel at the top left of the positioned parent).</summary>
     [Parameter] public string? Style { get; set; }
 
-    /// <summary>The collapsed line: frame rate, draws, C# and JS milliseconds, packet size and memory.</summary>
+    /// <summary>The collapsed line: frame rate, draws, C#, JS and GPU milliseconds, packet size and memory.</summary>
     private string Line => _stats is not { } s ? "Sufficit.Graphics: waiting for statistics"
-        : $"{s.Fps.ToString("0", CultureInfo.InvariantCulture)} fps · {s.Draws} draws · C# {Ms(s.CSharpMs)} ms · JS {Ms(s.EncodeMs)} ms · {Kib(s.FrameBytes)} KiB/frame"
-          + (s.Memory is { } m ? $" · {Mib(m.Total)} MiB" : "");
+        : $"{s.Fps.ToString("0", CultureInfo.InvariantCulture)} fps · {s.Draws} draws · C# {Ms(s.CSharpMs)} ms · JS {Ms(s.EncodeMs)} ms"
+          + (s.GpuMs is { } gpu ? $" · GPU {Ms(gpu)} ms" : "") + $" · {Kib(s.FrameBytes)} KiB/frame" + (s.Memory is { } m ? $" · {Mib(m.Total)} MiB" : "");
+
+    // Values replaced by the cost toggles, restored when a toggle is turned on again (defaults when it started off).
+    private float _occlusion = .6f, _bloom = .05f, _fog = .02f;
+
+    private void ToggleShadows(ChangeEventArgs e) { if (Renderer is not null) Renderer.Lighting.Shadows = e.Value is true; }
+
+    private void ToggleOcclusion(ChangeEventArgs e)
+    {
+        if (Renderer?.Lighting is not { } lighting) return;
+        if (e.Value is true) lighting.AmbientOcclusion = _occlusion;
+        else (_occlusion, lighting.AmbientOcclusion) = (lighting.AmbientOcclusion > 0 ? lighting.AmbientOcclusion : _occlusion, 0);
+    }
+
+    private void ToggleBloom(ChangeEventArgs e)
+    {
+        if (Renderer?.Lighting is not { } lighting) return;
+        if (e.Value is true) lighting.Bloom = _bloom;
+        else (_bloom, lighting.Bloom) = (lighting.Bloom > 0 ? lighting.Bloom : _bloom, 0);
+    }
+
+    private void ToggleFog(ChangeEventArgs e)
+    {
+        if (Renderer?.Scene?.Weather is not { } weather) return;
+        if (e.Value is true) weather.FogDensity = _fog;
+        else (_fog, weather.FogDensity) = (weather.FogDensity > 0 ? weather.FogDensity : _fog, 0);
+    }
 
     private string ToggleTitle => _expanded ? "Collapse" : "Expand";
     private string ToggleMark => _expanded ? "▾" : "▸";
@@ -136,6 +183,7 @@
     };
 
     private static string Ms(double ms) => ms.ToString("0.0", CultureInfo.InvariantCulture);
+    private static string Ms2(double ms) => ms.ToString("0.00", CultureInfo.InvariantCulture);
     private static string Kib(int bytes) => (bytes / 1024.0).ToString("0.0", CultureInfo.InvariantCulture);
     private static string Mib(long bytes) => (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture);
 
