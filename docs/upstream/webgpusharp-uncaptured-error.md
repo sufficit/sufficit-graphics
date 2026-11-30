@@ -1,7 +1,8 @@
 # Upstream issue draft: WebGPUSharp never invokes `DeviceDescriptor.UncapturedErrorCallback`
 
-Status: draft for the maintainer to file at <https://github.com/EmilSV/WebGPUSharp/issues> (C13c8 in
-[PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md)). Nothing has been submitted. When a release fixes it, `NativeRenderer` can
+Status: filed on 2026-11-30 as <https://github.com/EmilSV/WebGPUSharp/issues/2>, together with the device-lost callback
+(same cause), plus <https://github.com/EmilSV/WebGPUSharp/issues/3> for the mapped-range units (C13c8 in
+[PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md)). This file is the original draft. When a release fixes it, `NativeRenderer` can
 report uncaptured errors through the callback and keep error scopes only where it wants to attribute errors to a step.
 
 ---

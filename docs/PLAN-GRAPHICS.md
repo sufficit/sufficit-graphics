@@ -42,8 +42,8 @@ Published as a separate MIT repository so it can be shared publicly.
 - [x] C13d. WebGPU renderer completion: image-based lighting, KTX2, point/spot shadows, second UV set, alpha-masked shadow casters.
   Closed 2026-11-30: IBL in C15a, KTX2 in M10 (browser) and C13c7 (native), point and spot shadows in C15g and C15k,
   the second UV set in C15e, alpha-masked casters in C15f.
-- [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet (`Sufficit.Graphics.WebGpu.Native`).
-  Only C13c8 remains: filing the drafted upstream issue is the maintainer's call.
+- [x] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet (`Sufficit.Graphics.WebGpu.Native`).
+  Follow-up: drop the WebGPUSharp workarounds once a release fixes EmilSV/WebGPUSharp#2 and #3.
   - [x] C13c1. Binding decision: WebGPUSharp 0.5.8 over Dawn (see Decisions and the C13c evidence).
   - [x] C13c2. Native executor: a C# port of the JS executor, function by function, replaying the same packet with the
     same WGSL. Every pass is ported: cascaded, spot and point-light shadows with masked casters, the planar mirror,
@@ -61,9 +61,13 @@ Published as a separate MIT repository so it can be shared publicly.
   - [x] C13c7. Native texture decoding beyond PNG, JPEG, BMP and TGA: WebP through a managed decoder
     (Sdcb.SimdCodecs.Webp, MIT) and KTX2 through the upstream Basis transcoder in the new package
     `Sufficit.Graphics.WebGpu.Native.Ktx2` (`NativeRendererOptions.UseKtx2()`). See the C13c7 evidence.
-  - [ ] C13c8. Report upstream that WebGPUSharp 0.5.8 never delivers Dawn's uncaptured-error callback (error scopes
-    work). Move to a released fix when one exists. Cause found and issue drafted in
-    [upstream/webgpusharp-uncaptured-error.md](upstream/webgpusharp-uncaptured-error.md); filing is the maintainer's.
+  - [x] C13c8. Report upstream that WebGPUSharp 0.5.8 never delivers Dawn's uncaptured-error callback (error scopes
+    work). Filed on 2026-11-30 after re-verifying against 0.5.8 and `main` 92efeb0:
+    [EmilSV/WebGPUSharp#2](https://github.com/EmilSV/WebGPUSharp/issues/2) (uncaptured-error and device-lost callbacks
+    never invoked: the trampolines cast the user delegates to types with a leading `DeviceHandle`, and an empty `catch`
+    hides the `InvalidCastException`) and [#3](https://github.com/EmilSV/WebGPUSharp/issues/3) (typed mapped-range
+    helpers take `offset` in bytes but `size` in elements, while the inherited docs say bytes). Move to a released fix
+    when one exists; the original draft is in [upstream/webgpusharp-uncaptured-error.md](upstream/webgpusharp-uncaptured-error.md).
   - [x] C13c9. Give the viewer canvas an integer CSS height (it was 441 pixels in 440.81 CSS pixels), so browser
     captures stop resampling. Then regenerate the goldens and compare native against them directly. Evidence under
     C13c9 below.
