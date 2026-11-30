@@ -530,6 +530,10 @@ Published as a separate MIT repository so it can be shared publicly.
         reloaded` and the frames that followed (and the final capture) were tinted; swapping in a module exported for four
         samples into a one-sample run gave a `Validation` diagnostic about the depth binding's sample count, as expected.
         Unit tier 840 and GPU tier 49 (8 skipped) in Debug and Release, visual regression 12 of 12 at 0.00.
+    - CI of the phase: every Linux gate passed and published, except the T10 commit, whose Release unit job failed
+      `InstancingBenchmarkTests` (process-wide `GC.GetTotalMemory` deltas polluted by tests running in parallel; it now
+      runs alone in `MemoryCollection`, 9775dad, whose CI and Pages runs were green). In the non-gating jobs every new
+      GPU test passed on Metal and WARP; Metal still fails only the earlier `NativeDeviceRecoveryTests`.
 - [x] C19. Configurator: material variants and annotations (2026-11-30). Gaps 1 and 2 of
   [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md).
   - `KHR_materials_variants`: `Scene.MaterialVariants` (names), `MeshPrimitive.VariantMappings`
