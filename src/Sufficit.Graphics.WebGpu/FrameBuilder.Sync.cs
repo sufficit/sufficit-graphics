@@ -37,6 +37,7 @@ internal sealed partial class FrameBuilder
             // What nothing references any more is released, and its cached bounds with it.
             _resources.Collect(_meshNodes);
             foreach (var primitive in _resources.ReleasedPrimitives) _localBounds.Remove(primitive);
+            RebuildParts();
         }
     }
 

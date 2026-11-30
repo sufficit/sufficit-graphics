@@ -127,25 +127,38 @@ internal sealed partial class FrameBuilder
         if (shadow.Enabled)
             foreach (var matrix in shadow.Matrices)
             {
+<<<<<<< Updated upstream
                 AddTintPass(items, matrix, null, 0, shadowCounts.Count, shadowCounts.Count, tint, instances);
                 shadowCounts.Add(AddShadowPass(items, matrix, null, instances, shadowDraws));
+=======
+                shadowCounts.Add(AddShadowPass(matrix, null, instances, shadowDraws));
+>>>>>>> Stashed changes
                 passMatrices.Add(matrix);
             }
         var cascadePasses = shadowCounts.Count;
         for (var s = 0; s < spotShadows.Count; s++)
         {
+<<<<<<< Updated upstream
             var matrix = spotShadows[s].Matrix;
             AddTintPass(items, matrix, null, 1, s, TintSpotSlot + s, tint, instances);
             shadowCounts.Add(AddShadowPass(items, matrix, null, instances, shadowDraws));
             passMatrices.Add(matrix);
+=======
+            shadowCounts.Add(AddShadowPass(spot.Matrix, null, instances, shadowDraws));
+            passMatrices.Add(spot.Matrix);
+>>>>>>> Stashed changes
         }
         var spotPasses = spotShadows.Count;
         foreach (var point in pointShadows)
             foreach (var matrix in point.Faces)
             {
+<<<<<<< Updated upstream
                 var face = shadowCounts.Count - cascadePasses - spotPasses;
                 AddTintPass(items, matrix, point, 2, face, TintPointSlot + face, tint, instances);
                 shadowCounts.Add(AddShadowPass(items, matrix, point, instances, shadowDraws));
+=======
+                shadowCounts.Add(AddShadowPass(matrix, point, instances, shadowDraws));
+>>>>>>> Stashed changes
                 passMatrices.Add(matrix);
             }
         var local = PrepareLocalLights(view, projection, camera, pointShadows, spotShadows, full);
@@ -240,32 +253,41 @@ internal sealed partial class FrameBuilder
     {
         var items = _items;
         items.Clear();
-        _pooled = 0;
         var casterBounds = BoundingBox.Empty;
-        foreach (var node in _meshNodes)
+        Array.Fill(_jointOffsetOf, -1);
+        foreach (var part in _parts)
         {
-            if (!IsVisible(node)) continue;
-            var model = World(node);
-            var inverse = Inverse(node);
-            var normal = Matrix4x4.Transpose(inverse);
+            var nodeIndex = part.NodeIndex;
+            part.Visible = _visibleArray[nodeIndex];
+            if (!part.Visible) continue;
+            var node = part.Node;
+            var model = _worldArray[nodeIndex];
+            var inverse = InverseAt(nodeIndex);
             var skinned = node.Skin is { Joints.Count: > 0 };
-            var jointOffset = (uint)joints.Count;
+            var jointOffset = 0u;
+            var bounds = default(BoundingBox);
             if (skinned)
-                for (var j = 0; j < node.Skin!.Joints.Count; j++) joints.Add(node.Skin.InverseBind(j) * World(node.Skin.Joints[j]) * inverse);
-            var nodeBounds = skinned ? SkinnedBounds(node) : default;
-            var depth = Vector3.Transform(model.Translation, view).Z;
-            foreach (var primitive in node.Mesh!.Primitives)
             {
-                if (primitive.VertexCount == 0) continue;
+                // A skinned node's joints are written once, by its first part this frame.
+                if (_jointOffsetOf[nodeIndex] < 0)
+                {
+                    _jointOffsetOf[nodeIndex] = joints.Count;
+                    for (var j = 0; j < node.Skin!.Joints.Count; j++) joints.Add(node.Skin.InverseBind(j) * World(node.Skin.Joints[j]) * inverse);
+                }
+                jointOffset = (uint)_jointOffsetOf[nodeIndex];
+                bounds = SkinnedBounds(node);
+            }
+            else
+            {
                 // Keep the temporary in a local: calling Transform on the returned struct directly crashed .NET 10
                 // tier-1 code compiled through on-stack replacement (Release, AccessViolationException).
-                var local = LocalBounds(primitive);
-                var bounds = skinned ? nodeBounds : local.Transform(model);
-                if (CastsShadow(node, primitive)) casterBounds = casterBounds.Include(bounds);
-                items.Add(Rent().Set(node, primitive, model, normal, jointOffset, skinned, bounds, depth,
-                    _resources.PipelineId(primitive.Material, primitive.Topology), _resources.MeshId(primitive),
-                    _resources.MaterialId(primitive.Material), primitive.Material?.AlphaMode == AlphaMode.Blend || primitive.Material?.TransmissionFactor > 0));
+                var local = part.LocalBounds;
+                bounds = local.Transform(model);
             }
+            if (part.Casts) casterBounds = casterBounds.Include(bounds);
+            (part.Model, part.Normal, part.JointOffset, part.Skinned) = (model, Matrix4x4.Transpose(inverse), jointOffset, skinned);
+            (part.Bounds, part.Depth, part.Wind) = (bounds, Vector3.Transform(model.Translation, view).Z, default);
+            items.Add(part);
         }
         sceneBounds = casterBounds;
         AssignWind(items);
@@ -279,8 +301,11 @@ internal sealed partial class FrameBuilder
         Span<float> entry = stackalloc float[ObjectWords];
         foreach (var item in items)
         {
-            item.Slot = _slots.Slot(item.Node, item.Primitive);
-            var morphOffset = _resources.MorphOffset(item.Primitive);
+            // A rigid part whose node did not move and whose wind did not change has the same entry as last frame:
+            // skip it instead of rebuilding and comparing its 44 words (most of a large static scene, every frame).
+            if (item.Written && !item.Skinned && item.MorphOffset < 0 && !_movedArray[item.NodeIndex] && item.Wind == item.WrittenWind) continue;
+            (item.Written, item.WrittenWind) = (true, item.Wind);
+            var morphOffset = item.MorphOffset;
             var targets = morphOffset >= 0 ? item.Primitive.Targets.Count : 0;
             var nodeWeights = item.Node.MorphWeights ?? item.Node.Mesh!.MorphWeights;
             var weightOffset = (uint)weights.Count;
@@ -312,8 +337,7 @@ internal sealed partial class FrameBuilder
         {
             var response = item.Primitive.Material?.WindResponse ?? 0;
             if (response <= 0) continue;
-            var root = item.Node;
-            while (root.Parent is not null) root = root.Parent;
+            var root = item.Root;
             var top = item.Bounds.Max.Y;
             plants[root] = plants.TryGetValue(root, out var p)
                 ? (Math.Min(p.Base, item.Bounds.Min.Y), Math.Max(p.Top, top), Math.Max(p.Response, response))
@@ -322,9 +346,7 @@ internal sealed partial class FrameBuilder
         if (plants.Count == 0) return;
         foreach (var item in items)
         {
-            var root = item.Node;
-            while (root.Parent is not null) root = root.Parent;
-            if (plants.TryGetValue(root, out var plant))
+            if (plants.TryGetValue(item.Root, out var plant))
                 item.Wind = new Vector4(plant.Response, plant.Base, Math.Max(.01f, plant.Top - plant.Base), item.Primitive.Material?.WindResponse ?? 0);
         }
     }
@@ -359,11 +381,7 @@ internal sealed partial class FrameBuilder
     }
 
     // Material id for alpha-masked casters (their silhouette is cut in the shadow pass), -1 for solid ones.
-    private static int ShadowKey(Item item) => item.Primitive.Material?.AlphaMode == AlphaMode.Mask ? item.Material : -1;
 
-    // Only filled triangles cast shadows; the helper ground plane only receives them.
-    private static bool CastsShadow(Node node, MeshPrimitive primitive) =>
-        node.Name != "sg:ground" && primitive.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan;
 
     private static bool IsVisible(Node node)
     {

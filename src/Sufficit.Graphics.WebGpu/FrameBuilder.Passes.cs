@@ -5,32 +5,32 @@ namespace Sufficit.Graphics.WebGpu;
 internal sealed partial class FrameBuilder
 {
     // Appends one shadow pass's casters (culled by its frustum, batched by masked material and mesh) and returns its draw count.
-    private uint AddShadowPass(List<Item> items, Matrix4x4 matrix, PointShadow? point, List<uint> instances, List<uint> shadowDraws)
+    // The casters come from the part table already in batch order (shadow key, mesh), so nothing is sorted per pass.
+    private uint AddShadowPass(Matrix4x4 matrix, PointShadow? point, List<uint> instances, List<uint> shadowDraws)
     {
         var frustum = Frustum.FromMatrix(matrix);
         var casters = _sorted;
         casters.Clear();
-        foreach (var item in items)
-            if (!item.Blend && CastsShadow(item.Node, item.Primitive) && frustum.Intersects(item.Bounds) && (point is null || !IsFixture(item, point)))
+        foreach (var item in _shadowOrder)
+            if (item.Visible && frustum.Intersects(item.Bounds) && (point is null || !IsFixture(item, point)))
                 casters.Add(item);
-        casters.Sort(static (a, b) => ShadowKey(a) != ShadowKey(b) ? ShadowKey(a) - ShadowKey(b) : a.Mesh - b.Mesh);
         var before = shadowDraws.Count;
-        foreach (var (start, count) in Runs(casters, static (a, b) => ShadowKey(a) == ShadowKey(b) && a.Mesh == b.Mesh))
+        foreach (var (start, count) in Runs(casters, static (a, b) => a.ShadowKey == b.ShadowKey && a.Mesh == b.Mesh))
         {
             var first = AddInstances(casters, start, count, instances);
-            var masked = ShadowKey(casters[start]) >= 0;
-            AddDraw(shadowDraws, masked ? 1u : 0u, (uint)casters[start].Mesh, (uint)Math.Max(0, ShadowKey(casters[start])), first, (uint)count);
+            var key = casters[start].ShadowKey;
+            AddDraw(shadowDraws, key >= 0 ? 1u : 0u, (uint)casters[start].Mesh, (uint)Math.Max(0, key), first, (uint)count);
         }
         return (uint)((shadowDraws.Count - before) / ShadowDrawWords);
     }
 
-    // Sorts the opaque items inside the frustum by (pipeline, material, mesh) and emits one instanced draw per run.
+    // Emits one instanced draw per run of equal (pipeline, material, mesh) among the opaque items inside the frustum. The
+    // items arrive in that order (the part table is sorted by it), so filtering keeps the runs together.
     private void AddOpaqueBatches(List<Item> items, Frustum frustum, List<uint> instances, List<uint> draws)
     {
         var opaque = _sorted;
         opaque.Clear();
         foreach (var item in items) if (!item.Blend && frustum.Intersects(item.Bounds)) opaque.Add(item);
-        opaque.Sort(static (a, b) => a.Pipeline != b.Pipeline ? a.Pipeline - b.Pipeline : a.Material != b.Material ? a.Material - b.Material : a.Mesh - b.Mesh);
         foreach (var (start, count) in Runs(opaque, static (a, b) => a.Pipeline == b.Pipeline && a.Material == b.Material && a.Mesh == b.Mesh))
         {
             var key = opaque[start];

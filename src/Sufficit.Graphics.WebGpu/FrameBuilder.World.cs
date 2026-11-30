@@ -9,6 +9,10 @@ internal sealed partial class FrameBuilder
     private Node[] _order = [];
     private int[] _parent = [];
     private Matrix4x4[] _worldArray = [];
+    // Effective visibility per node (its own flag and every ancestor's), refreshed with the world matrices.
+    private bool[] _visibleArray = [];
+    // Nodes whose world matrix changed this frame: parts of the others keep the object entry already sent.
+    private bool[] _movedArray = [];
     // Inverse world per node, recomputed only when the world matrix changed since the last frame.
     private Matrix4x4[] _inverseArray = [];
     private Matrix4x4[] _inverseOf = [];
@@ -20,15 +24,21 @@ internal sealed partial class FrameBuilder
         for (var i = 0; i < _order.Length; i++)
         {
             var local = Compose(_order[i]);
-            _worldArray[i] = _parent[i] < 0 ? local : local * _worldArray[_parent[i]];
+            var parent = _parent[i];
+            var world = parent < 0 ? local : local * _worldArray[parent];
+            _movedArray[i] = !world.Equals(_worldArray[i]);
+            _worldArray[i] = world;
+            // Hidden nodes hide their descendants: parents come first in the flattened order.
+            _visibleArray[i] = _order[i].Visible && (parent < 0 || _visibleArray[parent]);
         }
     }
 
     private Matrix4x4 World(Node node) => _worldArray[_index[node]];
 
-    private Matrix4x4 Inverse(Node node)
+    private Matrix4x4 Inverse(Node node) => InverseAt(_index[node]);
+
+    private Matrix4x4 InverseAt(int i)
     {
-        var i = _index[node];
         if (!_inverseOf[i].Equals(_worldArray[i]))
         {
             Matrix4x4.Invert(_worldArray[i], out _inverseArray[i]);
@@ -57,6 +67,9 @@ internal sealed partial class FrameBuilder
         _order = [.. order];
         _parent = [.. parent];
         _worldArray = new Matrix4x4[_order.Length];
+        _visibleArray = new bool[_order.Length];
+        // Every node counts as moved on the first frame after a flatten (its world matrix starts at zero).
+        _movedArray = new bool[_order.Length];
         _inverseArray = new Matrix4x4[_order.Length];
         _inverseOf = new Matrix4x4[_order.Length];
         // NaN never equals anything, so every node computes its inverse on the first frame.
