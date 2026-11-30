@@ -24,4 +24,17 @@ public sealed partial class Material
 
     /// <summary>Spread of the index of refraction across wavelengths (KHR_materials_dispersion): 20 / Abbe number.</summary>
     public float Dispersion { get; set; }
+
+    /// <summary>
+    /// Share of the diffuse light that crosses the surface instead of being reflected, 0..1
+    /// (KHR_materials_diffuse_transmission): thin translucent surfaces such as leaves, paper or porcelain glow when lit
+    /// from behind.
+    /// </summary>
+    public float DiffuseTransmissionFactor { get; set; }
+    /// <summary>Diffuse transmission strength in A, multiplied by <see cref="DiffuseTransmissionFactor"/>.</summary>
+    public TextureReference? DiffuseTransmissionTexture { get; set; }
+    /// <summary>Colour of the light diffusely transmitted through the surface (linear).</summary>
+    public System.Numerics.Vector3 DiffuseTransmissionColorFactor { get; set; } = System.Numerics.Vector3.One;
+    /// <summary>Diffuse transmission colour in RGB (sRGB), multiplied by <see cref="DiffuseTransmissionColorFactor"/>.</summary>
+    public TextureReference? DiffuseTransmissionColorTexture { get; set; }
 }

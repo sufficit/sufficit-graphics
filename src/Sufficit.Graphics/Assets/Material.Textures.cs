@@ -35,7 +35,7 @@ public sealed partial class Material
             BaseColorTexture, MetallicRoughnessTexture, NormalTexture, OcclusionTexture, EmissiveTexture, TransmissionTexture,
             ThicknessTexture, SpecularTexture, SpecularColorTexture, ClearcoatTexture, ClearcoatRoughnessTexture,
             ClearcoatNormalTexture, SheenColorTexture, SheenRoughnessTexture, IridescenceTexture, IridescenceThicknessTexture,
-            AnisotropyTexture, GlossinessTexture
+            AnisotropyTexture, GlossinessTexture, DiffuseTransmissionTexture, DiffuseTransmissionColorTexture
         ];
         foreach (var reference in all)
             if (reference is not null) yield return reference;

@@ -37,6 +37,9 @@ internal static partial class WgslShaders
         struct Surface {
           n: vec3f, coatN: vec3f, v: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32, lobe: Lobe,
           sheenColor: vec3f, sheenRoughness: f32, sheenScale: f32, coatFresnel: f32, coat: f32, coatRoughness: f32,
+          // KHR_materials_diffuse_transmission: colour of the Lambertian BTDF, already weighted by the factor, the dielectric
+          // share and the transmittance at the view angle (zero without the extension).
+          through: vec3f,
         };
 
         // Light reflected towards the viewer from one light ([0] direction to the light, [1] incident radiance).
@@ -44,6 +47,8 @@ internal static partial class WgslShaders
           let l = light[0];
           var layered = brdf(s.n, s.v, l, s.diffuseColor, s.f0, s.f90, s.roughness, s.lobe) * s.sheenScale
             + sheenLobe(s.n, s.v, l, s.sheenColor, s.sheenRoughness);
+          // Light from behind crosses a diffusely transmitting surface (thin leaves, paper, porcelain) as a Lambertian BTDF.
+          layered += s.through * (max(-dot(s.n, l), 0.0) / PI * s.sheenScale);
           layered = layered * (1.0 - s.coatFresnel) + vec3f(s.coat * 0.04 * ggxSpecular(s.coatN, s.v, l, s.coatRoughness));
           return layered * light[1] * visibility;
         }
@@ -70,6 +75,8 @@ internal static partial class WgslShaders
           let iridescenceSample = extSample(14u, in.uv).r;
           let filmSample = extSample(15u, in.uv).g;
           let anisotropySample = extSample(16u, in.uv).rgb;
+          let diffuseThroughSample = extSample(18u, in.uv).a;
+          let diffuseThroughColorSample = extSample(19u, in.uv).rgb;
           var n = normalize(in.normal);
           if (!front) { n = -n; }
           let tbn = tangentFrame(n, in.world, uvNormal, in.tangent, front);
@@ -132,7 +139,9 @@ internal static partial class WgslShaders
           let dielectric = min(vec3f(pow((ior - 1.0) / (ior + 1.0), 2.0)) * m.specular.rgb * specularColorSample, vec3f(1.0)) * specularFactor;
           let f0 = mix(dielectric, base.rgb, metallic);
           let f90 = mix(specularFactor, 1.0, metallic);
-          let diffuseColor = base.rgb * (1.0 - metallic);
+          // KHR_materials_diffuse_transmission takes its share of the diffuse lobe; specular transmission overrides it.
+          let diffuseThrough = m.diffuseTransmission.w * diffuseThroughSample;
+          let diffuseColor = base.rgb * (1.0 - metallic) * (1.0 - diffuseThrough);
           let sheenColor = m.sheen.rgb * sheenColorSample;
           let sheenRoughness = m.sheen.w * sheenRoughnessSample;
           let sheenScale = 1.0 - max(sheenColor.r, max(sheenColor.g, sheenColor.b)) * 0.157;
@@ -158,30 +167,46 @@ internal static partial class WgslShaders
               lobe.irid = vec4f(iridescence(1.0, m.iridescence.y, clamp(dot(n, v), 1e-4, 1.0), thickness, f0), film);
             }
             var direct = vec3f(0.0);
+            // The transmitted light leaves through the front face: weight it by the dielectric transmittance at the view
+            // angle (as the glTF Sample Viewer does), and by the volume's attenuation through its thickness.
+            var through = vec3f(0.0);
+            if (diffuseThrough > 0.0) {
+              through = m.diffuseTransmission.rgb * diffuseThroughColorSample * diffuseThrough * (1.0 - metallic)
+                * (1.0 - m.specular.w * transmissionSample) * (vec3f(1.0) - fresnel(dielectric, specularFactor, dot(n, v)));
+              let thickness = m.has2.z * thicknessSample * in.scale;
+              if (m.volume.w < 1e29 && thickness > 0.0) { through *= pow(m.volume.rgb, vec3f(thickness / m.volume.w)); }
+            }
             let surface = Surface(n, coatN, v, diffuseColor, f0, f90, roughness, lobe, sheenColor, sheenRoughness, sheenScale, coatFresnel, coat,
-              coatRoughness);
+              coatRoughness, through);
+            // A backlit translucent point looks up its shadow from the lit side.
+            let translucent = diffuseThrough > 0.0;
             // Directional lights from the globals, then the local lights of this point's cluster. Transmissive casters tint
             // the light reaching other surfaces (a transmissive surface is not tinted by itself).
             let tinted = m.specular.w <= 0.0;
             let count = u32(g.params.z);
             for (var i = 0u; i < count; i++) {
-              direct += shade(surface, incident(g.lights[i], in.world, 1e-4), lightVisibility(i, in.world, geometric, tinted));
+              let light = incident(g.lights[i], in.world, 1e-4);
+              let side = select(geometric, -geometric, translucent && dot(geometric, light[0]) < 0.0);
+              direct += shade(surface, light, lightVisibility(i, in.world, side, tinted));
             }
             let range = localRange(in.world);
             for (var k = 0u; k < range.y; k++) {
               let light = localLight(range, k);
-              direct += shade(surface, incident(light, in.world, 1e-4), localVisibility(light, in.world, geometric, tinted));
+              let arriving = incident(light, in.world, 1e-4);
+              let side = select(geometric, -geometric, translucent && dot(geometric, arriving[0]) < 0.0);
+              direct += shade(surface, arriving, localVisibility(light, in.world, side, tinted));
             }
             var ambient: vec3f;
             if (g.ibl.z > 0.5) {
               ambient = ambientIbl(n, v, diffuseColor, f0, f90, roughness, lobe) * sheenScale;
               let irradiance = irradianceSH(rotateY(n, -g.ibl.w)) * g.ibl.x;
               ambient += sheenColor * irradiance * 0.3;
+              if (translucent) { ambient += through * irradianceSH(rotateY(-n, -g.ibl.w)) * g.ibl.x * sheenScale; }
               let coatReflection = textureSampleLevel(specularEnv, envSampler, rotateY(reflect(-v, coatN), -g.ibl.w), coatRoughness * g.ibl.y).rgb;
               ambient = ambient * (1.0 - coatFresnel) + coatReflection * coatFresnel * g.ibl.x;
             } else {
               let hemi = mix(g.groundColor.rgb, g.skyColor.rgb, n.y * 0.5 + 0.5);
-              ambient = hemi * diffuseColor;
+              ambient = hemi * diffuseColor + through * mix(g.groundColor.rgb, g.skyColor.rgb, 0.5 - n.y * 0.5);
             }
             if (m.has.w > 0.5) { ambient = ambient * mix(1.0, occSample, m.pbr.w); }
             color = direct + ambient;

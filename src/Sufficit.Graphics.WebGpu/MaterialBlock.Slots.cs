@@ -19,15 +19,15 @@ internal static partial class MaterialBlock
         5 => m.TransmissionTexture, 6 => m.ThicknessTexture, 7 => m.SpecularTexture, 8 => m.SpecularColorTexture,
         9 => m.ClearcoatTexture, 10 => m.ClearcoatRoughnessTexture, 11 => m.ClearcoatNormalTexture,
         12 => m.SheenColorTexture, 13 => m.SheenRoughnessTexture, 14 => m.IridescenceTexture, 15 => m.IridescenceThicknessTexture,
-        16 => m.AnisotropyTexture, 17 => m.GlossinessTexture,
+        16 => m.AnisotropyTexture, 17 => m.GlossinessTexture, 18 => m.DiffuseTransmissionTexture, 19 => m.DiffuseTransmissionColorTexture,
         _ => null
     };
 
     // Colour encoding a slot needs: 1 sRGB (colours), 2 linear (data), 0 either (only alpha is read).
     private static int Encoding(int slot) => slot switch
     {
-        0 or 4 or 8 or 12 => 1,
-        7 or 13 or 17 => 0,
+        0 or 4 or 8 or 12 or 19 => 1,
+        7 or 13 or 17 or 18 => 0,
         _ => 2
     };
 

@@ -24,11 +24,13 @@ internal static partial class WgslShaders
           sheen: vec4f,        // colour, roughness
           volume: vec4f,       // attenuation colour, attenuation distance (>= 1e30 means none)
           iridescence: vec4f,  // factor, film ior, thickness minimum and maximum (nm)
-          spare3: vec4f, spare4: vec4f, spare5: vec4f,
+          diffuseTransmission: vec4f, // colour, factor (KHR_materials_diffuse_transmission)
+          spare4: vec4f, spare5: vec4f,
           // base colour, metallic-roughness, normal, occlusion, emissive; transmission, thickness, specular, specular
           // colour, clear coat, clear coat roughness, clear coat normal, sheen colour, sheen roughness, iridescence,
-          // iridescence thickness, anisotropy, glossiness (specular-glossiness materials)
-          slots: array<TexSlot, 18>,
+          // iridescence thickness, anisotropy, glossiness (specular-glossiness materials), diffuse transmission, diffuse
+          // transmission colour
+          slots: array<TexSlot, 20>,
         };
 
         @group(0) @binding(0) var<uniform> g: Globals;

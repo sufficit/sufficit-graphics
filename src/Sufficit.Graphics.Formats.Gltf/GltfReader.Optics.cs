@@ -5,7 +5,7 @@ namespace Sufficit.Graphics.Formats.Gltf;
 
 public sealed partial class GltfReader
 {
-    // KHR_materials_iridescence, KHR_materials_anisotropy and KHR_materials_dispersion.
+    // KHR_materials_iridescence, KHR_materials_anisotropy, KHR_materials_dispersion and KHR_materials_diffuse_transmission.
     private void ReadOpticalExtensions(JsonElement element, Material material)
     {
         if (Extension(element, GltfExtensions.MaterialsIridescence) is { } iridescence)
@@ -25,5 +25,13 @@ public sealed partial class GltfReader
         }
         if (Extension(element, GltfExtensions.MaterialsDispersion) is { } dispersion)
             material.Dispersion = Float(dispersion, "dispersion", 0);
+        if (Extension(element, GltfExtensions.MaterialsDiffuseTransmission) is { } diffuse)
+        {
+            material.DiffuseTransmissionFactor = Float(diffuse, "diffuseTransmissionFactor", 0);
+            material.DiffuseTransmissionTexture = ReadTextureInfo(diffuse, "diffuseTransmissionTexture");
+            var color = Floats(diffuse, "diffuseTransmissionColorFactor", [1, 1, 1]);
+            material.DiffuseTransmissionColorFactor = new System.Numerics.Vector3(color[0], color[1], color[2]);
+            material.DiffuseTransmissionColorTexture = ReadTextureInfo(diffuse, "diffuseTransmissionColorTexture");
+        }
     }
 }

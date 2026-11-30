@@ -35,6 +35,8 @@ public static class GltfExtensions
     public const string MaterialsAnisotropy = "KHR_materials_anisotropy";
     /// <summary>Chromatic dispersion of refraction.</summary>
     public const string MaterialsDispersion = "KHR_materials_dispersion";
+    /// <summary>Diffuse transmission through thin translucent surfaces.</summary>
+    public const string MaterialsDiffuseTransmission = "KHR_materials_diffuse_transmission";
     /// <summary>Legacy specular-glossiness model, converted to metallic-roughness with KHR_materials_specular on read.</summary>
     public const string MaterialsPbrSpecularGlossiness = "KHR_materials_pbrSpecularGlossiness";
     /// <summary>Material variants: named sets of per-primitive materials (product colours and finishes).</summary>
@@ -53,6 +55,7 @@ public static class GltfExtensions
     {
         LightsPunctual, TextureTransform, MaterialsUnlit, EmissiveStrength, MeshQuantization, TextureWebp, TextureBasisu,
         MaterialsIor, MaterialsSpecular, MaterialsClearcoat, MaterialsSheen, MaterialsTransmission, MaterialsVolume, MeshoptCompression,
-        MaterialsPbrSpecularGlossiness, MaterialsIridescence, MaterialsAnisotropy, MaterialsDispersion, MaterialsVariants
+        MaterialsPbrSpecularGlossiness, MaterialsIridescence, MaterialsAnisotropy, MaterialsDispersion, MaterialsVariants,
+        MaterialsDiffuseTransmission
     };
 }

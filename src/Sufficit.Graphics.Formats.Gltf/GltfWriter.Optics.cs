@@ -5,7 +5,8 @@ namespace Sufficit.Graphics.Formats.Gltf;
 
 public sealed partial class GltfWriter
 {
-    // Body of KHR_materials_iridescence, KHR_materials_anisotropy or KHR_materials_dispersion (the caller opens it).
+    // Body of KHR_materials_iridescence, KHR_materials_anisotropy, KHR_materials_dispersion or
+    // KHR_materials_diffuse_transmission (the caller opens it).
     private void WriteOpticalExtension(Utf8JsonWriter w, string name, Material m)
     {
         switch (name)
@@ -22,6 +23,13 @@ public sealed partial class GltfWriter
                 w.WriteNumber("anisotropyStrength", m.AnisotropyStrength);
                 w.WriteNumber("anisotropyRotation", m.AnisotropyRotation);
                 WriteTextureInfo(w, "anisotropyTexture", m.AnisotropyTexture);
+                break;
+            case GltfExtensions.MaterialsDiffuseTransmission:
+                w.WriteNumber("diffuseTransmissionFactor", m.DiffuseTransmissionFactor);
+                WriteTextureInfo(w, "diffuseTransmissionTexture", m.DiffuseTransmissionTexture);
+                var color = m.DiffuseTransmissionColorFactor;
+                WriteArray(w, "diffuseTransmissionColorFactor", [color.X, color.Y, color.Z]);
+                WriteTextureInfo(w, "diffuseTransmissionColorTexture", m.DiffuseTransmissionColorTexture);
                 break;
             default:
                 w.WriteNumber("dispersion", m.Dispersion);

@@ -14,7 +14,7 @@ internal static partial class MaterialBlock
     /// Texture slots in shader order: the five core maps, then the KHR extension maps (see <see cref="Slot"/>). Extension
     /// slots share <see cref="UnitCount"/> texture units, assigned per material by <see cref="AssignUnits"/>.
     /// </summary>
-    internal const int SlotCount = 18;
+    internal const int SlotCount = 20;
     /// <summary>First float of the slot table.</summary>
     internal const int SlotTable = 64;
     internal const int Floats = SlotTable + SlotCount * 8;
@@ -43,6 +43,7 @@ internal static partial class MaterialBlock
         var (sin, cos) = MathF.SinCos(m.AnisotropyRotation);
         Set(data, 20, new Vector4(m.AnisotropyStrength, cos, sin, 0));
         Set(data, 48, new Vector4(m.IridescenceFactor, m.IridescenceIor, m.IridescenceThicknessMinimum, m.IridescenceThicknessMaximum));
+        Set(data, 52, new Vector4(m.DiffuseTransmissionColorFactor, Math.Clamp(m.DiffuseTransmissionFactor, 0, 1)));
         var scratch = Scratch.Get();
         AssignUnits(m, scratch.SlotUnit, scratch.UnitSlot, scratch.UnitNeed);
         var slotUnit = scratch.SlotUnit;

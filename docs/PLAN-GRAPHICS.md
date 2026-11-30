@@ -383,7 +383,30 @@ Published as a separate MIT repository so it can be shared publicly.
 - [ ] C20. Viewer gaps (opened 2026-11-30): gaps 3 and 4 of
   [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md) and lazy shadow maps.
   - [ ] V1. `EXT_mesh_gpu_instancing`.
-  - [ ] V2. `KHR_materials_diffuse_transmission`.
+  - [x] V2. `KHR_materials_diffuse_transmission` (2026-11-30). `Material.DiffuseTransmissionFactor`,
+    `DiffuseTransmissionTexture` (A), `DiffuseTransmissionColorFactor` and `DiffuseTransmissionColorTexture` (RGB, sRGB);
+    the reader accepts the extension (also when required) and the writer writes it. The material block carries colour
+    and factor in floats 52 to 55 and two more texture slots (18, 19: 20 slots), sharing the five extension units. WGSL,
+    after the glTF Sample Viewer: the diffuse lobe keeps `1 - factor`; light from behind adds a Lambertian BTDF in the
+    transmission colour, weighted by the dielectric share, `1 - transmission` (specular transmission wins) and the
+    transmittance at the view angle, attenuated by `KHR_materials_volume` through the thickness; image-based light adds
+    the irradiance from `-n` (the hemisphere fallback its opposite side). A backlit point looks its shadow up with the
+    normal offset towards the light (`-geometric`), so a thin sheet does not shadow its own transmission.
+    - Native (lavapipe): a blue sheet lit only by a sun behind it is black at factor 0 and orange (238, 117, 22) at
+      factor 1 with an orange transmission colour (`NativeDiffuseTransmissionTests`); the Teacup renders with no
+      validation message.
+    - Khronos samples (DiffuseTransmissionTest, Teacup, Plant; added to `fetch-samples.sh`) read and round-trip
+      (`GltfDiffuseTransmissionTests`). Rendered with `tools/fidelity/render.mjs` (lightroom HDR, fidelity preset):
+      the test chart goes from teal towards the white of the studio behind it as the factor grows, towards red with the
+      red colour factor, shows the stripes of the strength texture and the Khronos logo of the colour texture; the
+      Plant's leaves pick up the red of their colour texture where the studio lights them from behind.
+    - Render Fidelity has no diffuse transmission scenario, and its Sample Viewer harness needs a build that is not
+      available here, so there is no dB figure for these models. Regression check on six material scenarios: TransmissionTest
+      -14.61, DamagedHelmet -13.37, SheenChair -18.15, ClearCoatTest -10.44, DragonAttenuation -12.31,
+      TransmissionRoughnessTest -17.40 dB, identical to the previous run. Visual regression: all ten scenarios at 0.00.
+      Unit tier 684 in Debug and Release; Gpu and Samples 79 passed (8 Blender skipped) in Debug and Release.
+    - Limitation: the BTDF is lit by the punctual lights and the irradiance behind the surface; there is no subsurface
+      blur, as in the Sample Viewer.
   - [x] V3. Lazy shadow-map allocation (2026-11-30). `FrameBuilder.UpdateShadowResidency` decides per frame which shadow
     arrays the executors hold (`ShadowTarget`: cascades, spot, point, tint). An array is allocated on the first frame a
     pass draws into it, kept while idle for `ShadowReleaseFrames` (120, about two seconds, so a light leaving the view
