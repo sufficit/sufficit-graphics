@@ -306,6 +306,36 @@ The container is stopped and stays available for another run; the maintainer dec
 without use (from 2026-12-01). How to start, run and delete it is in `sufficit-servers/castrum-graphics-gpu-test/config.json`.
 The host was not changed.
 
+## Per-node cost of the frame builder (2026-11-29)
+
+The forest (2,000 trees, 4,000 parts) was bound by C#: 5.9 ms per frame with AOT even on the discrete GPU. Timing each
+phase (JIT, 300 frames) showed where it went: collection 36%, object entries 22%, shadow cascades 24%, structure check
+7%. Every frame repeated work that only changes with the structure: dictionary lookups for each part's pipeline (keyed
+by a tuple with a string), mesh, material, slot and morph offset, a walk up the parents for visibility and for the
+plant root, a node-name comparison for shadow casting, a sort of all parts per cascade, and a rebuilt and compared
+44-word entry for every part, moved or not.
+
+Changes (`c27bc75`, merge fixed in `22386a0`; `FrameBuilder.Parts.cs`): a part table rebuilt only on structure changes
+and material edits, already in batch order for the opaque pass and in shadow-batch order for the shadow passes (no
+per-frame sort); visibility per node computed with the world matrices; and entries skipped for rigid parts whose node
+did not move and whose wind did not change. 4 tests in `WebGpuPartTableTests` (a parent move resends its children, a
+wind change is sent without movement, a hidden node returns without a resend, a full frame resends everything, packets
+stay deterministic).
+
+| Measure | Before | After |
+|---|---|---|
+| Phases, JIT, 2,000 trees | 2.34 ms | 1.10 ms |
+| `FrameBenchmarkTests.ForestFrame`, Release | 4.4 ms | 1.5 ms |
+| Browser, interpreted WebAssembly, integrated GPU | 14.7 ms | 8.1 ms |
+
+Visual regression unchanged (mean difference 0.00 on all eight scenarios, including the glass shadows added the same
+evening); 490 tests pass in Debug and Release. The AOT build was not re-measured. What remains per frame is the
+structure check (a hash over every node), the frustum tests of the shadow cascades and the batch runs.
+
+Incident: `c27bc75` reached `main` with conflict markers in `FrameBuilder.cs` (a stash was popped over a concurrent
+commit and the result was committed without a build). CI failed on it; `22386a0` resolved the merge 6 minutes later.
+Lesson kept in the maintainer's notes: rebase committed work, never pop a stash over a pull, and build before every push.
+
 ## First consumer: Ultima's model preview (2026-11-29)
 
 Ultima (`sufficit-game-ultima`) uses the library in two places: `Sufficit.Graphics.Physics` for player balance, and the
