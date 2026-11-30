@@ -127,7 +127,7 @@ a file moves).
 | `Native/` | the desktop executor (`Sufficit.Graphics.WebGpu.Native`, KTX2/WebP decoding) |
 | `Physics/` | `Sufficit.Graphics.Physics` |
 | `Repository/` | repository rules: `SourceLayoutTests` (one class per file, 400 lines) and `TestCategoryTests` |
-| `Infrastructure/` | helpers: `PacketReader`, `TestScenes`, `GeometryMatch`, `NativeGpu`, `SampleAssets`, `RepositoryPaths`, `TestCategory`, `GpuCollection`; `Fakes/` holds test doubles |
+| `Infrastructure/` | helpers: `PacketReader`, `TestScenes`, `GeometryMatch`, `NativeGpu`, `SampleAssets`, `RepositoryPaths`, `TestCategory`, `GpuCollection`, `MemoryCollection` (classes measuring process-wide memory run alone); `Fakes/` holds test doubles |
 | `fixtures/` | small committed inputs (gltfpack outputs for meshopt) |
 
 To add a test:

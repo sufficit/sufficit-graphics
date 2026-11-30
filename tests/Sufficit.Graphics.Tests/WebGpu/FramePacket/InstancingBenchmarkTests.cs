@@ -7,6 +7,7 @@ namespace Sufficit.Graphics.Tests;
 // C20 V1: the same 10,000 trees as nodes and as instances of one node. Prints C# time per frame (still and orbiting),
 // allocations, packet sizes and the memory the scene and the builder hold.
 [Trait(TestCategory.Name, TestCategory.Benchmark)]
+[Collection(MemoryCollection.Name)]
 public partial class InstancingBenchmarkTests(ITestOutputHelper output)
 {
     private const int Trees = 10_000;
