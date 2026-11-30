@@ -41,6 +41,11 @@
     </header>
     <main class="view">
         <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" OnDiagnostic="Diagnosed" />
+        @if (_query.ContainsKey("stats"))
+        {
+            @* stats=1: the overlay (fps, timings, memory, diagnostics, debug-view picker); stats=open starts it expanded. *@
+            <WebGpuDiagnostics Renderer="_gpu" Expanded="@(_query.GetValueOrDefault("stats") == "open")" />
+        }
     </main>
     <footer class="status">
         @if (_error is not null) { <span class="error">@_error</span> }
@@ -352,7 +357,8 @@
             var prefix = _demo is not null
                 ? $"Balance: {_demo.State} · profile {_demo.Profile.Name} · margin {_demo.Margin * 100:0.0} cm · lean {_demo.Lean.Length() * 57.3:0.0}°"
                 : _status?.Split(" · fps")[0];
-            _status = $"{prefix} · fps {fps:0} · {engine}{(_picked is null ? "" : " · " + _picked)}{(_diagnostic is null ? "" : " · " + _diagnostic)}";
+            // "picked ..." stays last: tools/bench/gpu-bench.mjs reads it to the end of the line.
+            _status = $"{prefix} · fps {fps:0} · {engine}{(_diagnostic is null ? "" : " · " + _diagnostic)}{(_picked is null ? "" : " · " + _picked)}";
             StateHasChanged();
         }
     }

@@ -1,0 +1,149 @@
+@namespace Sufficit.Graphics.WebGpu
+@implements IAsyncDisposable
+@using System.Globalization
+
+@if (Renderer is not null)
+{
+    <div class="sg-diagnostics @Class" style="@(PanelStyle + Style)" role="status" aria-live="off">
+        <div style="display:flex;gap:.6em;align-items:center;cursor:pointer" @onclick="Toggle" title="@ToggleTitle">
+            <span>@ToggleMark</span>
+            <span>@Line</span>
+            @if (_errors > 0) { <span style="color:#ff8f8f;white-space:nowrap">@_errors @(_errors == 1 ? "error" : "errors")</span> }
+        </div>
+        @if (_expanded)
+        {
+            <div style="margin-top:.4em;display:grid;grid-template-columns:auto auto;gap:.1em .8em">
+                @if (_stats is { } s)
+                {
+                    <span>Adapter</span><span>@s.Adapter</span>
+                    <span>Draws</span><span>@s.Draws draws · @s.Instances instances · @s.UpdatedObjects objects updated</span>
+                    <span>Frame</span><span>@Kib(s.FrameBytes) KiB/frame · C# @Ms(s.CSharpMs) ms · JS @Ms(s.EncodeMs) ms</span>
+                    <span>Resources</span><span>@s.Resident resident · @s.Released released</span>
+                    @if (s.Memory is { } m)
+                    {
+                        <span>GPU memory</span><span>@Mib(m.Total) MiB (estimate)</span>
+                        <span></span><span>textures @Mib(m.Textures) · meshes @Mib(m.Meshes) · buffers @Mib(m.Buffers)</span>
+                        <span></span><span>targets @Mib(m.RenderTargets) · shadows @Mib(m.ShadowMaps) · environment @Mib(m.Environment)</span>
+                    }
+                }
+                @if (ShowControls)
+                {
+                    <label for="@_pickerId">Debug view</label>
+                    <select id="@_pickerId" style="font:inherit;color:inherit;background:#1f242c;border:1px solid #3a414c" @onchange="PickView">
+                        @foreach (var view in Views)
+                        {
+                            <option value="@view" selected="@(view == Renderer.Lighting.DebugView)">@view</option>
+                        }
+                    </select>
+                }
+            </div>
+            @if (_diagnostics.Count > 0)
+            {
+                <div style="margin-top:.4em;max-height:9em;overflow:auto">
+                    @for (var i = _diagnostics.Count - 1; i >= Math.Max(0, _diagnostics.Count - MaxDiagnostics); i--)
+                    {
+                        var d = _diagnostics[i];
+                        <div style="color:@Colour(d.Severity);overflow-wrap:anywhere">@d</div>
+                    }
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    private const string PanelStyle = "position:absolute;top:8px;left:8px;z-index:1;max-width:min(36rem,calc(100% - 16px));padding:.35em .6em;"
+        + "font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d7dbe2;background:rgba(14,17,22,.82);border-radius:4px;";
+    private static readonly DebugView[] Views = Enum.GetValues<DebugView>();
+    private static int _instances;
+    private readonly string _pickerId = $"sg-debug-view-{Interlocked.Increment(ref _instances)}";
+    private readonly CancellationTokenSource _stop = new();
+    private WebGpuRenderer? _polled;
+    private WebGpuStats? _stats;
+    private IReadOnlyList<WebGpuDiagnostic> _diagnostics = [];
+    private int _errors;
+    private bool _expanded;
+
+    /// <summary>The renderer to watch (from <c>&lt;WebGpuView OnReady&gt;</c>). Nothing is shown and nothing is polled while it is null.</summary>
+    [Parameter] public WebGpuRenderer? Renderer { get; set; }
+    /// <summary>How often the statistics are read. One second by default; each read is one JavaScript call.</summary>
+    [Parameter] public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(1);
+    /// <summary>Start expanded instead of as one line.</summary>
+    [Parameter] public bool Expanded { get; set; }
+    /// <summary>Show the debug-view picker (<see cref="SceneLighting.DebugView"/>) when expanded.</summary>
+    [Parameter] public bool ShowControls { get; set; } = true;
+    /// <summary>Diagnostics listed when expanded, newest first.</summary>
+    [Parameter] public int MaxDiagnostics { get; set; } = 8;
+    /// <summary>Extra CSS class of the panel.</summary>
+    [Parameter] public string? Class { get; set; }
+    /// <summary>Extra inline style, appended to the default (a translucent panel at the top left of the positioned parent).</summary>
+    [Parameter] public string? Style { get; set; }
+
+    /// <summary>The collapsed line: frame rate, draws, C# and JS milliseconds, packet size and memory.</summary>
+    private string Line => _stats is not { } s ? "Sufficit.Graphics: waiting for statistics"
+        : $"{s.Fps.ToString("0", CultureInfo.InvariantCulture)} fps · {s.Draws} draws · C# {Ms(s.CSharpMs)} ms · JS {Ms(s.EncodeMs)} ms · {Kib(s.FrameBytes)} KiB/frame"
+          + (s.Memory is { } m ? $" · {Mib(m.Total)} MiB" : "");
+
+    private string ToggleTitle => _expanded ? "Collapse" : "Expand";
+    private string ToggleMark => _expanded ? "▾" : "▸";
+    private void Toggle() => _expanded = !_expanded;
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => _expanded = Expanded;
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        if (Renderer is null || ReferenceEquals(Renderer, _polled)) return;
+        _polled = Renderer;
+        _ = PollAsync(Renderer, _stop.Token);
+    }
+
+    private async Task PollAsync(WebGpuRenderer renderer, CancellationToken stop)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        do
+        {
+            if (!ReferenceEquals(renderer, Renderer)) return;
+            try { _stats = await renderer.StatsAsync(); }
+            catch (Exception e) when (e is JSDisconnectedException or ObjectDisposedException or TaskCanceledException) { return; }
+            catch (JSException) { continue; }
+            if (stop.IsCancellationRequested) return;
+            _diagnostics = renderer.Diagnostics;
+            _errors = 0;
+            foreach (var d in _diagnostics) if (d.Severity == WebGpuDiagnosticSeverity.Error) _errors++;
+            StateHasChanged();
+        }
+        while (await WaitAsync(timer, stop));
+    }
+
+    private static async Task<bool> WaitAsync(PeriodicTimer timer, CancellationToken stop)
+    {
+        try { return await timer.WaitForNextTickAsync(stop); }
+        catch (OperationCanceledException) { return false; }
+    }
+
+    private void PickView(ChangeEventArgs e)
+    {
+        if (Renderer is not null && Enum.TryParse<DebugView>(e.Value?.ToString(), out var view)) Renderer.Lighting.DebugView = view;
+    }
+
+    private static string Colour(WebGpuDiagnosticSeverity severity) => severity switch
+    {
+        WebGpuDiagnosticSeverity.Error => "#ff8f8f",
+        WebGpuDiagnosticSeverity.Warning => "#ffd27f",
+        _ => "#9fb4c8"
+    };
+
+    private static string Ms(double ms) => ms.ToString("0.0", CultureInfo.InvariantCulture);
+    private static string Kib(int bytes) => (bytes / 1024.0).ToString("0.0", CultureInfo.InvariantCulture);
+    private static string Mib(long bytes) => (bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture);
+
+    /// <inheritdoc />
+    public ValueTask DisposeAsync()
+    {
+        _stop.Cancel();
+        _stop.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}
