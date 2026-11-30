@@ -67,5 +67,5 @@ public sealed partial class Material
     public Vector3 AttenuationColor { get; set; } = Vector3.One;
 
     /// <summary>Extensions or properties the importer kept but did not model.</summary>
-    public Dictionary<string, string> Extras { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> Extras { get; private set; } = new(StringComparer.Ordinal);
 }
