@@ -12,9 +12,10 @@ namespace Sufficit.Graphics.WebGpu.Native;
 public sealed partial class NativeRenderer : IDisposable
 {
     private readonly Instance _instance;
-    private readonly Adapter _adapter;
-    private readonly Device _device;
-    private readonly NativeExecutor _executor;
+    // Replaced together when a lost device is recreated (see RecoverDevice).
+    private Adapter _adapter;
+    private Device _device;
+    private NativeExecutor _executor;
     private readonly NativeRendererOptions _options;
     private readonly DiagnosticLog _log = new();
     private FrameBuilder? _frame;
@@ -34,27 +35,11 @@ public sealed partial class NativeRenderer : IDisposable
         var info = adapter.GetInfo();
         Adapter = string.Join(" | ", new[] { info.Vendor, info.Architecture, info.Device, info.Description, info.BackendType.ToString() }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
-        var log = _log;
-        // Compressed texture formats are optional features: ask for the ones of the C# table the adapter has (KTX2).
-        var features = CompressedTextureFormat.Preferred.Select(f => GpuEnums.FeatureOf(f.Feature)).Where(adapter.HasFeature).Distinct().ToList();
-        // GPU timing is optional too: asked for only when the options want it and the adapter has it.
-        if (options.GpuTiming && adapter.HasFeature(FeatureName.TimestampQuery)) features.Add(FeatureName.TimestampQuery);
-        _device = adapter.RequestDeviceSync(new DeviceDescriptor
-        {
-            RequiredFeatures = features.ToArray(),
-            DeviceLostCallback = (reason, message) =>
-            {
-                // Dispose destroys the device on purpose.
-                if (reason != DeviceLostReason.Destroyed) log.Report(NativeDiagnosticFacts.DeviceLost(reason.ToString(), System.Text.Encoding.UTF8.GetString(message)));
-            }
-        });
+        _device = CreateDevice(adapter);
         Lighting.ShadowMapSize = options.ShadowMapSize;
-        NativeExecutor? executor = null;
-        Scoped(() => executor = new NativeExecutor(_device, options.SampleCount, options.ShadowMapSize, _log));
-        _executor = executor!;
         var transcoder = options.Ktx2Transcoder;
         if (transcoder is null && options.Ktx2TranscoderFactory is { } factory) transcoder = _ownedTranscoder = factory();
-        _executor.Ktx2Transcoder = transcoder;
+        _executor = CreateExecutor(transcoder);
     }
 
     /// <summary>Adapter description: vendor, architecture, device, driver and backend.</summary>
@@ -102,17 +87,7 @@ public sealed partial class NativeRenderer : IDisposable
                 "The Dawn library could not be loaded. On Linux it needs libc++ (Debian and Ubuntu: apt install libc++1). " + e.Message, e);
         }
         var surface = window is { } handle ? CreateSurface(instance, handle) : null;
-        Adapter adapter;
-        try
-        {
-            adapter = instance.RequestAdapterSync(new RequestAdapterOptions
-            {
-                CompatibleSurface = surface!, ForceFallbackAdapter = options.ForceFallbackAdapter,
-                PowerPreference = options.HighPerformance ? PowerPreference.HighPerformance : PowerPreference.LowPower
-            });
-        }
-        catch (WebGPUException e) { throw new NativeGpuUnavailableException($"No WebGPU adapter: {e.Message}", e); }
-        return new NativeRenderer(instance, adapter, options, surface);
+        return new NativeRenderer(instance, RequestAdapter(instance, options, surface), options, surface);
     }
 
     /// <summary>Creates a renderer, or answers why none is available (no native library or no adapter).</summary>
@@ -139,6 +114,8 @@ public sealed partial class NativeRenderer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(scene);
         (_frame, _resources) = (null, null);
+        ProcessEvents();
+        if (_lost && DeviceRecoveryAttempts > 0) RecoverDevice();
         if (!_environmentUploaded || !ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
@@ -207,6 +184,8 @@ public sealed partial class NativeRenderer : IDisposable
     private void Frame(int width, int height, double seconds, Action finish)
     {
         if (_frame is not { } frame || _resources is not { } resources) throw new InvalidOperationException("Load a scene before rendering.");
+        ProcessEvents();
+        if (_lost && DeviceRecoveryAttempts > 0) RecoverDevice();
         Scene?.Weather.Advance(seconds);
         var (resized, uploaded) = (_size != (Math.Max(1, width), Math.Max(1, height)), _uploaded);
         _size = (Math.Max(1, width), Math.Max(1, height));

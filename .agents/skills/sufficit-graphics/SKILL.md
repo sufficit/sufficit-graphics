@@ -130,7 +130,10 @@ Work from the outside in.
    - `TextureDecodeFailed` (`ResourceId` is the texture id, `Detail` the MIME type; the texture is drawn white),
      `Ktx2Unavailable` (native renderer without `UseKtx2()`);
    - `FrameFailed`, `EnvironmentFailed` (the previous lighting stays), `SyncFramesUnavailable`;
-   - `MemoryBudgetExceeded` (the `MemoryBudget` option of the view or native options; once per crossing).
+   - `MemoryBudgetExceeded` (the `MemoryBudget` option of the view or native options; once per crossing);
+   - `DeviceRecovering`, `DeviceRestored`, `DeviceRecoveryFailed`: after `DeviceLost` both renderers recreate the device
+     and upload everything again (`DeviceRecoveryAttempts`, 3). Force it in the browser with
+     `window.__sufficitGraphicsWebGpu.loseDevice()`; natively the GPU test uses the internal `NativeRenderer.LoseDevice()`.
 
    The executor only reports raw facts; C# words them (`BrowserDiagnosticFacts`, `NativeDiagnosticFacts`). Repeats are
    raised once and counted. The browser console still has the same lines, and the viewer logs every diagnostic.

@@ -104,6 +104,13 @@ else
             }
             // The ray is cast only when the page listens for picks.
             if (OnPick.HasDelegate) _renderer.Picked += pick => _ = InvokeAsync(() => OnPick.InvokeAsync(pick));
+            // A lost device that could not be recreated: show why, as when WebGPU cannot start.
+            _renderer.RecoveryFailed += availability => _ = InvokeAsync(async () =>
+            {
+                _unavailable = availability;
+                StateHasChanged();
+                await OnUnavailable.InvokeAsync(availability);
+            });
             if (OnDiagnostic.HasDelegate)
             {
                 _renderer.Diagnostic += diagnostic => _ = InvokeAsync(() => OnDiagnostic.InvokeAsync(diagnostic));

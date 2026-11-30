@@ -19,7 +19,10 @@ public enum WebGpuDiagnosticCode
     OutOfMemory = 3,
     /// <summary>An internal error of the WebGPU implementation (for example a shader the driver could not compile).</summary>
     Internal = 4,
-    /// <summary>The device was lost (driver reset, GPU process crash). The view stops drawing; <see cref="WebGpuDiagnostic.Detail"/> holds the reason.</summary>
+    /// <summary>
+    /// The device was lost (driver reset, GPU process crash); <see cref="WebGpuDiagnostic.Detail"/> holds the reason. The
+    /// renderer then recreates the device (<see cref="DeviceRecovering"/>, <see cref="DeviceRestored"/>).
+    /// </summary>
     DeviceLost = 5,
     /// <summary>
     /// A texture could not be decoded or created; it is drawn white. <see cref="WebGpuDiagnostic.ResourceId"/> is the
@@ -39,4 +42,13 @@ public enum WebGpuDiagnosticCode
     /// renderer options. Raised again only after the estimate has dropped below the budget.
     /// </summary>
     MemoryBudgetExceeded = 11,
+    /// <summary>
+    /// After a <see cref="DeviceLost"/>, the renderer is creating a new device (one report per attempt, with the loss and
+    /// attempt numbers in the message).
+    /// </summary>
+    DeviceRecovering = 12,
+    /// <summary>A new device replaced a lost one; every resource is uploaded again and the next frame sends every object.</summary>
+    DeviceRestored = 13,
+    /// <summary>Every recovery attempt failed: the view stops drawing and shows why (<c>WebGpuView</c> switches to its unavailable panel).</summary>
+    DeviceRecoveryFailed = 14,
 }

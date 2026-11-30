@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (GPU timestamp queries per pass)
+// Last modified: 2026-11-30 (device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
@@ -115,6 +115,8 @@ class Executor {
     this.shadowPassBuffer = null;
     this.stats = { draws: 0, fps: 0, frameBytes: 0 };
     this.initTiming();
+    // A new executor (first start or after a lost device) has no object slots yet: its first packet must carry all of them.
+    this.needFull = true;
     this.input();
     this.loop();
   }
@@ -194,7 +196,10 @@ class Executor {
   input() {
     const canvas = this.canvas, orbit = this.options.interactive;
     let last = null, travelled = 0, button = 0;
-    canvas.addEventListener("pointerdown", (e) => { last = [e.clientX, e.clientY]; travelled = 0; button = e.button; canvas.setPointerCapture(e.pointerId); });
+    // Removed when this executor is abandoned after a lost device (its successor listens on the same canvas).
+    this.listening = new AbortController();
+    const signal = this.listening.signal;
+    canvas.addEventListener("pointerdown", (e) => { last = [e.clientX, e.clientY]; travelled = 0; button = e.button; canvas.setPointerCapture(e.pointerId); }, { signal });
     canvas.addEventListener("pointerup", (e) => {
       // A press released without dragging is a click: C# casts the ray and decides what was hit.
       if (last && travelled < 4) {
@@ -202,16 +207,16 @@ class Executor {
         if (r.width > 0 && r.height > 0) this.callbacks.invokeMethodAsync("OnClick", (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, button);
       }
       last = null;
-    });
-    canvas.addEventListener("pointercancel", () => { last = null; });
+    }, { signal });
+    canvas.addEventListener("pointercancel", () => { last = null; }, { signal });
     canvas.addEventListener("pointermove", (e) => {
       if (!last) return;
       const dx = e.clientX - last[0], dy = e.clientY - last[1];
       travelled += Math.abs(dx) + Math.abs(dy);
       if (orbit) this.callbacks.invokeMethodAsync("OnDrag", dx, dy);
       last = [e.clientX, e.clientY];
-    });
-    if (orbit) canvas.addEventListener("wheel", (e) => { e.preventDefault(); this.callbacks.invokeMethodAsync("OnWheel", e.deltaY); }, { passive: false });
+    }, { signal });
+    if (orbit) canvas.addEventListener("wheel", (e) => { e.preventDefault(); this.callbacks.invokeMethodAsync("OnWheel", e.deltaY); }, { passive: false, signal });
   }
 
   resize() {
@@ -738,10 +743,18 @@ class Executor {
     csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0, updatedObjects: this.stats.updated ?? 0,
     resident: [this.meshes, this.materials, this.textures].reduce((n, list) => n + list.filter(Boolean).length, 0), released: this.stats.released ?? 0 }; }
 
-  dispose() { this.disposed = true; cancelAnimationFrame(this.frameRequest); this.clear(); this.device.destroy(); }
+  // After a lost device: stop drawing and listening; the GPU objects went with the device.
+  abandon() { this.disposed = true; cancelAnimationFrame(this.frameRequest); this.listening?.abort(); }
+
+  // Test hook (window.__sufficitGraphicsWebGpu.loseDevice()): destroys the device as a driver reset would lose it, so the
+  // recovery path of C# (WebGpuRenderer recovery) can be exercised in a headless browser.
+  loseDevice() { this.device.destroy(); }
+
+  dispose() { this.listening?.abort(); this.disposed = true; cancelAnimationFrame(this.frameRequest); this.clear(); this.device.destroy(); }
 }
 
-export async function create(canvas, options, callbacks) {
+// Creates a device and an executor on the canvas (at start-up, and again by recover() after a lost device).
+async function start(canvas, options, callbacks) {
   if (!navigator.gpu) throw new Error("WebGPU is not available in this browser.");
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
   if (!adapter) throw new Error("No WebGPU adapter.");
@@ -755,7 +768,7 @@ export async function create(canvas, options, callbacks) {
   context.configure({ device, format, alphaMode: "opaque" });
   const executor = new Executor(device, adapter.info, canvas, context, format, options, callbacks);
   // Errors and device loss arrive as events after this synchronous setup, so nothing is missed. A device destroyed by
-  // dispose() is not a failure.
+  // dispose() is not a failure; any other loss is reported, and C# decides whether to recover (WebGpuRenderer).
   device.lost.then((info) => {
     if (executor.disposed) return;
     console.error("WebGPU device lost:", info.message);
@@ -768,15 +781,21 @@ export async function create(canvas, options, callbacks) {
     console.error(`WebGPU ${kind} error:`, error?.message);
     executor.report(kind, error?.message);
   });
+  // Keep the adapter reachable: when it is garbage collected the WebGPU instance can go away and the device is lost.
+  executor.gpuAdapter = adapter;
+  window.__sufficitGraphicsWebGpu = executor; // diagnostics hook
+  return executor;
+}
+
+export async function create(canvas, options, callbacks) {
+  let executor = await start(canvas, options, callbacks);
   // Synchronous frame exports exist only when .NET runs in this page (WebAssembly); otherwise every frame is asynchronous.
   try {
     const runtime = globalThis.getDotnetRuntime?.(0);
     const exported = runtime && await runtime.getAssemblyExports(options.assembly);
     executor.frames = options.exports.split(".").reduce((scope, name) => scope?.[name], exported) ?? null;
   } catch (e) { console.warn("Sufficit.Graphics: synchronous frames are unavailable, using asynchronous interop.", e); executor.frames = null; executor.report("sync-frames", e?.message ?? e); }
-  // Keep the adapter reachable: when it is garbage collected the WebGPU instance can go away and the device is lost.
-  executor.gpuAdapter = adapter;
-  // Thin wrapper so C# can call methods by name through IJSObjectReference.
+  // Thin wrapper so C# can call methods by name through IJSObjectReference; it always targets the current executor.
   const api = {
     createTexture: (...a) => executor.createTexture(...a),
     createMaterial: (...a) => executor.createMaterial(...a),
@@ -789,8 +808,14 @@ export async function create(canvas, options, callbacks) {
     release: (...a) => executor.release(...a),
     stats: () => executor.getStats(),
     timings: () => executor.getTimings(),
+    // After a lost device C# asks for a new device and executor on the same canvas, then uploads everything again.
+    recover: async () => {
+      const previous = executor;
+      previous.abandon();
+      executor = await start(canvas, options, callbacks);
+      executor.frames = previous.frames;
+    },
     dispose: () => executor.dispose(),
   };
-  window.__sufficitGraphicsWebGpu = executor; // diagnostics hook
   return api;
 }

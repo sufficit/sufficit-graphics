@@ -43,7 +43,8 @@ internal sealed partial class NativeExecutor : IDisposable
     private Buffer? _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _localLightBuffer, _clusterBuffer;
     private BindGroup? _bindGroup0, _bindGroup0Shadow, _bindGroup0Reflection, _shadowPassGroup, _tintPassGroup;
     private BindGroup[]? _outputGroup;
-    private bool _needFull;
+    // A new executor (first load or after a lost device) has no object slots: its first packet must carry all of them.
+    private bool _needFull = true;
 
     internal NativeExecutor(Device device, int sampleCount, int shadowMapSize, DiagnosticLog log)
     {

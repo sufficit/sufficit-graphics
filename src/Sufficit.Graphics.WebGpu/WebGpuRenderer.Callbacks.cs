@@ -62,8 +62,11 @@ public sealed partial class WebGpuRenderer
         /// <param name="column">WGSL column (shader messages).</param>
         /// <param name="count">Occurrences so far (the executor forwards repeats at powers of two).</param>
         [JSInvokable]
-        public void OnDiagnostic(string kind, string? message, string? detail = null, int resource = -1, int line = 0, int column = 0, int count = 1) =>
+        public void OnDiagnostic(string kind, string? message, string? detail = null, int resource = -1, int line = 0, int column = 0, int count = 1)
+        {
             Log.Report(BrowserDiagnosticFacts.From(kind, message, detail, resource, line, column), count);
+            if (kind == "device-lost") Owner?.DeviceLost();
+        }
 
         /// <summary>Annotation placements for the last frame (asynchronous path; see <see cref="FrameExports"/>).</summary>
         [JSInvokable]

@@ -24,6 +24,11 @@ public sealed class WebGpuViewOptions
     /// only after it has dropped below). Null (the default) or 0 disables the check. Nothing is evicted.
     /// </summary>
     public long? MemoryBudget { get; set; }
+    /// <summary>
+    /// Attempts to recreate a lost device (driver reset, GPU process crash) before giving up, waiting 0.25, 0.5, 1 s and
+    /// so on between them. 0 disables recovery: a lost device then leaves the canvas as it was.
+    /// </summary>
+    public int DeviceRecoveryAttempts { get; set; } = 3;
     /// <summary>Let the user orbit and zoom with pointer and wheel.</summary>
     public bool Interactive { get; set; } = true;
 }

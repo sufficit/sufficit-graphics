@@ -333,7 +333,27 @@ Published as a separate MIT repository so it can be shared publicly.
     tier 616 passed in Debug and Release (`FrameAllocationTests` included); GPU tier 28 passed in Debug and Release (5
     sample tests skipped there); samples tier 39 passed (8 Blender tests skipped); visual regression 10 of 10 at 0.00
     mean difference, the two new goldens reproduced on a second run.
-  - [ ] T2. Device-lost recovery: recreate the device, re-upload from `GpuResources`, send a full packet, bounded retries.
+  - [x] T2. Device-lost recovery: recreate the device, re-upload from `GpuResources`, send a full packet, bounded retries.
+    - Delivered (2026-11-30): C# decides. Browser: the executor reports `device-lost` (any reason except its own
+      dispose); `WebGpuRenderer` waits (`DeviceRecovery.Delay`: 0.25 s doubled, at most 4 s), reports
+      `DeviceRecovering` (12, info, loss and attempt numbers), calls the new `recover()` of the JS API (abandons the old
+      executor, aborts its pointer listeners, creates a new adapter, device and executor on the same canvas and keeps the
+      synchronous exports), resets the upload cursors and the uploaded environment so the next frame uploads everything
+      from `GpuResources`, and reports `DeviceRestored` (13). A new executor asks for a full packet on its first frame (both
+      executors). After `WebGpuViewOptions.DeviceRecoveryAttempts` (3; 0 disables) failures it reports
+      `DeviceRecoveryFailed` (14, error) and raises `RecoveryFailed`, and `<WebGpuView>` shows its unavailable panel.
+      Native: `NativeRenderer` recreates adapter, device and executor before the next `Load`, `Render` or `Present`
+      (surface configured again), uploads everything and reports the same codes; `DeviceRecoveryAttempts`, `DeviceLost`.
+      WebGPUSharp 0.5.8 completes the device's lost future but never calls `DeviceDescriptor.DeviceLostCallback`, so the
+      renderer polls that future without waiting (`WaitAny` with timeout 0) once per frame; the native loss reason is
+      therefore reported as `Unknown`.
+    - Evidence: `DeviceRecoveryTests` (back-off, wording, codes), `WebGpuDiagnosticTests` (codes 12 to 14), the GPU test
+      `NativeDeviceRecoveryTests` on RADV (destroying the device gives `DeviceLost`, `DeviceRecovering`, `DeviceRestored`,
+      the next image equals the one before at mean difference 0.00, and timestamps keep working), and headless Chrome
+      (SwiftShader): `window.__sufficitGraphicsWebGpu.loseDevice()` on DamagedHelmet logged `DeviceLost (destroyed)`,
+      `DeviceRecovering (loss 1, attempt 1 of 3)` and `DeviceRestored`, and the screenshot afterwards showed the helmet
+      with its textures, IBL and shadow. Not exercised: the failure path in a browser (every attempt failing) and a real
+      driver reset.
   - [ ] T7. `Meter` and `ActivitySource` named `Sufficit.Graphics` (frame build, GPU time, uploads, loads, decoders,
     native renders), allocation-free on steady frames.
   - [ ] T8. GPU object labels and per-pass debug groups; `NativeRenderer.CaptureNextFrame` through the RenderDoc API.

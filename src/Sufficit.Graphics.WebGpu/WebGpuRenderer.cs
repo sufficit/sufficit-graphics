@@ -156,6 +156,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         Live.Remove(_id);
+        _disposed = true;
         try
         {
             await _handle.InvokeVoidAsync("dispose");
