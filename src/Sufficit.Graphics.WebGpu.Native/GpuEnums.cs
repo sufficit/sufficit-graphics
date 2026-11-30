@@ -13,7 +13,8 @@ internal static class GpuEnums
         "depth32float" => TextureFormat.Depth32Float,
         "depth24plus" => TextureFormat.Depth24Plus,
         "depth16unorm" => TextureFormat.Depth16Unorm,
-        _ => throw new NotSupportedException($"Depth format {format} is not mapped.")
+        "rgba8unorm" => TextureFormat.RGBA8Unorm,
+        _ => throw new NotSupportedException($"Texture format {format} is not mapped.")
     };
 
     internal static CompareFunction CompareOf(string compare) => compare switch

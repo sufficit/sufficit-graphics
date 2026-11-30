@@ -68,8 +68,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             CompressedTextures = CompressedTextureFormat.Preferred,
             // C# decides the scene depth convention: reverse-Z in a float buffer.
             Depth = new { Format = FrameBuilder.DepthFormat, Compare = FrameBuilder.DepthCompare, Clear = FrameBuilder.DepthClear },
-            // And the shadow map formats: 16-bit cascades, 32-bit float for spot and point lights.
-            ShadowFormats = new { Cascade = FrameBuilder.CascadeShadowFormat, Local = FrameBuilder.LocalShadowFormat },
+            // And the shadow map formats: 16-bit cascades, 32-bit float for spot and point lights, rgba8 transmissive tint.
+            ShadowFormats = new { Cascade = FrameBuilder.CascadeShadowFormat, Local = FrameBuilder.LocalShadowFormat, Tint = FrameBuilder.TintShadowFormat },
             Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, Output = WgslShaders.Output(options.SampleCount > 1), WgslShaders.Equirect, WgslShaders.Prefilter,
                 Water = WgslShaders.Water(options.SampleCount > 1), WgslShaders.Rain, WgslShaders.Bloom }
         }, callbacks);

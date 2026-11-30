@@ -5,7 +5,7 @@
 set -euo pipefail
 target="$1/models"
 mkdir -p "$target"
-for model in DamagedHelmet ClearCoatCarPaint AlphaBlendModeTest; do
+for model in DamagedHelmet ClearCoatCarPaint AlphaBlendModeTest DispersionTest; do
   [ -f "$target/$model.glb" ] || curl -sfL -o "$target/$model.glb" \
     "https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/$model/glTF-Binary/$model.glb"
 done

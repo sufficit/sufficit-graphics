@@ -22,11 +22,13 @@ internal sealed partial class NativeExecutor : IDisposable
     private readonly TextureFormat _depthFormat;
     private readonly CompareFunction _depthCompare;
     private readonly ShaderModule _module, _mipModule, _outputModule;
-    private readonly BindGroupLayout _layout0, _layout1, _layout2;
+    private readonly BindGroupLayout _layout0, _layout1, _layout2, _layout2Tint;
     private readonly PipelineLayout _pipelineLayout, _shadowPipelineLayout;
     private readonly RenderPipeline _outputPipeline;
     private readonly TextureFormat _cascadeFormat, _localFormat;
     private readonly RenderPipeline[] _cascadePipelines, _localPipelines;
+    private readonly TextureFormat _tintFormat;
+    private readonly RenderPipeline _tintPipeline;
     private readonly Sampler _envSampler, _shadowSampler, _defaultSampler;
     private readonly Texture _shadowStandIn;
     private readonly TextureView _white, _flatNormal;
@@ -34,8 +36,12 @@ internal sealed partial class NativeExecutor : IDisposable
     private Buffer _globalsBuffer, _morphBuffer;
     private Texture _envCube, _envLut;
     private Texture? _shadowMap, _pointShadowMap, _spotShadowMap;
+    private Texture? _tintMap;
+    private Buffer _tintBuffer;
+    private bool _tintActive;
+    private int _shadowPassCapacity;
     private Buffer? _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _localLightBuffer, _clusterBuffer;
-    private BindGroup? _bindGroup0, _bindGroup0Shadow, _bindGroup0Reflection, _shadowPassGroup;
+    private BindGroup? _bindGroup0, _bindGroup0Shadow, _bindGroup0Reflection, _shadowPassGroup, _tintPassGroup;
     private BindGroup[]? _outputGroup;
     private bool _needFull;
 
@@ -62,7 +68,9 @@ internal sealed partial class NativeExecutor : IDisposable
                 TextureEntry(12, TextureSampleType.Depth, TextureViewDimension.D2Array),
                 TextureEntry(13, TextureSampleType.Depth, TextureViewDimension.D2Array),
                 // Local lights and their clusters (C# builds both; see LightClusters).
-                FragmentStorageEntry(14), FragmentStorageEntry(15)]
+                FragmentStorageEntry(14), FragmentStorageEntry(15),
+                // Transmissive shadows: the tint table and layers (see TintPass).
+                FragmentStorageEntry(16)]
         });
         _envSampler = CreateSampler(FilterMode.Linear, AddressMode.ClampToEdge, AddressMode.ClampToEdge);
         _envCube = CreateTexture(1, 1, 6, Hdr, TextureUsage.TextureBinding);
@@ -104,6 +112,21 @@ internal sealed partial class NativeExecutor : IDisposable
             }]
         });
         _shadowPipelineLayout = device.CreatePipelineLayout(new PipelineLayoutDescriptor { BindGroupLayouts = [_layout0, _layout1, _layout2] });
+        // Tint passes also read their packet entry (opaque map and layer), in the second half of the pass buffer.
+        _layout2Tint = device.CreateBindGroupLayout(new BindGroupLayoutDescriptor
+        {
+            Entries = [
+                new BindGroupLayoutEntry
+                {
+                    Binding = 0, Visibility = ShaderStage.Vertex,
+                    Buffer = new BufferBindingLayout { Type = BufferBindingType.Uniform, HasDynamicOffset = true, MinBindingSize = 64 }
+                },
+                new BindGroupLayoutEntry
+                {
+                    Binding = 1, Visibility = ShaderStage.Fragment,
+                    Buffer = new BufferBindingLayout { Type = BufferBindingType.Uniform, HasDynamicOffset = true, MinBindingSize = 16 }
+                }]
+        });
         _white = Solid(255, 255, 255, 255);
         _flatNormal = Solid(128, 128, 255, 255);
         _defaultSampler = CreateSampler(FilterMode.Linear, AddressMode.Repeat, AddressMode.Repeat);
@@ -114,6 +137,10 @@ internal sealed partial class NativeExecutor : IDisposable
         _cascadePipelines = [ShadowPipeline("vsShadow", null, _cascadeFormat), ShadowPipeline("vsShadowMasked", "fsShadowMasked", _cascadeFormat)];
         _localPipelines = _localFormat == _cascadeFormat ? _cascadePipelines
             : [ShadowPipeline("vsShadow", null, _localFormat), ShadowPipeline("vsShadowMasked", "fsShadowMasked", _localFormat)];
+        // Transmissive casters multiply the light they let through into a colour layer cleared to white.
+        _tintFormat = GpuEnums.TextureFormatOf(FrameBuilder.TintShadowFormat);
+        _tintPipeline = TintPipeline();
+        _tintBuffer = CreateBuffer(256, BufferUsage.Storage | BufferUsage.CopyDst);
     }
 
     /// <summary>Draw calls of the last frame (main, shadow, mirror and water).</summary>
@@ -150,9 +177,9 @@ internal sealed partial class NativeExecutor : IDisposable
         Clear();
         _target?.Destroy();
         _target = null;
-        foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _spotShadowMap, _shadowStandIn }) texture?.Destroy();
+        foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _spotShadowMap, _shadowStandIn, _tintMap }) texture?.Destroy();
         foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals,
-            _localLightBuffer, _clusterBuffer })
+            _localLightBuffer, _clusterBuffer, _tintBuffer })
             buffer?.Destroy();
     }
 }

@@ -45,7 +45,9 @@ class Executor {
       { binding: 13, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "depth", viewDimension: "2d-array" } },
       // Local lights and their clusters (C# builds both; see LightClusters).
       { binding: 14, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } },
-      { binding: 15, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } }] });
+      { binding: 15, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } },
+      // Transmissive shadows: the tint table and layers (see tintPasses).
+      { binding: 16, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } }] });
     // Scene depth as decided by C# (reverse-Z: float depth, cleared to the far value, "greater" test).
     this.depthState = options.depth;
     this.envSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
@@ -72,6 +74,10 @@ class Executor {
     this.layout2 = device.createBindGroupLayout({ entries: [
       { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: 64 } }] });
     this.shadowPipelineLayout = device.createPipelineLayout({ bindGroupLayouts: [this.layout0, this.layout1, this.layout2] });
+    // Tint passes also read their packet entry (opaque map and layer), in the second half of the pass buffer.
+    this.layout2Tint = device.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: GPUShaderStage.VERTEX, buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: 64 } },
+      { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: 16 } }] });
     const solid = (rgba) => { const t = device.createTexture({ size: [1, 1], format: "rgba8unorm", usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
       device.queue.writeTexture({ texture: t }, new Uint8Array(rgba), { bytesPerRow: 4 }, [1, 1]); return t.createView(); };
     this.white = solid([255, 255, 255, 255]);
@@ -95,6 +101,14 @@ class Executor {
         depthStencil: { format, depthWriteEnabled: true, depthCompare: "less" } })];
     this.shadowPipelines = { [this.shadowFormats.cascade]: shadowPipelines(this.shadowFormats.cascade) };
     this.shadowPipelines[this.shadowFormats.local] ??= shadowPipelines(this.shadowFormats.local);
+    // Transmissive casters multiply the light they let through into a colour layer cleared to white.
+    const multiply = { srcFactor: "zero", dstFactor: "src" };
+    this.tintPipeline = device.createRenderPipeline({ layout: device.createPipelineLayout({ bindGroupLayouts: [this.layout0, this.layout1, this.layout2Tint] }),
+      vertex: { module: this.module, entryPoint: "vsShadowTint", buffers: this.vertexLayout() },
+      fragment: { module: this.module, entryPoint: "fsShadowTint", targets: [{ format: this.shadowFormats.tint, blend: { color: multiply, alpha: multiply } }] },
+      primitive: { topology: "triangle-list", cullMode: "none" } });
+    this.tintMap = null; this.tintActive = false;
+    this.tintBuffer = device.createBuffer({ size: 256, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.shadowPassBuffer = null;
     this.stats = { draws: 0, fps: 0, frameBytes: 0 };
     this.input();
@@ -333,6 +347,39 @@ class Executor {
     return o;
   }
 
+  // Transmissive shadows: tint layers sized from the header, and the buffer the scene shader reads them from (table, then
+  // the layers row by row). A replaced buffer rebuilds the scene bind groups.
+  tintTargets(size, layers, TINT_TABLE) {
+    if (!layers) return false;
+    if (!this.tintMap || this.tintMap.width !== size || this.tintMap.depthOrArrayLayers < layers) {
+      this.tintMap?.destroy();
+      this.tintMap = this.device.createTexture({ size: [size, size, layers], format: this.shadowFormats.tint, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    }
+    const bytes = TINT_TABLE * 4 + this.tintMap.depthOrArrayLayers * size * size * 4;
+    if (this.tintBuffer.size >= bytes) return false;
+    this.tintBuffer.destroy();
+    this.tintBuffer = this.device.createBuffer({ size: bytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+    return true;
+  }
+
+  // Draws one shadow pass's transmissive casters into its tint layer (they test against the opaque maps in the shader).
+  tintPass(encoder, target, pass, words, o, count, SHADOW_DRAW) {
+    const tint = encoder.beginRenderPass({ colorAttachments: [{ view: target, clearValue: { r: 1, g: 1, b: 1, a: 1 }, loadOp: "clear", storeOp: "store" }] });
+    tint.setPipeline(this.tintPipeline);
+    tint.setBindGroup(0, this.bindGroup0);
+    tint.setBindGroup(2, this.tintPassGroup, [pass * 256, pass * 256]);
+    for (let i = 0; i < count; i++, o += SHADOW_DRAW) {
+      const [m, mat, first, instances] = [words[o + 1], words[o + 2], words[o + 3], words[o + 4]];
+      tint.setBindGroup(1, this.materials[mat]);
+      const g = this.meshes[m];
+      g.vertex.forEach((b, slot) => tint.setVertexBuffer(slot, b));
+      tint.setIndexBuffer(g.index, "uint32");
+      tint.drawIndexed(g.indexCount, instances, 0, 0, first);
+    }
+    tint.end();
+    return o;
+  }
+
   ensureStorage(name, size) {
     const current = this[name];
     if (current && current.size >= size) return false;
@@ -373,16 +420,25 @@ class Executor {
     // Local lights and cluster words come last; a section of size 0 means "unchanged, keep the previous copy".
     const [localLights, LIGHT, clusterWords] = [words[30], words[31], words[32]];
     const lightOffset = waterOffset + waters * WATER * 4, clusterOffset = lightOffset + localLights * LIGHT * 4;
+    // Transmissive shadows come last, only when a pass has tint layers: per-pass entries, the table, then the tint draws.
+    const [tintLayers, tintSize, tintDraws, TINT_PASS, TINT_TABLE] = [words[33], words[34], words[35], words[36], words[37]];
+    const tintOffset = clusterOffset + clusterWords * 4, tintTableOffset = tintOffset + passes * TINT_PASS * 4;
+    const tintDrawOffset = tintTableOffset + TINT_TABLE * 4;
     const device = this.device;
     device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
     if (mirrored) device.queue.writeBuffer(this.reflectionGlobals, 0, packet, (HEADER + GLOBALS) * 4, GLOBALS * 4);
-    // Pass matrices at 256-byte steps (dynamic uniform offset alignment).
-    if (!this.shadowPassBuffer || this.shadowPassBuffer.size < Math.max(1, passes) * 256) {
+    // Pass matrices at 256-byte steps (dynamic uniform offset alignment); the second half holds the tint pass entries.
+    if (!this.shadowPassBuffer || this.shadowPassCapacity < Math.max(1, passes)) {
       this.shadowPassBuffer?.destroy();
-      this.shadowPassBuffer = device.createBuffer({ size: Math.max(1, passes) * 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      this.shadowPassCapacity = Math.max(1, passes);
+      this.shadowPassBuffer = device.createBuffer({ size: this.shadowPassCapacity * 512, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
       this.shadowPassGroup = device.createBindGroup({ layout: this.layout2, entries: [{ binding: 0, resource: { buffer: this.shadowPassBuffer, size: 64 } }] });
+      this.tintPassGroup = device.createBindGroup({ layout: this.layout2Tint, entries: [{ binding: 0, resource: { buffer: this.shadowPassBuffer, size: 64 } },
+        { binding: 1, resource: { buffer: this.shadowPassBuffer, offset: this.shadowPassCapacity * 256, size: 16 } }] });
     }
     for (let i = 0; i < passes; i++) device.queue.writeBuffer(this.shadowPassBuffer, i * 256, packet, passOffset + i * 64, 64);
+    if (tintLayers) for (let i = 0; i < passes; i++)
+      device.queue.writeBuffer(this.shadowPassBuffer, (this.shadowPassCapacity + i) * 256, packet, tintOffset + i * TINT_PASS * 4, 16);
     // The object buffer holds every slot; C# picks the capacity and resends all slots when it changes.
     const slotsBytes = capacity * OBJECT * 4;
     let grew = false;
@@ -397,6 +453,7 @@ class Executor {
     // The output pass (fog) also reads the light buffers: rebuild its bind group when they are replaced.
     const lightsGrew = this.ensureStorage("localLightBuffer", Math.max(1, localLights) * LIGHT * 4) | this.ensureStorage("clusterBuffer", Math.max(1, clusterWords) * 4);
     if (lightsGrew) { grew = true; this.outputGroup = null; }
+    if (this.tintTargets(tintSize, tintLayers, TINT_TABLE)) grew = true;
     if (grew || !this.bindGroup0) {
       const entries = (globals, shadowView, pointView, spotView) => [
         { binding: 0, resource: { buffer: globals } }, { binding: 1, resource: { buffer: this.objectBuffer } },
@@ -405,7 +462,8 @@ class Executor {
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
         { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } },
         { binding: 11, resource: this.sceneColor.createView() }, { binding: 12, resource: pointView }, { binding: 13, resource: spotView },
-        { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }];
+        { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } },
+        { binding: 16, resource: { buffer: this.tintBuffer } }];
       const shadowArray = this.shadowMap.createView({ dimension: "2d-array" });
       const pointArray = this.pointShadowMap.createView({ dimension: "2d-array" });
       const spotArray = this.spotShadowMap.createView({ dimension: "2d-array" });
@@ -424,6 +482,10 @@ class Executor {
     if (instanceCount) device.queue.writeBuffer(this.instanceBuffer, 0, packet, instanceOffset, instanceCount * 4);
     if (localLights) device.queue.writeBuffer(this.localLightBuffer, 0, packet, lightOffset, localLights * LIGHT * 4);
     if (clusterWords) device.queue.writeBuffer(this.clusterBuffer, 0, packet, clusterOffset, clusterWords * 4);
+    // The tint table goes with every frame that has tint layers; a frame without them clears it once.
+    if (tintLayers) device.queue.writeBuffer(this.tintBuffer, 0, packet, tintTableOffset, TINT_TABLE * 4);
+    else if (this.tintActive) device.queue.writeBuffer(this.tintBuffer, 0, new Uint32Array(TINT_TABLE));
+    this.tintActive = tintLayers > 0;
 
     const encoder = device.createCommandEncoder();
     // One depth pass per cascade into its layer of the cascade array, one per spot light into the spot array, then one per
@@ -434,6 +496,15 @@ class Executor {
         : layer(this.pointShadowMap, c - cascades - spots);
       const pipelines = this.shadowPipelines[c < cascades ? this.shadowFormats.cascade : this.shadowFormats.local];
       o = this.shadowPass(encoder, target, pipelines, c, words, o, words[shadowOffset / 4 + c], SHADOW_DRAW);
+    }
+    // After every depth pass: the transmissive casters of each pass with a tint layer, then one copy of the layers.
+    if (tintLayers) {
+      for (let c = 0, o = tintDrawOffset / 4; c < passes; c++) {
+        const entry = tintOffset / 4 + c * TINT_PASS;
+        if (words[entry]) o = this.tintPass(encoder, layer(this.tintMap, words[entry + 1]), c, words, o, words[entry], SHADOW_DRAW);
+      }
+      encoder.copyTextureToBuffer({ texture: this.tintMap }, { buffer: this.tintBuffer, offset: TINT_TABLE * 4, bytesPerRow: tintSize * 4, rowsPerImage: tintSize },
+        [tintSize, tintSize, tintLayers]);
     }
     if (mirrored) reflectionPass(this, encoder, words, reflectionOffset / 4, reflectionDraws, DRAW);
 
@@ -480,7 +551,7 @@ class Executor {
     // Per-pass uniform buffers of this frame are released once the GPU is done with them.
     const used = this.frameBuffers; this.frameBuffers = [];
     if (used.length) device.queue.onSubmittedWorkDone().then(() => used.forEach((b) => b.destroy()));
-    this.stats.draws = draws + shadowDraws + reflectionDraws + waters;
+    this.stats.draws = draws + shadowDraws + reflectionDraws + waters + (tintLayers ? tintDraws : 0);
     this.stats.instances = words[7];
     this.stats.frameBytes = packet.byteLength;
     this.stats.updated = objects;

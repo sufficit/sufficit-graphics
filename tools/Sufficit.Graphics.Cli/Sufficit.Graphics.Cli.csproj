@@ -21,5 +21,6 @@
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/ForestDemo.cs" Link="Demos/ForestDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/NightDemo.cs" Link="Demos/NightDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/LakeDemo.cs" Link="Demos/LakeDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/GlassDemo.cs" Link="Demos/GlassDemo.cs" />
   </ItemGroup>
 </Project>

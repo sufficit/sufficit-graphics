@@ -113,9 +113,9 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   flags: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
   validation errors.
-- Viewer query options: `demo=live|forest|lake|night|lights` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
+- Viewer query options: `demo=live|forest|lake|night|lights|glass` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
-  cost experiments (`shadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
+  cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, resident and released GPU resources, packet size and the C#/JS time per frame.
 - Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--shots <dir>]` prints
   adapter, frames per second, draws and C#/JS milliseconds per scenario, and clicks the canvas to check picking. On
@@ -133,7 +133,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   `tools/fidelity/render.mjs` is our renderer for the Khronos generator (command protocol; black and white captures
   give the transparent background), `render-all.mjs` runs every scenario in parallel, and `tools/fidelity/score.mjs`
   scores goldens with the generator's metric. Latest results: [docs/FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md).
-- Native: `dotnet run --project tools/Sufficit.Graphics.Cli -- render <model.glb|demo:forest|demo:night|demo:lake> out.png`
+- Native: `dotnet run --project tools/Sufficit.Graphics.Cli -- render <model.glb|demo:forest|demo:night|demo:lake|demo:glass> out.png`
   with the viewer's options (`--preset fidelity --radius 3 --fov 45`, `--compare <golden.png>` prints the visual-test
   metric). Dawn needs libc++ on Linux (`apt install libc++1`); `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`
   forces Mesa's CPU lavapipe. `NativeRenderer.Messages` lists WGSL and validation errors (error scopes; Dawn's

@@ -127,8 +127,23 @@ Published as a separate MIT repository so it can be shared publicly.
   KHR_materials_pbrSpecularGlossiness converted to metallic-roughness with KHR_materials_specular; iridescence,
   anisotropy and dispersion; a mip chain of the opaque-scene copy for rough transmission; the SpecularTest dielectric
   brightness (the IBL Fresnel rise now scales with F90). Transmissive shadows moved to C15l.
-- [ ] C15l. Transmissive shadows: transmissive casters are skipped by the shadow passes; they should cast a tinted,
-  partial shadow.
+- [x] C15l. Transmissive shadows (2026-11-29): transmissive casters (KHR_materials_transmission, with volume
+  attenuation) cast coloured, partial shadows from the cascades, spot lights and point lights.
+  - They stay out of the depth passes. After them, each shadow pass that a transmissive caster reaches draws it into a
+    tint layer (`rgba8unorm`, `SceneLighting.TransmissiveShadowMapSize`, default 512, cleared to white, multiplicative
+    blend). The fragment keeps base colour times transmission times Beer attenuation over the thickness, less the Fresnel
+    loss per interface; a closed surface carries the square root per face (two faces per wall), a double-sided sheet
+    carries all of it. It only counts where the caster is in front of the opaque depth map of the same pass (a
+    comparison sample, so the receiver lit by the depth map is the surface behind it).
+  - The scene shader already uses the 16 sampled textures WebGPU guarantees, so the layers reach it through a storage
+    buffer: the executor copies them after the tint passes, behind a 64-word table (shadow pass slot to layer, the size
+    in the last word). Receivers multiply the depth visibility by four bilinear taps of the layer; transmissive surfaces
+    and the fog and water passes keep the plain depth shadow.
+  - C# decides which passes get layers, the slots, the batching and the per-pass map to test against. The packet header
+    grows from 34 to 38 words (33 tint layers, 34 layer size, 35 tint draws, 36 pass entry size, 37 table size); the tint
+    section comes last and only when a pass has a layer. `SceneLighting.TransmissiveShadows = false` restores the old
+    behaviour (no shadow). Both executors replay it; viewer `demo=glass` and `tshadows=0`, CLI `demo:glass`,
+    `--tshadows 0`.
 - [x] C15f. R5: cascaded shadow maps.
   - Directional lights get up to 4 cascades (default 3, 80 m) with the practical split, bounding-sphere
     orthographic projections snapped to texels, per-cascade caster culling and globals, and a 16-bit depth array.
@@ -451,6 +466,39 @@ Published as a separate MIT repository so it can be shared publicly.
   - Limitations: lights without a range are cut where their falloff drops below 0.005 (they used to reach everywhere);
     at most 255 lights per cluster; the cluster grid is resent whenever the camera moves (about 30 KiB); the mirror pass
     loops over every local light; fog in the many-lights scene shows the same dithering as before.
+- C15l (2026-11-29):
+  - `demo=glass` (sun, spot and point light over a light floor): the amber sphere (thickness 1 m, attenuation
+    (1, 0.55, 0.15) at 0.6 m) casts an orange shadow, the double-sided blue pane a blue one, the green capsule a green
+    sun shadow and a green spot-light pool, the lantern a faint warm cone through the sphere; the opaque crate keeps its
+    grey shadow. With `tshadows=0` the glass casts nothing, as before. New visual golden `glass-shadows`; the native
+    render (lavapipe) of the same view differs from it by 0.06 mean, 0.01% of pixels.
+  - Khronos models under the default sun (native renders, not committed): DragonAttenuation casts a light orange shadow
+    on the backdrop; the TransmissionTest spheres and the GlassHurricaneCandleHolder tint what is behind them, and the
+    candle inside the holder is lit through the glass. The coloured shadows are soft: a 512 layer over the first cascade
+    is coarser than the 2048 depth map, and the four-tap lookup blurs its steps.
+  - Render Fidelity (shadows are off in that preset) is unchanged: TransmissionTest -14.61, TransmissionRoughnessTest
+    -17.40, GlassHurricaneCandleHolder -7.30, GlassVaseFlowers -10.05, DragonAttenuation -12.31, MosquitoInAmber -16.60,
+    AttenuationTest -18.77 dB, the same as the C15e run.
+  - Cost: one draw per transmissive caster per reached pass (the glass demo goes from 20 to 36 draws and from 4.7 to
+    5.5 KiB per frame; C# time unchanged within noise, 2.4 to 2.7 ms interpreted), one colour pass per tinted shadow
+    pass, one buffer copy, and 1 MiB of texture plus 1 MiB of buffer per tint layer at 512. Tint passes add no
+    allocation per frame (test). Scenes without transmissive casters send no tint section and run no tint pass.
+  - Tests: 484 pass and 53 skip in Debug and Release (CI case); the native GPU tests pass on lavapipe with
+    `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (the `Everything` scene replays tint passes without validation messages; the
+    DamagedHelmet parity holds). Visual regression: all 8 scenarios 0.00 after writing the two new goldens.
+  - Limitations: refraction does not bend or focus the shadow (no caustics); a transmissive surface does not receive
+    the tint of other transmissive casters; alpha-blended materials without transmission still cast nothing; the
+    volumetric fog and the water use the depth shadow only.
+- Dispersion (KHR_materials_dispersion, 2026-11-29): DispersionTest and DragonDispersion from glTF-Sample-Assets
+  against the screenshots in their folders (no Cycles golden). The spread matches the glTF Sample Viewer:
+  `halfSpread = (ior - 1) * 0.025 * dispersion`, red at `ior - halfSpread`, blue at `ior + halfSpread`, over the volume
+  thickness times the model scale. Colour fringes appear in the 2.0 and 5.0 columns and grow with the column; the 0.0
+  column and the 1.0 index row show none; the dragon shows fringes on its thick body, little on horns and claws, as the
+  model's README describes. The screenshot (a path tracer) shows broad rainbows across the prism faces; a screen-space
+  refraction only shifts the opaque scene behind each channel, as in the Sample Viewer, so fringes appear where the
+  backdrop changes. One defect fixed: the rough-transmission blur used the base index for every channel; each channel
+  now uses its own index, as in the Sample Viewer. New visual golden `dispersion` (DispersionTest, fidelity preset);
+  the native render differs from it by 1.91 mean, 2.39% of pixels (refraction is sensitive to rasteriser details).
 - Research: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) lists prioritised opportunities.
 - Limitations: morph targets are parsed and animated in C#, but the Babylon backend does not
   draw them yet. Only one joint/weight set (`JOINTS_0`) is used. KHR_animation_pointer

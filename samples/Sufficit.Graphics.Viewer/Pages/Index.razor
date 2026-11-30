@@ -121,6 +121,15 @@
             _status = "live";
             return;
         }
+        if (query.GetValueOrDefault("demo") == "glass")
+        {
+            _demo = null;
+            _scene = GlassDemo.Create();
+            _status = "glass";
+            query.TryAdd("envint", "0.35");
+            _query = query;
+            return;
+        }
         if (query.GetValueOrDefault("demo") == "lake")
         {
             _demo = null;
@@ -195,9 +204,10 @@
         }
         if (float.TryParse(_query.GetValueOrDefault("ao"), System.Globalization.CultureInfo.InvariantCulture, out var occlusion))
             renderer.Lighting.AmbientOcclusion = occlusion;
-        // Cost experiments: shadows=0, pshadows=, sshadows=, cascades=, smap=, bloom=.
+        // Cost experiments: shadows=0, tshadows=0 (transmissive), pshadows=, sshadows=, cascades=, smap=, bloom=.
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         if (_query.GetValueOrDefault("shadows") == "0") renderer.Lighting.Shadows = false;
+        if (_query.GetValueOrDefault("tshadows") == "0") renderer.Lighting.TransmissiveShadows = false;
         if (int.TryParse(_query.GetValueOrDefault("pshadows"), out var pointShadows)) renderer.Lighting.PointShadows = pointShadows;
         if (int.TryParse(_query.GetValueOrDefault("sshadows"), out var spotShadows)) renderer.Lighting.SpotShadows = spotShadows;
         if (int.TryParse(_query.GetValueOrDefault("cascades"), out var cascades)) renderer.Lighting.ShadowCascades = cascades;

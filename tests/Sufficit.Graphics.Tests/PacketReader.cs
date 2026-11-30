@@ -58,6 +58,25 @@ internal sealed class PacketReader
         return (word, Enumerable.Range(0, (int)(word & 255)).Select(k => U(ClustersOffset + (int)(word >> 8) + k)).ToArray());
     }
 
+    /// <summary>Start of the tint section (last; present when header [33] &gt; 0): [36]-word pass entries, the [37]-word table, then [35] draws.</summary>
+    internal int TintOffset => ClustersOffset + Header(32);
+
+    /// <summary>Tint entry of shadow pass <paramref name="pass"/>: tint draws, tint layer, opaque map (0 cascades, 1 spot, 2 point), map layer.</summary>
+    internal uint[] TintPass(int pass) => Enumerable.Range(0, Header(36)).Select(i => U(TintOffset + pass * Header(36) + i)).ToArray();
+
+    /// <summary>Tint table: shadow pass slot to tint layer + 1 (0: none); the last word is the layer size.</summary>
+    internal uint[] TintTable => Enumerable.Range(0, Header(37)).Select(i => U(TintOffset + ShadowPasses * Header(36) + i)).ToArray();
+
+    /// <summary>A field of every tint draw (0 unused, 1 mesh, 2 material, 3 first instance, 4 count), in pass order.</summary>
+    internal uint[] TintDraws(int field)
+    {
+        var start = TintOffset + ShadowPasses * Header(36) + Header(37);
+        return Enumerable.Range(0, Header(35)).Select(d => U(start + d * FrameBuilder.ShadowDrawWords + field)).ToArray();
+    }
+
+    /// <summary>Words described by the header (equals the packet length).</summary>
+    internal int Length => TintOffset + (Header(33) > 0 ? ShadowPasses * Header(36) + Header(37) + Header(35) * FrameBuilder.ShadowDrawWords : 0);
+
     internal Dictionary<int, int> Updated { get; } = [];
     internal uint[] Instances { get; }
     internal int WeightsOffset { get; }

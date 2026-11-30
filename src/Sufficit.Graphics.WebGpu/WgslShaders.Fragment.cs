@@ -40,7 +40,7 @@ internal static partial class WgslShaders
         };
 
         // Light reflected towards the viewer from one light ([0] direction to the light, [1] incident radiance).
-        fn shade(s: Surface, light: array<vec3f, 2>, visibility: f32) -> vec3f {
+        fn shade(s: Surface, light: array<vec3f, 2>, visibility: vec3f) -> vec3f {
           let l = light[0];
           var layered = brdf(s.n, s.v, l, s.diffuseColor, s.f0, s.f90, s.roughness, s.lobe) * s.sheenScale
             + sheenLobe(s.n, s.v, l, s.sheenColor, s.sheenRoughness);
@@ -151,15 +151,17 @@ internal static partial class WgslShaders
             var direct = vec3f(0.0);
             let surface = Surface(n, coatN, v, diffuseColor, f0, f90, roughness, lobe, sheenColor, sheenRoughness, sheenScale, coatFresnel, coat,
               coatRoughness);
-            // Directional lights from the globals, then the local lights of this point's cluster.
+            // Directional lights from the globals, then the local lights of this point's cluster. Transmissive casters tint
+            // the light reaching other surfaces (a transmissive surface is not tinted by itself).
+            let tinted = m.specular.w <= 0.0;
             let count = u32(g.params.z);
             for (var i = 0u; i < count; i++) {
-              direct += shade(surface, incident(g.lights[i], in.world, 1e-4), lightShadow(i, in.world, geometric));
+              direct += shade(surface, incident(g.lights[i], in.world, 1e-4), lightVisibility(i, in.world, geometric, tinted));
             }
             let range = localRange(in.world);
             for (var k = 0u; k < range.y; k++) {
               let light = localLight(range, k);
-              direct += shade(surface, incident(light, in.world, 1e-4), localShadow(light, in.world, geometric, true));
+              direct += shade(surface, incident(light, in.world, 1e-4), localVisibility(light, in.world, geometric, tinted));
             }
             var ambient: vec3f;
             if (g.ibl.z > 0.5) {

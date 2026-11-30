@@ -73,6 +73,14 @@ public sealed class SceneLighting
     public int SpotShadowMapSize { get; set; } = 1024;
     /// <summary>Resolution of each point-light shadow face in texels.</summary>
     public int PointShadowMapSize { get; set; } = 512;
+    /// <summary>
+    /// Transmissive materials (KHR_materials_transmission, with volume attenuation) cast coloured, partial shadows: the light
+    /// they let through is kept in a colour layer per shadow pass instead of blocking it like a depth caster. Off: they cast
+    /// no shadow.
+    /// </summary>
+    public bool TransmissiveShadows { get; set; } = true;
+    /// <summary>Resolution of each transmissive shadow layer in texels (rounded up to a multiple of 64, 64 to 2048).</summary>
+    public int TransmissiveShadowMapSize { get; set; } = 512;
     /// <summary>Distance from the camera covered by directional-light shadows, in metres.</summary>
     public float ShadowDistance { get; set; } = 80;
     /// <summary>Shadow map resolution in texels.</summary>

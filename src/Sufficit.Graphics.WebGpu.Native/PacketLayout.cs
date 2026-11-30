@@ -10,7 +10,7 @@ internal readonly record struct PacketLayout
     /// <summary>Reads the header of <paramref name="words"/>.</summary>
     internal PacketLayout(ReadOnlySpan<uint> words)
     {
-        if (words.Length < 33 || words[0] < 33 || words.Length < words[0])
+        if (words.Length < 38 || words[0] < 38 || words.Length < words[0])
             throw new ArgumentException("The packet is shorter than its header.", nameof(words));
         (Header, Draws, Objects, Joints, Weights, ShadowDraws, Globals, InstancesDrawn) =
             ((int)words[0], (int)words[1], (int)words[2], (int)words[3], (int)words[4], (int)words[5], (int)words[6], (int)words[7]);
@@ -21,6 +21,7 @@ internal readonly record struct PacketLayout
         (PointFaceSize, PointLayers, CascadeLayers) = (words[24], words[25], words[26]);
         (Spots, SpotSize, SpotLayers) = ((int)words[27], words[28], words[29]);
         (LocalLights, LightSize, ClusterWords) = ((int)words[30], (int)words[31], (int)words[32]);
+        (TintLayers, TintSize, TintDraws, TintPassSize, TintTableSize) = ((int)words[33], words[34], (int)words[35], (int)words[36], (int)words[37]);
         PassOffset = (Header + Globals * (Mirrored ? 2 : 1)) * 4;
         ObjectOffset = PassOffset + Passes * 64;
         JointOffset = ObjectOffset + (Runs * 2 + Objects * ObjectSize) * 4;
@@ -33,8 +34,29 @@ internal readonly record struct PacketLayout
         // Local lights and cluster words come last; a section of size 0 means "unchanged, keep the previous copy".
         LightOffset = WaterOffset + Waters * WaterSize * 4;
         ClusterOffset = LightOffset + LocalLights * LightSize * 4;
-        Length = ClusterOffset + ClusterWords * 4;
+        // Transmissive shadows come last, only when a pass has tint layers: per-pass entries, the table, then the tint draws.
+        TintOffset = ClusterOffset + ClusterWords * 4;
+        TintTableOffset = TintOffset + (TintLayers > 0 ? Passes * TintPassSize * 4 : 0);
+        TintDrawOffset = TintTableOffset + (TintLayers > 0 ? TintTableSize * 4 : 0);
+        Length = TintDrawOffset + (TintLayers > 0 ? TintDraws * ShadowDrawSize * 4 : 0);
     }
+
+    /// <summary>Shadow passes with transmissive casters (tint layers this frame; 0: no tint) and the layer size in texels.</summary>
+    internal int TintLayers { get; }
+    /// <inheritdoc cref="TintLayers" />
+    internal uint TintSize { get; }
+    /// <summary>Tint draws (shadow draw size each), words per tint pass entry and words of the tint table.</summary>
+    internal int TintDraws { get; }
+    /// <inheritdoc cref="TintDraws" />
+    internal int TintPassSize { get; }
+    /// <inheritdoc cref="TintDraws" />
+    internal int TintTableSize { get; }
+    /// <summary>Byte offsets of the tint pass entries, the tint table and the tint draws.</summary>
+    internal int TintOffset { get; }
+    /// <inheritdoc cref="TintOffset" />
+    internal int TintTableOffset { get; }
+    /// <inheritdoc cref="TintOffset" />
+    internal int TintDrawOffset { get; }
 
     /// <summary>Local (point and spot) lights carried by this packet (0: unchanged).</summary>
     internal int LocalLights { get; }

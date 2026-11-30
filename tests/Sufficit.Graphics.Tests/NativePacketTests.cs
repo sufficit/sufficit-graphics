@@ -29,6 +29,8 @@ public class NativePacketTests
             Assert.Equal(reader.ShadowCountsOffset * 4, layout.ShadowOffset);
             Assert.Equal(reader.LocalLightsOffset * 4, layout.LightOffset);
             Assert.Equal(reader.ClustersOffset * 4, layout.ClusterOffset);
+            Assert.Equal(reader.TintOffset * 4, layout.TintOffset);
+            Assert.Equal(reader.Length * 4, layout.Length);
         }
     }
 
@@ -53,6 +55,9 @@ public class NativePacketTests
         Assert.True(layout.RainDrops > 0);
         Assert.Equal(6, layout.BloomMips);
         Assert.True(layout.Runs > 0 && layout.Objects > 0);
+        Assert.True(layout.TintLayers > 0 && layout.TintDraws > 0);   // the glass casts a coloured shadow
+        Assert.Equal(FrameBuilder.TintPassWords, layout.TintPassSize);
+        Assert.Equal(FrameBuilder.TintTableWords, layout.TintTableSize);
     }
 
     [Fact]

@@ -14,9 +14,9 @@ using Sufficit.Graphics.WebGpu.Native.Ktx2;
 /// </summary>
 internal static class RenderCommand
 {
-    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
+    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
-        + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--compare golden.png]";
+        + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--compare golden.png]";
 
     internal static int Run(string[] args, Func<string, Scene> load)
     {
@@ -56,6 +56,8 @@ internal static class RenderCommand
                 float.Parse(blue, CultureInfo.InvariantCulture));
         if (Number("envint") is { } intensity) lighting.EnvironmentIntensity = intensity;
         if (Number("exposure") is { } exposure) lighting.Exposure = exposure;
+        if (Number("shadows") is 0) lighting.Shadows = false;
+        if (Number("tshadows") is 0) lighting.TransmissiveShadows = false;
         if (Number("envrot") is { } rotation) lighting.EnvironmentRotation = rotation * MathF.PI / 180;
         if (options.GetValueOrDefault("env") is { Length: > 0 } env)
             lighting.Environment = env == "none" ? null : EnvironmentMap.FromRadianceHdr(File.ReadAllBytes(env));
@@ -81,12 +83,15 @@ internal static class RenderCommand
         return renderer.Messages.Any(m => m.Contains("Error", StringComparison.OrdinalIgnoreCase) || m.Contains("lost", StringComparison.OrdinalIgnoreCase)) ? 1 : 0;
     }
 
-    // The viewer's demo scenes (demo=forest|night|lake), with the viewer's defaults (count 2000, night envint 0.03).
+    // The viewer's demo scenes (demo=forest|night|lake|glass), with the viewer's defaults (count 2000, night envint 0.03, glass 0.35).
     private static Scene? Demo(string name, Func<string, float?> number, SceneLighting lighting)
     {
         switch (name)
         {
             case "demo:forest": return Sufficit.Graphics.Viewer.ForestDemo.Create((int)(number("count") ?? 2000));
+            case "demo:glass":
+                if (number("envint") is null) lighting.EnvironmentIntensity = .35f;
+                return Sufficit.Graphics.Viewer.GlassDemo.Create();
             case "demo:lake": return Sufficit.Graphics.Viewer.LakeDemo.Create(number("calm") is > 0);
             case "demo:night":
                 if (number("envint") is null) lighting.EnvironmentIntensity = .03f;

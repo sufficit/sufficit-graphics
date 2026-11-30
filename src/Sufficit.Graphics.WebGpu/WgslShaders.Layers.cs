@@ -67,15 +67,18 @@ internal static partial class WgslShaders
         // refracts red, green and blue with their own index of refraction; rough surfaces read a blurrier mip of the scene.
         fn transmitted(world: vec3f, n: vec3f, v: vec3f, ior: f32, thickness: f32, base: vec3f, attenuation: vec4f, dispersion: f32,
             roughness: f32) -> vec3f {
-          // As in the glTF Sample Viewer: the blur grows with roughness and vanishes for an index of refraction of 1.
-          let lod = log2(f32(textureDimensions(opaqueScene).x)) * roughness * clamp(ior * 2.0 - 2.0, 0.0, 1.0);
+          // As in the glTF Sample Viewer: the blur grows with roughness and vanishes for an index of refraction of 1; with
+          // dispersion each channel uses its own index for both the ray and the blur.
+          let levels = log2(f32(textureDimensions(opaqueScene).x)) * roughness;
           var behind: vec3f;
           if (dispersion > 0.0 && thickness > 0.0) {
             let spread = (ior - 1.0) * 0.025 * dispersion;
-            behind = vec3f(refractedScene(world, n, v, ior - spread, thickness, lod).r, refractedScene(world, n, v, ior, thickness, lod).g,
-              refractedScene(world, n, v, ior + spread, thickness, lod).b);
+            let iors = vec3f(ior - spread, ior, ior + spread);
+            let lods = levels * clamp(iors * 2.0 - 2.0, vec3f(0.0), vec3f(1.0));
+            behind = vec3f(refractedScene(world, n, v, iors.x, thickness, lods.x).r, refractedScene(world, n, v, iors.y, thickness, lods.y).g,
+              refractedScene(world, n, v, iors.z, thickness, lods.z).b);
           } else {
-            behind = refractedScene(world, n, v, ior, thickness, lod);
+            behind = refractedScene(world, n, v, ior, thickness, levels * clamp(ior * 2.0 - 2.0, 0.0, 1.0));
           }
           if (attenuation.w < 1e20 && thickness > 0.0) {
             behind *= pow(max(attenuation.rgb, vec3f(1e-4)), vec3f(thickness / max(attenuation.w, 1e-4)));

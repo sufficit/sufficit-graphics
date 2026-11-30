@@ -17,15 +17,22 @@ internal sealed partial class NativeExecutor
         EnsureGlobals((ulong)p.Globals * 4);
         _queue.WriteBuffer(_globalsBuffer, 0, packet.Slice(p.Header * 4, p.Globals * 4));
         if (p.Mirrored) _queue.WriteBuffer(_reflectionGlobals, 0, packet.Slice((p.Header + p.Globals) * 4, p.Globals * 4));
-        // Pass matrices at 256-byte steps (dynamic uniform offset alignment).
-        var passBytes = (ulong)Math.Max(1, p.Passes) * 256;
-        if (_shadowPassBuffer is null || _shadowPassBuffer.GetSize() < passBytes)
+        // Pass matrices at 256-byte steps (dynamic uniform offset alignment); the second half holds the tint pass entries.
+        if (_shadowPassBuffer is null || _shadowPassCapacity < Math.Max(1, p.Passes))
         {
             _shadowPassBuffer?.Destroy();
-            _shadowPassBuffer = CreateBuffer(passBytes, BufferUsage.Uniform | BufferUsage.CopyDst);
+            _shadowPassCapacity = Math.Max(1, p.Passes);
+            _shadowPassBuffer = CreateBuffer((ulong)_shadowPassCapacity * 512, BufferUsage.Uniform | BufferUsage.CopyDst);
             _shadowPassGroup = _device.CreateBindGroup(new BindGroupDescriptor { Layout = _layout2, Entries = [Entry(0, _shadowPassBuffer, 64)] });
+            _tintPassGroup = _device.CreateBindGroup(new BindGroupDescriptor
+            {
+                Layout = _layout2Tint, Entries = [Entry(0, _shadowPassBuffer, 64), new BindGroupEntry { Binding = 1, Buffer = _shadowPassBuffer, Offset = (ulong)_shadowPassCapacity * 256, Size = 16 }]
+            });
         }
         for (var i = 0; i < p.Passes; i++) _queue.WriteBuffer(_shadowPassBuffer, (ulong)i * 256, packet.Slice(p.PassOffset + i * 64, 64));
+        if (p.TintLayers > 0)
+            for (var i = 0; i < p.Passes; i++)
+                _queue.WriteBuffer(_shadowPassBuffer, (ulong)(_shadowPassCapacity + i) * 256, packet.Slice(p.TintOffset + i * p.TintPassSize * 4, 16));
         // The object buffer holds every slot; C# picks the capacity and resends all slots when it changes.
         var slotsBytes = (ulong)p.Capacity * (ulong)p.ObjectSize * 4;
         var grew = false;
@@ -43,6 +50,7 @@ internal sealed partial class NativeExecutor
         var lightsGrew = EnsureStorage(ref _localLightBuffer, (ulong)(Math.Max(1, p.LocalLights) * Math.Max(1, p.LightSize) * 4));
         lightsGrew |= EnsureStorage(ref _clusterBuffer, (ulong)Math.Max(1, p.ClusterWords) * 4);
         if (lightsGrew) (grew, _outputGroup) = (true, null);
+        grew |= TintTargets(p.TintSize, p.TintLayers, p.TintTableSize);
         if (grew || _bindGroup0 is null) CreateSceneGroups();
         for (int r = 0, o = p.ObjectOffset; r < p.Runs; r++)
         {
@@ -55,6 +63,10 @@ internal sealed partial class NativeExecutor
         if (p.Instances > 0) _queue.WriteBuffer(_instanceBuffer!, 0, packet.Slice(p.InstanceOffset, p.Instances * 4));
         if (p.LocalLights > 0) _queue.WriteBuffer(_localLightBuffer!, 0, packet.Slice(p.LightOffset, p.LocalLights * p.LightSize * 4));
         if (p.ClusterWords > 0) _queue.WriteBuffer(_clusterBuffer!, 0, packet.Slice(p.ClusterOffset, p.ClusterWords * 4));
+        // The tint table goes with every frame that has tint layers; a frame without them clears it once.
+        if (p.TintLayers > 0) _queue.WriteBuffer(_tintBuffer, 0, packet.Slice(p.TintTableOffset, p.TintTableSize * 4));
+        else if (_tintActive) _queue.WriteBuffer(_tintBuffer, 0, new byte[p.TintTableSize * 4]);
+        _tintActive = p.TintLayers > 0;
 
         var encoder = _device.CreateCommandEncoder();
         // One depth pass per cascade into its layer of the cascade array, one per spot light into the spot array, then one per
@@ -66,6 +78,21 @@ internal sealed partial class NativeExecutor
                 : Level(_pointShadowMap!, 0, (uint)(c - p.Cascades - p.Spots));
             var pipelines = c < p.Cascades ? _cascadePipelines : _localPipelines;
             o = ShadowPass(encoder, target, pipelines, c, words, o, (int)words[p.ShadowOffset / 4 + c], p.ShadowDrawSize);
+        }
+        // After every depth pass: the transmissive casters of each pass with a tint layer, then one copy of the layers.
+        if (p.TintLayers > 0)
+        {
+            for (int c = 0, o = p.TintDrawOffset / 4; c < p.Passes; c++)
+            {
+                var entry = p.TintOffset / 4 + c * p.TintPassSize;
+                if (words[entry] > 0) o = TintPass(encoder, Level(_tintMap!, 0, words[entry + 1]), c, words, o, (int)words[entry], p.ShadowDrawSize);
+            }
+            encoder.CopyTextureToBuffer(new TexelCopyTextureInfo { Texture = _tintMap! },
+                new TexelCopyBufferInfo
+                {
+                    Buffer = _tintBuffer, Layout = new TexelCopyBufferLayout { Offset = (ulong)p.TintTableSize * 4, BytesPerRow = p.TintSize * 4, RowsPerImage = p.TintSize }
+                },
+                new Extent3D(p.TintSize, p.TintSize, (uint)p.TintLayers));
         }
         if (p.Mirrored) ReflectionPass(encoder, words, p.ReflectionOffset / 4, p.ReflectionDraws, p.DrawSize);
 
@@ -133,7 +160,7 @@ internal sealed partial class NativeExecutor
         output.End();
         _queue.Submit(encoder.Finish());
         if (full) _needFull = false;
-        Draws = p.Draws + p.ShadowDraws + p.ReflectionDraws + p.Waters;
+        Draws = p.Draws + p.ShadowDraws + p.ReflectionDraws + p.Waters + (p.TintLayers > 0 ? p.TintDraws : 0);
     }
 
     // Group 0 for the main pass, for the shadow passes (stand-in shadow maps) and for the mirror (its own globals).
@@ -146,7 +173,7 @@ internal sealed partial class NativeExecutor
                 Entry(0, globals), Entry(1, _objectBuffer!), Entry(2, _jointBuffer!), Entry(3, _morphBuffer), Entry(4, _weightBuffer!),
                 Entry(5, shadowView), Entry(6, _shadowSampler), Entry(7, ViewOf(_envCube, TextureViewDimension.Cube)), Entry(8, _envSampler),
                 Entry(9, _envLut.CreateView()), Entry(10, _instanceBuffer!), Entry(11, _target!.SceneColor.CreateView()), Entry(12, pointView),
-                Entry(13, spotView), Entry(14, _localLightBuffer!), Entry(15, _clusterBuffer!)]
+                Entry(13, spotView), Entry(14, _localLightBuffer!), Entry(15, _clusterBuffer!), Entry(16, _tintBuffer)]
         });
         var shadowArray = ViewOf(_shadowMap!, TextureViewDimension.D2Array);
         var pointArray = ViewOf(_pointShadowMap!, TextureViewDimension.D2Array);

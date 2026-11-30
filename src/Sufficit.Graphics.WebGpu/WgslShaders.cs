@@ -4,7 +4,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     /// <summary>Scene shader: glTF metallic-roughness PBR, punctual lights, shadows, GPU skinning and morph targets.</summary>
-    internal static string Scene => field ??= Common + Vertex + Fragment + Brdf + Extensions + Iridescence + Layers;
+    internal static string Scene => field ??= Common + Vertex + Fragment + Brdf + Extensions + Iridescence + Layers + Tint;
 
     // The globals struct is generated from GlobalsLayout, the single definition shared with the frame builder.
     private static string Common => field ??= """
@@ -124,6 +124,20 @@ internal static partial class WgslShaders
         // into the next cascade (the last one fades out), so no seam shows where the resolution changes.
         fn shadow(world: vec3f, n: vec3f) -> f32 {
           if (g.shadowParams.w < 0.5) { return 1.0; }
+          let pick = cascadePick(world);
+          if (pick.x < 0.0) { return 1.0; }
+          let c = u32(pick.x);
+          var lit = shadowCascade(c, world, n);
+          if (pick.y > 0.0) {
+            var next = 1.0;
+            if (c + 1u < u32(g.shadowParams.y)) { next = shadowCascade(c + 1u, world, n); }
+            lit = mix(lit, next, pick.y);
+          }
+          return lit;
+        }
+
+        // Cascade of a point (x, negative beyond the last split) and its cross-fade weight into the next one (y).
+        fn cascadePick(world: vec3f) -> vec2f {
           let count = u32(g.shadowParams.y);
           let distanceToCamera = distance(world, g.cameraPos.xyz);
           var c = 0u;
@@ -132,27 +146,30 @@ internal static partial class WgslShaders
             c += 1u;
           }
           let split = g.cascadeInfo[c].x;
-          if (distanceToCamera > split) { return 1.0; }
-          var lit = shadowCascade(c, world, n);
+          if (distanceToCamera > split) { return vec2f(-1.0, 0.0); }
           let band = g.cascadeInfo[c].z;
-          if (band > 0.0 && distanceToCamera > split - band) {
-            var next = 1.0;
-            if (c + 1u < count) { next = shadowCascade(c + 1u, world, n); }
-            lit = mix(lit, next, smoothstep(split - band, split, distanceToCamera));
-          }
-          return lit;
+          var fade = 0.0;
+          if (band > 0.0 && distanceToCamera > split - band) { fade = smoothstep(split - band, split, distanceToCamera); }
+          return vec2f(f32(c), fade);
+        }
+
+        // Map coordinates of a point in cascade c: uv, depth, and w 1 inside the cascade's square (0 outside).
+        fn cascadeCoord(c: u32, world: vec3f, n: vec3f) -> vec4f {
+          let p = g.cascades[c] * vec4f(world + n * g.cascadeInfo[c].y, 1.0);
+          let ndc = p.xyz / p.w;
+          let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+          let outside = any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || ndc.z > 1.0;
+          return vec4f(uv, ndc.z, select(1.0, 0.0, outside));
         }
 
         // 3x3 PCF in one layer of the cascade array; outside the cascade's square the point is lit.
         fn shadowCascade(c: u32, world: vec3f, n: vec3f) -> f32 {
-          let p = g.cascades[c] * vec4f(world + n * g.cascadeInfo[c].y, 1.0);
-          let ndc = p.xyz / p.w;
-          let uv = vec2f(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-          if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || ndc.z > 1.0) { return 1.0; }
+          let q = cascadeCoord(c, world, n);
+          if (q.w < 0.5) { return 1.0; }
           var sum = 0.0;
           for (var y = -1; y <= 1; y++) {
             for (var x = -1; x <= 1; x++) {
-              sum += textureSampleCompareLevel(shadowMap, shadowSampler, uv + vec2f(f32(x), f32(y)) * g.shadowParams.z, i32(c), ndc.z - g.shadowParams.x);
+              sum += textureSampleCompareLevel(shadowMap, shadowSampler, q.xy + vec2f(f32(x), f32(y)) * g.shadowParams.z, i32(c), q.z - g.shadowParams.x);
             }
           }
           return sum / 9.0;
@@ -161,7 +178,14 @@ internal static partial class WgslShaders
         // Point-light cube shadow: the face is the major axis of the light-to-point vector, projected with that face's
         // matrix from C#. Faces are a few texels wider than 90 degrees, so the filter stays inside one layer.
         fn pointShadow(slot: u32, lightPos: vec3f, world: vec3f, n: vec3f, fine: bool) -> f32 {
-          if (slot >= u32(g.pointShadowParams.x)) { return 1.0; }
+          let q = pointCoord(slot, lightPos, world, n);
+          if (q.w < 0.0) { return 1.0; }
+          return localFilter(pointShadowMap, q.xy, i32(q.w), q.z, g.pointShadowParams.z, fine);
+        }
+
+        // Map coordinates of a point in a point light's cube: uv, compared depth and the layer (w, negative: not shadowed).
+        fn pointCoord(slot: u32, lightPos: vec3f, world: vec3f, n: vec3f) -> vec4f {
+          if (slot >= u32(g.pointShadowParams.x)) { return vec4f(-1.0); }
           let d = world - lightPos;
           let a = abs(d);
           var face = select(5u, 4u, d.z > 0.0);
@@ -171,25 +195,31 @@ internal static partial class WgslShaders
           let projection = g.pointShadows[slot * 6u + face];
           let p = projection * vec4f(receiver[0], 1.0);
           let q = projection * vec4f(receiver[1], 1.0);
-          if (p.w <= 0.0 || q.w <= 0.0) { return 1.0; }
+          if (p.w <= 0.0 || q.w <= 0.0) { return vec4f(-1.0); }
           let depth = q.z / q.w;
-          if (depth > 1.0) { return 1.0; }
-          let uv = vec2f(p.x / p.w * 0.5 + 0.5, 0.5 - p.y / p.w * 0.5);
-          return localFilter(pointShadowMap, uv, i32(slot * 6u + face), depth, g.pointShadowParams.z, fine);
+          if (depth > 1.0) { return vec4f(-1.0); }
+          return vec4f(p.x / p.w * 0.5 + 0.5, 0.5 - p.y / p.w * 0.5, depth, f32(slot * 6u + face));
         }
 
         // Spot-light shadow: one perspective layer through the cone.
         fn spotShadow(slot: u32, light: Light, world: vec3f, n: vec3f, fine: bool) -> f32 {
-          if (slot >= u32(g.spotShadowParams.x)) { return 1.0; }
+          let q = spotCoord(slot, light, world, n);
+          if (q.w < 0.0) { return 1.0; }
+          return localFilter(spotShadowMap, q.xy, i32(slot), q.z, g.spotShadowParams.z, fine);
+        }
+
+        // Map coordinates of a point in a spot light's layer: uv, compared depth and w 1 (negative: not shadowed).
+        fn spotCoord(slot: u32, light: Light, world: vec3f, n: vec3f) -> vec4f {
+          if (slot >= u32(g.spotShadowParams.x)) { return vec4f(-1.0); }
           let receiver = localReceiver(world, n, light.position.xyz, light.cone.w * max(dot(world - light.position.xyz, light.direction.xyz), 0.0));
           let projection = g.spotShadows[slot];
           let p = projection * vec4f(receiver[0], 1.0);
           let q = projection * vec4f(receiver[1], 1.0);
-          if (p.w <= 0.0 || q.w <= 0.0) { return 1.0; }
+          if (p.w <= 0.0 || q.w <= 0.0) { return vec4f(-1.0); }
           let depth = q.z / q.w;
           let uv = vec2f(p.x / p.w * 0.5 + 0.5, 0.5 - p.y / p.w * 0.5);
-          if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || depth > 1.0) { return 1.0; }
-          return localFilter(spotShadowMap, uv, i32(slot), depth, g.spotShadowParams.z, fine);
+          if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0)) || depth > 1.0) { return vec4f(-1.0); }
+          return vec4f(uv, depth, 1.0);
         }
 
         // Receiver points for a local-light shadow lookup, from the texel width at the point (m): [0] lifted along the

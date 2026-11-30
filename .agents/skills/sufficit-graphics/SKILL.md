@@ -36,7 +36,8 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   Draco files fail with a message naming the package.
 - **Lighting.** Set it on `renderer.Lighting` (`SceneLighting`): `Environment` (an `EnvironmentMap`, e.g.
   `EnvironmentMap.FromRadianceHdr(bytes)`), `ToneMapping`, `Exposure`, `Shadows`, `SpotShadows`, `PointShadows`,
-  `Bloom`, `AmbientOcclusion`, `Background`.
+  `Bloom`, `AmbientOcclusion`, `Background`. Transmissive materials cast coloured shadows
+  (`TransmissiveShadows`, `TransmissiveShadowMapSize`).
 - **Fidelity preset.** `UseFidelityPreset()` reproduces the Khronos Render Fidelity scene: ACES at exposure 1/0.6,
   no bloom, no SSAO, environment only.
 - **Changing the environment later.** Assigning a new environment after the load is fine; the frame loop uploads it.
@@ -44,9 +45,10 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 - **Desktop, server and tests.** `Sufficit.Graphics.WebGpu.Native` runs the same frame packet and WGSL on Dawn:
   `NativeRenderer.Create()` (or `TryCreate`), then `Load(scene)`, then `Render(w, h).SavePng(path)`. In a window:
   `NativeRenderer.CreateForWindow(NativeWindowHandle.From...)` and `Present(w, h, dt)` per frame
-  (`samples/Sufficit.Graphics.Desktop`). On Linux it needs `libc++1` and LLVM's `libunwind.so.1`. KTX2 textures need
-  the `Sufficit.Graphics.WebGpu.Native.Ktx2` package and `new NativeRendererOptions().UseKtx2()`; WebP works out of
-  the box.
+  (`samples/Sufficit.Graphics.Desktop`). On Linux it needs `libc++1` and LLVM's `libunwind.so.1` (without root,
+  link LLVM's `libc++.so.1`, `libc++abi.so.1` and `libunwind.so.1`, which the Android NDK has, into a directory on
+  `LD_LIBRARY_PATH`). KTX2 textures need the `Sufficit.Graphics.WebGpu.Native.Ktx2` package and
+  `new NativeRendererOptions().UseKtx2()`; WebP works out of the box.
 - **FBX and USD.** Use `Sufficit.Graphics.Formats.Blender` or `sufficit-graphics convert`; it needs Blender 4.2 or
   later on the machine.
 
