@@ -227,7 +227,8 @@ Telemetry and debugging, in the browser and natively:
 - `SceneLighting.DebugView` shows a material, geometry or lighting channel (names follow the glTF Sample Renderer).
 - `WebGpuStats.Memory` and `NativeRenderer.Memory` estimate GPU bytes per category, computed in C#.
 - .NET `Meter` and `ActivitySource` named `Sufficit.Graphics`: frame build and GPU time, packet and upload bytes,
-  diagnostics by code, and traces of loads, uploads, glTF reads and decoders (OpenTelemetry or `dotnet-counters`).
+  diagnostics by code, gauges of resident GPU memory, draws and instances per live renderer, and traces of loads,
+  uploads, glTF reads and decoders (OpenTelemetry or `dotnet-counters`).
 - `Labels = true` names GPU objects and groups passes by kind for validation messages and captures;
   `NativeRenderer.CaptureNextFrame` writes a RenderDoc capture when RenderDoc is loaded.
 - `Scene.LoadNotes` lists what the glTF reader ignored, required or derived (extensions, normals, tangents, KTX2,
@@ -235,6 +236,8 @@ Telemetry and debugging, in the browser and natively:
 - A lost device (driver reset, GPU process crash) is recreated and every resource uploaded again, with a diagnostic per
   step (`DeviceRecoveryAttempts`, 3 by default).
 - `MemoryBudget` in the options raises `MemoryBudgetExceeded` when the estimate goes above it.
+- A texture larger than the device's `maxTextureDimension2D` is halved until it fits (a KTX2 file is drawn white), with a
+  `TextureTooLarge` diagnostic, instead of failing validation.
 - With `GpuTiming = true` in the options, `WebGpuStats.GpuMs` and `Passes` (and `NativeRenderer.GpuMs` and `Passes`) give
   the GPU time per pass kind from timestamp queries, when the adapter has `timestamp-query`.
 

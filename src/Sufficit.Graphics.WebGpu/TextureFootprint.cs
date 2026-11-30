@@ -10,10 +10,25 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal static class TextureFootprint
 {
-    internal static long Bytes(ReadOnlySpan<byte> data, string? mime)
+    internal static long Bytes(ReadOnlySpan<byte> data, string? mime, int maxDimension = 0)
     {
-        if (IsKtx2(data)) return Ktx2Bytes(data);
-        return TryReadSize(data, mime, out var width, out var height) ? MipChain(width, height, 0, 4) : 0;
+        if (IsKtx2(data))
+        {
+            // A KTX2 file above the device limit is replaced by a white texel (TextureSizeLimit).
+            return maxDimension > 0 && TryReadKtx2Size(data, out var w, out var h) && Math.Max(w, h) > maxDimension ? 4 : Ktx2Bytes(data);
+        }
+        if (!TryReadSize(data, mime, out var width, out var height)) return 0;
+        if (maxDimension > 0) (width, height) = TextureSizeLimit.Fit(width, height, maxDimension);
+        return MipChain(width, height, 0, 4);
+    }
+
+    /// <summary>Pixel size of a KTX2 file from its header.</summary>
+    internal static bool TryReadKtx2Size(ReadOnlySpan<byte> d, out int width, out int height)
+    {
+        (width, height) = (0, 0);
+        if (!IsKtx2(d)) return false;
+        (width, height) = ((int)BinaryPrimitives.ReadUInt32LittleEndian(d[20..]), (int)Math.Max(1u, BinaryPrimitives.ReadUInt32LittleEndian(d[24..])));
+        return width > 0;
     }
 
     /// <summary>Bytes of a 2D texture with <paramref name="levels"/> mips (0: the full chain) at <paramref name="texelBytes"/> per texel.</summary>

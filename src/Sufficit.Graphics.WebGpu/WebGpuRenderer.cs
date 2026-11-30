@@ -10,7 +10,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// skinning matrices, sorting and the draw list. JavaScript only creates GPU objects by id and replays the
 /// per-frame packet produced by <see cref="FrameBuilder"/>.
 /// </summary>
-public sealed partial class WebGpuRenderer : IAsyncDisposable
+public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
 {
     private const string ModulePath = "./_content/Sufficit.Graphics.WebGpu/sufficit-graphics-webgpu.js";
     private readonly IJSObjectReference _module;
@@ -26,6 +26,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     {
         (_module, _handle, _callbacks, _options, _id) = (module, handle, callbacks, options, id);
         Live[id] = this;
+        WebGpuTelemetry.Track(this);
         callbacks.Value.Owner = this;
         Lighting.ShadowMapSize = options.ShadowMapSize;
         if (options.ClearColor.Length >= 3) Lighting.Background = new System.Numerics.Vector3(options.ClearColor[0], options.ClearColor[1], options.ClearColor[2]);
@@ -83,7 +84,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, Output = WgslShaders.Output(options.SampleCount > 1), WgslShaders.Equirect, WgslShaders.Prefilter,
                 Water = WgslShaders.Water(options.SampleCount > 1), WgslShaders.Rain, WgslShaders.Bloom }
         }, callbacks);
-        return new WebGpuRenderer(module, handle, callbacks, options, id);
+        return new WebGpuRenderer(module, handle, callbacks, options, id) { _maxTextureDimension = await handle.InvokeAsync<int>("maxTextureDimension") };
     }
 
     /// <summary>
@@ -153,13 +154,28 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     /// Estimated GPU memory per category, computed in C# from the uploaded resources, the lighting sizes and the last canvas
     /// size (no JavaScript call). Measuring walks the resource lists: read it about once a second, not every frame.
     /// </summary>
-    public GpuMemory Memory => _memory.Estimate(_resources, _frame, _size.Width, _size.Height, _options.SampleCount, _options.ShadowMapSize,
-        _uploadedEnvironment is null ? GpuMemoryEstimator.NoEnvironmentBytes : _environmentBytes);
+    public GpuMemory Memory
+    {
+        get
+        {
+            // The gauges read it from the collector's thread.
+            lock (_memory)
+                return _memory.Estimate(_resources, _frame, _size.Width, _size.Height, _options.SampleCount, _options.ShadowMapSize,
+                    _uploadedEnvironment is null ? GpuMemoryEstimator.NoEnvironmentBytes : _environmentBytes, _maxTextureDimension);
+        }
+    }
+
+    string IRendererGauges.Kind => "browser";
+    int IRendererGauges.Id => _id;
+    long IRendererGauges.ResidentBytes => Memory.Total;
+    int IRendererGauges.Draws => _frame?.LastDraws ?? 0;
+    int IRendererGauges.Instances => _frame?.LastInstances ?? 0;
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         Live.Remove(_id);
+        WebGpuTelemetry.Untrack(this);
         _disposed = true;
         try
         {

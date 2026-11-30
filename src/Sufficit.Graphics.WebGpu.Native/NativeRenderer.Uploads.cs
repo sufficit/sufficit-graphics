@@ -15,8 +15,12 @@ public sealed partial class NativeRenderer
             if (resources.IsTextureReleased(i)) continue;
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
             bytes += texture.Image.Data.Length;
-            _executor.CreateTexture(i, texture.Image.Data.Span, texture.Image.MimeType, srgb, (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT,
-                texture.Sampler.MagFilter == Assets.TextureFilter.Nearest, Label(GpuLabels.Texture, i, resources));
+            // Larger than the device allows: C# picks the size to decode to (or a white texel) and says so.
+            var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image.Data, texture.Image.MimeType, _maxTextureDimension,
+                WebGpuDiagnosticSource.Native, out var tooLarge);
+            if (tooLarge is not null) _log.Report(tooLarge);
+            _executor.CreateTexture(i, data.Span, mime, srgb, (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT,
+                texture.Sampler.MagFilter == Assets.TextureFilter.Nearest, Label(GpuLabels.Texture, i, resources), width, height);
         }
         // Edited materials are created again under the same id; new ones follow.
         foreach (var id in resources.ChangedMaterials)

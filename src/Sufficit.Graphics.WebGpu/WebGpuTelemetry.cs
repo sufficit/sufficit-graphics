@@ -27,6 +27,50 @@ internal static class WebGpuTelemetry
     /// <summary>Diagnostics reported, repeats included, tagged with their code.</summary>
     internal static Counter<long> Diagnostics { get; } = Meter.CreateCounter<long>("graphics.diagnostics", null, "Renderer diagnostics, by code.");
 
+    // Live renderers read by the observable gauges; the gauges are evaluated only when a listener collects.
+    private static readonly List<IRendererGauges> Renderers = [];
+
+    /// <summary>Estimated resident GPU memory of each live renderer (<see cref="GpuMemory.Total"/>), in bytes.</summary>
+    internal static ObservableGauge<long> ResidentMemory { get; } = Meter.CreateObservableGauge("graphics.memory.resident",
+        () => Observe(static r => r.ResidentBytes), "By", "Estimated resident GPU memory per renderer.");
+
+    /// <summary>Draw calls of the last frame of each live renderer.</summary>
+    internal static ObservableGauge<long> Draws { get; } = Meter.CreateObservableGauge("graphics.draws",
+        () => Observe(static r => r.Draws), null, "Draw calls of the last frame per renderer.");
+
+    /// <summary>Instances drawn (after culling) in the last frame of each live renderer.</summary>
+    internal static ObservableGauge<long> Instances { get; } = Meter.CreateObservableGauge("graphics.instances",
+        () => Observe(static r => r.Instances), null, "Instances drawn in the last frame per renderer, after culling.");
+
+    /// <summary>Adds a renderer to the gauges (until <see cref="Untrack"/>).</summary>
+    internal static void Track(IRendererGauges renderer)
+    {
+        lock (Renderers) Renderers.Add(renderer);
+    }
+
+    internal static void Untrack(IRendererGauges renderer)
+    {
+        lock (Renderers) Renderers.Remove(renderer);
+    }
+
+    // One measurement per live renderer, tagged with its kind and id. A renderer changing under the collector is skipped
+    // for that collection rather than failing it.
+    private static IEnumerable<Measurement<long>> Observe(Func<IRendererGauges, long> read)
+    {
+        IRendererGauges[] live;
+        lock (Renderers) live = [.. Renderers];
+        var measurements = new List<Measurement<long>>(live.Length);
+        foreach (var renderer in live)
+        {
+            long value;
+            try { value = read(renderer); }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or IndexOutOfRangeException) { continue; }
+            measurements.Add(new Measurement<long>(value, new KeyValuePair<string, object?>("renderer", renderer.Kind),
+                new KeyValuePair<string, object?>("renderer.id", renderer.Id)));
+        }
+        return measurements;
+    }
+
     /// <summary>Builds a frame packet, timing it when someone listens.</summary>
     internal static ArraySegment<byte> Build(FrameBuilder frame, OrbitCamera camera, float aspect, SceneLighting lighting, bool full)
     {

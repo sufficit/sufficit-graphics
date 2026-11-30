@@ -365,7 +365,7 @@ Published as a separate MIT repository so it can be shared publicly.
       repeats included). Activities: `graphics.load`, `graphics.upload` (only when something is pending),
       `graphics.environment.prepare`, `graphics.render` (native), `graphics.ktx2.transcode`, `graphics.gltf.read`,
       `graphics.draco.decode`, `graphics.meshopt.decode`. Per-frame instruments have no tags and record only when
-      enabled. Not done: observable gauges for resident bytes and draws (they need a registry of live renderers).
+      enabled. Observable gauges were completed afterwards (see the leftovers below).
     - Evidence: `GraphicsTelemetryTests` (with a `MeterListener` attached, 500-tree frames allocate 336 bytes each with
       and without telemetry, the builder's existing baseline, so the instruments add 0 in Debug and Release; diagnostics
       counted by code with repeats; glTF read and environment preparation traced) and the GPU test
@@ -401,7 +401,7 @@ Published as a separate MIT repository so it can be shared publicly.
       load through the diagnostics API: `UnsupportedExtension` (15, warning) and `AssetInfo` (16, info); a native renderer
       without a transcoder also reports one `Ktx2Unavailable` at load for KTX2 images. `sufficit-graphics inspect` prints
       the notes. A missing Draco package stays a read failure (`GltfException` naming the package): there is no scene to
-      attach a note to. Oversized textures for the device are not checked (the reader does not know the device).
+      attach a note to. Oversized textures for the device are checked by the renderers, not the reader (leftovers below).
     - Evidence: `GltfLoadNoteTests` (a hand-written glTF with an imaginary extension, a required one, no normals, a normal
       map without tangents and a KTX2 image gives the five notes in order; their codes and severities; a clean round trip
       has none), `WebGpuDiagnosticTests` (codes 15 and 16). `inspect` on the visual models: DamagedHelmet and
@@ -413,8 +413,27 @@ Published as a separate MIT repository so it can be shared publicly.
     40 passed in Debug and Release (8 skipped: sample tests and the RenderDoc capture, which ran separately with
     `SUFFICIT_GRAPHICS_RENDERDOC`); with `SUFFICIT_GRAPHICS_MODELS` the DamagedHelmet parity test passed; visual
     regression 10 of 10 at 0.00 mean difference after every executor change (no golden changed).
-  - Later, as consumers ask: T9 frame capture and replay (`.sgcap`), T10 `<SceneInspector>`, T11 WGSL hot reload,
-    T13 overdraw and wireframe views.
+  - Third phase (2026-11-30), each item a separate commit:
+    - [x] Leftovers: observable gauges and the device texture limit.
+      - Delivered: `graphics.memory.resident` (bytes, `GpuMemory.Total`), `graphics.draws` and `graphics.instances` are
+        observable gauges on the existing meter, one measurement per live renderer tagged `renderer` (`browser`,
+        `native`) and `renderer.id`. Both renderers register in `WebGpuTelemetry.Track` (the registry the T7 note asked
+        for) and leave on dispose; the callbacks run only when a listener collects, so frames are unaffected
+        (`FrameBuilder.LastDraws` counts like the executors). Textures: the browser executor reports
+        `device.limits.maxTextureDimension2D` once per device and the native renderer reads Dawn's limits; C#
+        (`TextureSizeLimit`) halves encoded images until both sides fit and passes that size to the executor (the browser
+        resizes in `createImageBitmap`, the native executor box-filters with `ImageHalving`); KTX2 files above the limit
+        are replaced by a white texel. Each case raises `TextureTooLarge` (17, warning, texture id) and the memory estimate
+        counts the uploaded size.
+      - Evidence: `TextureSizeLimitTests` (halving, header-only decisions, KTX2 replacement, estimate, the box filter),
+        `RendererGaugeTests` (a tracked renderer is measured with its tags and gone after untracking),
+        `WebGpuDiagnosticTests` (code 17); GPU tests `NativeTextureLimitTests` on RADV: a 32768×2 green PNG gives one
+        `TextureTooLarge` and no error, and the box renders green; the gauges of a native renderer equal its `Memory.Total`
+        and `Draws` and disappear after `Dispose`.
+    - [ ] T13 overdraw and wireframe views.
+    - [ ] T9 frame capture and replay (`.sgcap`).
+    - [ ] T10 `<SceneInspector>`.
+    - [ ] T11 WGSL hot reload.
 - [x] C19. Configurator: material variants and annotations (2026-11-30). Gaps 1 and 2 of
   [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md).
   - `KHR_materials_variants`: `Scene.MaterialVariants` (names), `MeshPrimitive.VariantMappings`

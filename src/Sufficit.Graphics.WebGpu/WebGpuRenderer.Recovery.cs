@@ -37,6 +37,7 @@ public sealed partial class WebGpuRenderer
                 try
                 {
                     await _handle.InvokeVoidAsync("recover");
+                    _maxTextureDimension = await _handle.InvokeAsync<int>("maxTextureDimension");
                     // Everything is uploaded again by the next frame: resources from the first id, the environment, every slot.
                     (_uploaded, _uploadedEnvironment, _appliedEnvironment) = (default, null, null);
                     Report(DeviceRecovery.Restored(WebGpuDiagnosticSource.Browser, loss, attempt));

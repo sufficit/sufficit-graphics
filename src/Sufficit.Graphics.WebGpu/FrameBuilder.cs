@@ -60,6 +60,9 @@ internal sealed partial class FrameBuilder
     /// <summary>Instances drawn in the last frame (after culling).</summary>
     internal int LastInstances { get; private set; }
 
+    /// <summary>Draw calls of the last frame, counted as the executors do: main, shadow, reflection, water and tint draws.</summary>
+    internal int LastDraws { get; private set; }
+
     /// <param name="camera">Camera.</param>
     /// <param name="aspect">Viewport aspect ratio.</param>
     /// <param name="lighting">Lighting.</param>
@@ -193,6 +196,8 @@ internal sealed partial class FrameBuilder
             (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)_spotTarget.Layers,
             (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)_tintLayers, (uint)_tintTarget.Size,
             (uint)(_tintLayers > 0 ? _tintDraws.Count / ShadowDrawWords : 0), TintPassWords, TintTableWords, GpuTiming ? 1u : 0u);
+        LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count
+            + (_tintLayers > 0 ? _tintDraws.Count / ShadowDrawWords : 0);
         // The cascade shadow lookup is on when any cascade drew a caster.
         var shadowsDrawn = false;
         for (var pass = 0; pass < cascadePasses; pass++) shadowsDrawn |= shadowCounts[pass] > 0;

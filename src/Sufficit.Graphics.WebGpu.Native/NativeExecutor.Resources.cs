@@ -16,12 +16,14 @@ internal sealed partial class NativeExecutor
     /// Decodes an encoded image (PNG, JPEG, BMP, TGA, WebP) or transcodes a KTX2 file, uploads it with a full mip chain and
     /// creates its sampler.
     /// </summary>
-    internal void CreateTexture(int id, ReadOnlySpan<byte> data, string mime, bool srgb, int wrapS, int wrapT, bool nearest, string? label = null)
+    /// <remarks><paramref name="width"/> and <paramref name="height"/> (when above 0) are the size C# decided to decode to (TextureSizeLimit).</remarks>
+    internal void CreateTexture(int id, ReadOnlySpan<byte> data, string mime, bool srgb, int wrapS, int wrapT, bool nearest, string? label = null,
+        int width = 0, int height = 0)
     {
         Texture texture;
         try
         {
-            texture = mime == "image/ktx2" ? CreateKtx2(data, srgb) : CreateBitmapTexture(data, srgb);
+            texture = mime == "image/ktx2" ? CreateKtx2(data, srgb) : CreateBitmapTexture(data, srgb, width, height);
         }
         catch (Exception e)
         {
@@ -39,9 +41,12 @@ internal sealed partial class NativeExecutor
         Put(_textures, id, new GpuTexture(texture, texture.CreateView(), _device.CreateSampler(ref descriptor)!));
     }
 
-    private Texture CreateBitmapTexture(ReadOnlySpan<byte> data, bool srgb)
+    private Texture CreateBitmapTexture(ReadOnlySpan<byte> data, bool srgb, int targetWidth = 0, int targetHeight = 0)
     {
         var (width, height, rgba) = TextureDecoder.Decode(data);
+        // Halved with a box filter until it has the size C# asked for (the browser resizes while decoding).
+        while (targetWidth > 0 && targetHeight > 0 && (width > targetWidth || height > targetHeight))
+            (width, height, rgba) = ImageHalving.Halve(width, height, rgba);
         return Upload((uint)width, (uint)height, rgba, srgb);
     }
 

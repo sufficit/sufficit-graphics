@@ -61,4 +61,10 @@ public enum WebGpuDiagnosticCode
     /// tangents, KTX2 textures, decoded Draco or meshopt geometry. <see cref="WebGpuDiagnostic.Detail"/> is the note kind or extension.
     /// </summary>
     AssetInfo = 16,
+    /// <summary>
+    /// A texture is larger than the device's <c>maxTextureDimension2D</c>. Encoded images are uploaded halved until they fit
+    /// (the message gives both sizes); KTX2 files cannot be scaled and are drawn white. <see cref="WebGpuDiagnostic.ResourceId"/>
+    /// is the texture id.
+    /// </summary>
+    TextureTooLarge = 17,
 }

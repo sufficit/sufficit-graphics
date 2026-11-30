@@ -12,18 +12,23 @@ internal sealed class GpuMemoryEstimator
     private const int VertexBytes = 12 + 12 + 16 + 16 + 16 + 16 + 16;
     private readonly Dictionary<int, long> _textures = [], _meshes = [];
     private GpuResources? _resources;
+    private int _maxTextureDimension;
 
     internal GpuMemory Estimate(GpuResources? resources, FrameBuilder? frame, int width, int height, int samples,
-        int cascadeSize, long environment)
+        int cascadeSize, long environment, int maxTextureDimension = 0)
     {
-        if (!ReferenceEquals(resources, _resources)) { _textures.Clear(); _meshes.Clear(); _resources = resources; }
+        if (!ReferenceEquals(resources, _resources) || maxTextureDimension != _maxTextureDimension)
+        {
+            _textures.Clear(); _meshes.Clear();
+            (_resources, _maxTextureDimension) = (resources, maxTextureDimension);
+        }
         long textures = 0, meshes = 0, buffers = 2L * Math.Max(4096, FrameBuilder.GlobalWords * 4);
         if (resources is not null)
         {
             for (var i = 0; i < resources.Textures.Count; i++)
-                if (!resources.IsTextureReleased(i)) textures += Cached(_textures, i, resources, static (r, id) => TextureFootprint.Bytes(r.Textures[id].Texture.Image.Data.Span, r.Textures[id].Texture.Image.MimeType));
+                if (!resources.IsTextureReleased(i)) textures += Cached(_textures, i, resources, maxTextureDimension, static (r, id, max) => TextureFootprint.Bytes(r.Textures[id].Texture.Image.Data.Span, r.Textures[id].Texture.Image.MimeType, max));
             for (var i = 0; i < resources.Meshes.Count; i++)
-                if (!resources.IsMeshReleased(i)) meshes += Cached(_meshes, i, resources, static (r, id) => MeshBytes(r.Meshes[id]));
+                if (!resources.IsMeshReleased(i)) meshes += Cached(_meshes, i, resources, 0, static (r, id, _) => MeshBytes(r.Meshes[id]));
             for (var i = 0; i < resources.Materials.Count; i++)
                 if (!resources.IsMaterialReleased(i)) buffers += resources.Materials[i].Uniform.Length;
             buffers += Math.Max(16, resources.MorphDeltas.Count * 4L);
@@ -74,9 +79,9 @@ internal sealed class GpuMemoryEstimator
         return Math.Max(4, (long)count * VertexBytes) + Math.Max(4, indices * 4L);
     }
 
-    private static long Cached(Dictionary<int, long> cache, int id, GpuResources resources, Func<GpuResources, int, long> measure)
+    private static long Cached(Dictionary<int, long> cache, int id, GpuResources resources, int max, Func<GpuResources, int, int, long> measure)
     {
-        if (!cache.TryGetValue(id, out var bytes)) cache[id] = bytes = measure(resources, id);
+        if (!cache.TryGetValue(id, out var bytes)) cache[id] = bytes = measure(resources, id, max);
         return bytes;
     }
 }

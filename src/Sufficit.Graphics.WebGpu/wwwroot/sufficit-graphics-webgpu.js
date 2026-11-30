@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-11-30 (texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
@@ -304,11 +304,12 @@ class Executor {
     this.frameRequest = requestAnimationFrame(tick);
   }
 
-  async createTexture(id, data, mime, srgb, wrapS, wrapT, nearest, label) {
+  // width and height (when > 0) are the size C# decided to decode to: a texture larger than the device allows is halved.
+  async createTexture(id, data, mime, srgb, wrapS, wrapT, nearest, label, width = 0, height = 0) {
     const sampler = this.device.createSampler({ addressModeU: wrap(wrapS), addressModeV: wrap(wrapT),
       magFilter: nearest ? "nearest" : "linear", minFilter: nearest ? "nearest" : "linear", mipmapFilter: "linear", maxAnisotropy: nearest ? 1 : 8 });
     try {
-      const texture = mime === "image/ktx2" ? await this.createKtx2(data, srgb) : await this.createBitmapTexture(data, mime, srgb);
+      const texture = mime === "image/ktx2" ? await this.createKtx2(data, srgb) : await this.createBitmapTexture(data, mime, srgb, width, height);
       if (label) texture.label = label;
       this.textures[id] = { view: texture.createView(), sampler, texture };
     } catch (e) {
@@ -319,8 +320,9 @@ class Executor {
     }
   }
 
-  async createBitmapTexture(data, mime, srgb) {
-    const bitmap = await createImageBitmap(new Blob([data], { type: mime }), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  async createBitmapTexture(data, mime, srgb, width = 0, height = 0) {
+    const resize = width > 0 && height > 0 ? { resizeWidth: width, resizeHeight: height, resizeQuality: "high" } : {};
+    const bitmap = await createImageBitmap(new Blob([data], { type: mime }), { colorSpaceConversion: "none", premultiplyAlpha: "none", ...resize });
     const levels = Math.floor(Math.log2(Math.max(bitmap.width, bitmap.height))) + 1;
     const format = srgb ? "rgba8unorm-srgb" : "rgba8unorm";
     const texture = this.device.createTexture({ size: [bitmap.width, bitmap.height], format, mipLevelCount: levels,
@@ -824,6 +826,8 @@ export async function create(canvas, options, callbacks) {
     clear: () => executor.clear(),
     release: (...a) => executor.release(...a),
     stats: () => executor.getStats(),
+    // The device limit C# checks textures against (TextureSizeLimit).
+    maxTextureDimension: () => executor.device.limits.maxTextureDimension2D,
     timings: () => executor.getTimings(),
     // After a lost device C# asks for a new device and executor on the same canvas, then uploads everything again.
     recover: async () => {

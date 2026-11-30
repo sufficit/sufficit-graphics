@@ -9,7 +9,7 @@ namespace Sufficit.Graphics.WebGpu.Native;
 /// desktop counterpart of <see cref="WebGpuRenderer"/>: the same <see cref="FrameBuilder"/> packet, the same C# WGSL and
 /// the same resource ids, replayed by a C# port of the browser executor instead of JavaScript.
 /// </summary>
-public sealed partial class NativeRenderer : IDisposable
+public sealed partial class NativeRenderer : IDisposable, IRendererGauges
 {
     private readonly Instance _instance;
     // Replaced together when a lost device is recreated (see RecoverDevice).
@@ -40,6 +40,8 @@ public sealed partial class NativeRenderer : IDisposable
         var transcoder = options.Ktx2Transcoder;
         if (transcoder is null && options.Ktx2TranscoderFactory is { } factory) transcoder = _ownedTranscoder = factory();
         _executor = CreateExecutor(transcoder);
+        _gaugeId = Interlocked.Increment(ref _lastGaugeId);
+        WebGpuTelemetry.Track(this);
     }
 
     /// <summary>Adapter description: vendor, architecture, device, driver and backend.</summary>
@@ -223,6 +225,7 @@ public sealed partial class NativeRenderer : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        WebGpuTelemetry.Untrack(this);
         _executor.Dispose();
         (_ownedTranscoder as IDisposable)?.Dispose();
         _surface?.Unconfigure();

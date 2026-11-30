@@ -7,6 +7,8 @@ namespace Sufficit.Graphics.WebGpu;
 public sealed partial class WebGpuRenderer
 {
     private GpuResources? _resources;
+    // The device's maxTextureDimension2D (read after the device is created or recreated).
+    private int _maxTextureDimension = TextureSizeLimit.Default;
     // How much of each resource list the executor already has.
     private (int Textures, int Materials, int Meshes, int Pipelines, int Morph) _uploaded;
 
@@ -34,9 +36,13 @@ public sealed partial class WebGpuRenderer
             if (resources.IsTextureReleased(i)) continue;
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
             bytes += texture.Image.Data.Length;
-            textures.Add(_handle.InvokeVoidAsync("createTexture", i, texture.Image.Data.ToArray(), texture.Image.MimeType, srgb,
+            // Larger than the device allows: C# picks the size to decode to (or a white texel) and says so.
+            var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image.Data, texture.Image.MimeType, _maxTextureDimension,
+                WebGpuDiagnosticSource.Browser, out var tooLarge);
+            if (tooLarge is not null) Report(tooLarge);
+            textures.Add(_handle.InvokeVoidAsync("createTexture", i, data.ToArray(), mime, srgb,
                 (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest,
-                _options.Labels ? GpuLabels.Texture(i, resources) : null).AsTask());
+                _options.Labels ? GpuLabels.Texture(i, resources) : null, width, height).AsTask());
         }
         await Task.WhenAll(textures);
         // Edited materials are created again under the same id; new ones follow.
