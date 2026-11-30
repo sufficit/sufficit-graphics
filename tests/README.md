@@ -18,9 +18,9 @@ A test can carry several traits: `NativeTextureRenderTests` is `Gpu` and `Sample
 `BlenderConverter.TryCreate` (directly or through a helper of its own class) without the matching trait, and when a
 class that creates native renderers is not in `GpuCollection` (its tests run one at a time).
 
-Packages are packed and published once the Linux entries of `unit` and `gpu` and the `samples` job are green. The Windows
-and macOS entries run with `continue-on-error`: their failures show in the run but do not block publishing (maintainer
-decision, 2026-11-30).
+Packages are packed and published once the Linux jobs `unit`, `gpu` and `samples` are green. Windows and macOS run in
+`unit-other` and `gpu-other`, which the build job does not depend on: their failures (or a cancelled runner) show in the
+run but never block publishing (maintainer decision, 2026-11-30).
 
 ## Running locally
 

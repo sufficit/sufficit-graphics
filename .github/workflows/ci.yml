@@ -19,11 +19,41 @@ jobs:
         include:
           - { os: ubuntu-latest, configuration: Debug, coverage: true }
           - { os: ubuntu-latest, configuration: Release }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Unit tests with coverage
+        if: matrix.coverage
+        shell: bash
+        run: tests/coverage.sh unit ${{ matrix.configuration }}
+      - name: Unit tests
+        if: ${{ !matrix.coverage }}
+        shell: bash
+        run: dotnet test tests/Sufficit.Graphics.Tests -c ${{ matrix.configuration }} --filter "Category!=Gpu&Category!=Samples&Category!=Blender"
+      - name: Coverage report
+        if: matrix.coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit
+          path: TestResults/coverage/report
+
+  unit-other:
+    name: Unit (${{ matrix.os }}, ${{ matrix.configuration }}, not gating)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
           - { os: windows-latest, configuration: Release }
           - { os: macos-latest, configuration: Release }
     runs-on: ${{ matrix.os }}
-    # Only Linux gates publishing; Windows and macOS failures stay visible in the run but are being stabilised.
-    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    # Not a dependency of the build job: Windows and macOS are being stabilised (maintainer decision 2026-11-30), so a
+    # failure or a cancelled runner here never blocks publishing.
     timeout-minutes: 20
     permissions:
       contents: read
@@ -55,10 +85,52 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    # Only Linux gates publishing; Windows and macOS failures stay visible in the run but are being stabilised.
-    continue-on-error: ${{ matrix.os != 'ubuntu-latest' }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      SUFFICIT_GRAPHICS_REQUIRE_GPU: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      # Dawn needs libc++ and libunwind.so.1 on Linux (newer libc++1 packages no longer pull libunwind in).
+      - name: Native WebGPU runtime (libc++, libunwind and lavapipe)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libc++1 mesa-vulkan-drivers
+          sudo apt-get install -y -q --no-install-recommends libunwind-18 || sudo apt-get install -y -q --no-install-recommends libunwind-19
+      - name: Sample model for the parity test
+        shell: bash
+        run: |
+          tests/visual/fetch-models.sh "$RUNNER_TEMP/parity"
+          echo "SUFFICIT_GRAPHICS_MODELS=$RUNNER_TEMP/parity/models" >> "$GITHUB_ENV"
+      # Detailed verbosity prints each GPU test's output: the adapter it ran on and the parity numbers.
+      - name: GPU tests (Debug, with coverage on Linux)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            TEST_ARGS="--logger console;verbosity=detailed" tests/coverage.sh gpu Debug
+          else
+            dotnet test tests/Sufficit.Graphics.Tests --filter "Category=Gpu" --logger "console;verbosity=detailed" --blame
+          fi
+      - name: GPU tests (Release)
+        run: dotnet test tests/Sufficit.Graphics.Tests -c Release --filter "Category=Gpu"
+      - name: Build the windowed sample
+        run: dotnet build samples/Sufficit.Graphics.Desktop -c Release
+
+  gpu-other:
+    name: GPU (${{ matrix.os }}, not gating)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # Not a dependency of the build job (see unit-other).
     timeout-minutes: 25
     permissions:
       contents: read
@@ -138,7 +210,7 @@ jobs:
       - name: Sample tests
         run: dotnet test tests/Sufficit.Graphics.Tests --filter "Category=Samples|Category=Blender" --logger "console;verbosity=normal"
 
-  # Packs and publishes once the Linux test jobs are green (Windows and macOS entries use continue-on-error).
+  # Packs and publishes once the Linux test jobs are green; unit-other and gpu-other (Windows, macOS) do not gate it.
   build:
     needs: [unit, gpu, samples]
     runs-on: ubuntu-latest
