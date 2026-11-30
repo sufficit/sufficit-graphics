@@ -12,6 +12,7 @@ namespace Sufficit.Graphics.Tests;
 /// </summary>
 [Trait(TestCategory.Name, TestCategory.Gpu)]
 [Trait(TestCategory.Name, TestCategory.Samples)]
+[Collection(GpuCollection.Name)]
 public class NativeTextureRenderTests(ITestOutputHelper output)
 {
     [SkippableTheory]

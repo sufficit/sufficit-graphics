@@ -84,7 +84,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             TEST_ARGS="--logger console;verbosity=detailed" tests/coverage.sh gpu Debug
           else
-            dotnet test tests/Sufficit.Graphics.Tests --filter "Category=Gpu" --logger "console;verbosity=detailed"
+            dotnet test tests/Sufficit.Graphics.Tests --filter "Category=Gpu" --logger "console;verbosity=detailed" --blame
           fi
       - name: GPU tests (Release)
         run: dotnet test tests/Sufficit.Graphics.Tests -c Release --filter "Category=Gpu"

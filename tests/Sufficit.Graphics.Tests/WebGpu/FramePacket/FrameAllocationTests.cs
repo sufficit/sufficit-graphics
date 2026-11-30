@@ -6,13 +6,20 @@ namespace Sufficit.Graphics.Tests;
 /// <summary>The frame builder runs every frame on single-threaded WebAssembly: steady frames must not feed the collector.</summary>
 public class FrameAllocationTests(ITestOutputHelper output)
 {
+    // The least of three measurements: tiered compilation can allocate on this thread while a hot method is promoted
+    // (seen as a few hundred bytes per frame on the macOS runner), which is not the frame builder's doing.
     internal static long BytesPerFrame(Scene scene, OrbitCamera camera, SceneLighting lighting, int frames = 20)
     {
         var builder = new FrameBuilder(scene, new GpuResources(scene, scene.Water));
         for (var i = 0; i < 5; i++) builder.BuildPacket(camera, 1.5f, lighting);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < frames; i++) builder.BuildPacket(camera, 1.5f, lighting);
-        return (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+        var least = long.MaxValue;
+        for (var round = 0; round < 3; round++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < frames; i++) builder.BuildPacket(camera, 1.5f, lighting);
+            least = Math.Min(least, (GC.GetAllocatedBytesForCurrentThread() - before) / frames);
+        }
+        return least;
     }
 
     [Fact]

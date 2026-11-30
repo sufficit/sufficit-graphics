@@ -6,6 +6,7 @@ namespace Sufficit.Graphics.Tests;
 
 // C13c5: presenting into a window. CI has no window, so a BGRA8 texture stands in for the surface texture; the present
 // pass must reproduce the offscreen output pixel for pixel. Skipped when there is no adapter (see NativeGpu).
+[Collection(GpuCollection.Name)]
 public class NativePresentTests(ITestOutputHelper output)
 {
     [Trait(TestCategory.Name, TestCategory.Gpu)]

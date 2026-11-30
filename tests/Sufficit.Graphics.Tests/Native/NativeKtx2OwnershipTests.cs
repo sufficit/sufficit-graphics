@@ -9,6 +9,7 @@ namespace Sufficit.Graphics.Tests;
 /// <see cref="NativeRendererOptions.Ktx2TranscoderFactory"/> (what <c>UseKtx2()</c> sets), never one the caller passed in
 /// <see cref="NativeRendererOptions.Ktx2Transcoder"/>. Needs an adapter; skipped without one (see NativeGpu).
 /// </summary>
+[Collection(GpuCollection.Name)]
 public class NativeKtx2OwnershipTests(ITestOutputHelper output)
 {
     [Fact]

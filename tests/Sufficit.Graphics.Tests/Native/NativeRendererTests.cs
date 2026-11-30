@@ -8,6 +8,7 @@ namespace Sufficit.Graphics.Tests;
 // C13c: GPU tests of the native executor. They are skipped when this machine has no Dawn library or no adapter (see
 // NativeGpu); the CI jobs install one (lavapipe, WARP or Metal) and require them to render.
 [Trait(TestCategory.Name, TestCategory.Gpu)]
+[Collection(GpuCollection.Name)]
 public class NativeRendererTests(ITestOutputHelper output)
 {
     private NativeRenderer Create(NativeRendererOptions? options = null) => NativeGpu.Create(output, options);

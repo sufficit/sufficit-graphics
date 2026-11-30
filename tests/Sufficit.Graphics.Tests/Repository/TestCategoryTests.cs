@@ -7,7 +7,8 @@ namespace Sufficit.Graphics.Tests;
 /// <summary>
 /// Keeps the test tiers honest: a test that reaches <see cref="NativeGpu"/>, <see cref="SampleAssets"/> or Blender,
 /// directly or through a helper of its own class, must carry the matching <see cref="TestCategory"/> trait (on the
-/// method or the class), so <c>--filter "Category!=Gpu"</c> and friends select what they claim.
+/// method or the class), so <c>--filter "Category!=Gpu"</c> and friends select what they claim. Classes with GPU tests
+/// also join <see cref="GpuCollection"/>, which runs them one at a time.
 /// </summary>
 public class TestCategoryTests
 {
@@ -37,6 +38,8 @@ public class TestCategoryTests
             var methods = type.Members.OfType<MethodDeclarationSyntax>().GroupBy(m => m.Identifier.Text)
                 .ToDictionary(g => g.Key, g => g.ToList());
             var classCategories = Categories(type.AttributeLists);
+            var inGpuCollection = type.AttributeLists.SelectMany(l => l.Attributes)
+                .Any(a => a.Name.ToString() == "Collection" && a.ArgumentList?.Arguments.FirstOrDefault()?.ToString() == "GpuCollection.Name");
             foreach (var test in type.Members.OfType<MethodDeclarationSyntax>().Where(IsTest))
             {
                 var categories = classCategories.Concat(Categories(test.AttributeLists)).ToHashSet();
@@ -44,6 +47,8 @@ public class TestCategoryTests
                 foreach (var (call, category) in Requirements)
                     if (calls.Contains(call) && !categories.Contains(category))
                         missing.Add($"{type.Identifier.Text}.{test.Identifier.Text} calls {call} without [Trait(TestCategory.Name, TestCategory.{category})]");
+                if (calls.Contains("NativeGpu.Create") && !inGpuCollection)
+                    missing.Add($"{type.Identifier.Text}.{test.Identifier.Text} creates a native renderer outside [Collection(GpuCollection.Name)]");
             }
         }
         Assert.True(missing.Count == 0, string.Join(Environment.NewLine, missing));

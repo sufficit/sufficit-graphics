@@ -15,7 +15,8 @@ One xUnit project, `tests/Sufficit.Graphics.Tests`, plus browser-side tools (`te
 
 A test can carry several traits: `NativeTextureRenderTests` is `Gpu` and `Samples`, `BlenderConversionTests` is
 `Blender` and `Samples`. `TestCategoryTests` fails when a test reaches `NativeGpu.Create`, `SampleAssets.Require*` or
-`BlenderConverter.TryCreate` (directly or through a helper of its own class) without the matching trait.
+`BlenderConverter.TryCreate` (directly or through a helper of its own class) without the matching trait, and when a
+class that creates native renderers is not in `GpuCollection` (its tests run one at a time).
 
 Packages are packed and published only after `unit`, `gpu` and `samples` are green.
 
@@ -124,7 +125,7 @@ a file moves).
 | `Native/` | the desktop executor (`Sufficit.Graphics.WebGpu.Native`, KTX2/WebP decoding) |
 | `Physics/` | `Sufficit.Graphics.Physics` |
 | `Repository/` | repository rules: `SourceLayoutTests` (one class per file, 400 lines) and `TestCategoryTests` |
-| `Infrastructure/` | helpers: `PacketReader`, `TestScenes`, `GeometryMatch`, `NativeGpu`, `SampleAssets`, `RepositoryPaths`, `TestCategory`; `Fakes/` holds test doubles |
+| `Infrastructure/` | helpers: `PacketReader`, `TestScenes`, `GeometryMatch`, `NativeGpu`, `SampleAssets`, `RepositoryPaths`, `TestCategory`, `GpuCollection`; `Fakes/` holds test doubles |
 | `fixtures/` | small committed inputs (gltfpack outputs for meshopt) |
 
 To add a test:
@@ -134,6 +135,7 @@ To add a test:
 2. Use the helpers instead of new copies: `RepositoryPaths` for paths, `TestScenes` for scenes, `PacketReader` for
    packets, `NativeGpu.Create` for a renderer, `SampleAssets.Require`/`RequireModel` for downloaded files.
 3. If it needs a GPU, samples or Blender, use `[SkippableFact]`/`[SkippableTheory]` and add
-   `[Trait(TestCategory.Name, TestCategory.Gpu)]` (or `Samples`, `Blender`) to the method or class;
-   `TestCategoryTests` enforces it. Timing assertions get `TestCategory.Benchmark` and loose ceilings.
+   `[Trait(TestCategory.Name, TestCategory.Gpu)]` (or `Samples`, `Blender`) to the method or class. A class with GPU
+   tests also gets `[Collection(GpuCollection.Name)]`: concurrent Dawn devices crashed the test host on WARP.
+   `TestCategoryTests` enforces both. Timing assertions get `TestCategory.Benchmark` and loose ceilings.
 4. Run it in Debug and Release.
