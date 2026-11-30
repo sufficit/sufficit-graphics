@@ -203,8 +203,9 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
     `<WebGpuView>` or by the caller's `Unavailable` template. 2 tests in `WebGpuAvailabilityTests`. Browser without an
     adapter (headless Chrome, GPU disabled): the panel reads "WebGPU found no usable graphics adapter" with the
     Chrome-on-Linux flags as the hint, 0 page errors.
-  - **Pending (manual, on nuget.org):** mark `Sufficit.Graphics.Babylon` as deprecated with `Sufficit.Graphics.WebGpu`
-    as the alternative. Versions up to 1.0.x stay listed until then.
+  - Deprecated on nuget.org (2026-11-29, all versions): reason "legacy and no longer maintained", alternative
+    `Sufficit.Graphics.WebGpu`, with a message pointing to `<WebGpuView>`. Checked on the public pages of the latest
+    version and of 1.0.5.
 - [x] M11. Benchmark budgets (2026-11-29, `10ce572`): `FrameBenchmarkTests.ForestFrame` fails when the 2,000-tree
   forest needs more than 2 draws, re-sends objects on a quiet frame, exceeds 800 KiB on the first packet (706) or
   24 KiB on a quiet one (19). The time ceiling (250 ms) is deliberately loose: shared runners and a saturated
