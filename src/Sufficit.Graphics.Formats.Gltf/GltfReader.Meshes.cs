@@ -161,6 +161,7 @@ public sealed partial class GltfReader
         if (Extension(element, GltfExtensions.LightsPunctual) is { } light && Index(light, "light") is { } l)
             node.Light = l >= 0 && l < _lights.Length ? _lights[l] : throw new GltfException($"Reference lights[{l}] does not exist.");
         if (element.TryGetProperty("weights", out _)) node.MorphWeights = Floats(element, "weights", []);
+        if (Extension(element, GltfExtensions.MeshGpuInstancing) is { } instancing) node.Instances = ReadInstances(instancing);
         if (element.TryGetProperty("children", out var children))
             foreach (var child in children.EnumerateArray())
             {

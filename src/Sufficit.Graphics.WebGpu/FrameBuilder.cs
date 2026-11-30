@@ -238,53 +238,6 @@ internal sealed partial class FrameBuilder
     /// <summary>Drops drawn for a rain intensity (0..1): up to 12,000 streaks around the camera.</summary>
     internal static uint RainDrops(float rain) => (uint)(Math.Clamp(rain, 0, 1) * 12000);
 
-    // Hot per-frame loops: compile fully optimized up front (no tiering/OSR, see Collect).
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private List<Item> Collect(Matrix4x4 view, List<Matrix4x4> joints, out BoundingBox sceneBounds)
-    {
-        var items = _items;
-        items.Clear();
-        var casterBounds = BoundingBox.Empty;
-        Array.Fill(_jointOffsetOf, -1);
-        foreach (var part in _parts)
-        {
-            var nodeIndex = part.NodeIndex;
-            part.Visible = _visibleArray[nodeIndex];
-            if (!part.Visible) continue;
-            var node = part.Node;
-            var model = _worldArray[nodeIndex];
-            var inverse = InverseAt(nodeIndex);
-            var skinned = node.Skin is { Joints.Count: > 0 };
-            var jointOffset = 0u;
-            var bounds = default(BoundingBox);
-            if (skinned)
-            {
-                // A skinned node's joints are written once, by its first part this frame.
-                if (_jointOffsetOf[nodeIndex] < 0)
-                {
-                    _jointOffsetOf[nodeIndex] = joints.Count;
-                    for (var j = 0; j < node.Skin!.Joints.Count; j++) joints.Add(node.Skin.InverseBind(j) * World(node.Skin.Joints[j]) * inverse);
-                }
-                jointOffset = (uint)_jointOffsetOf[nodeIndex];
-                bounds = SkinnedBounds(node);
-            }
-            else
-            {
-                // Keep the temporary in a local: calling Transform on the returned struct directly crashed .NET 10
-                // tier-1 code compiled through on-stack replacement (Release, AccessViolationException).
-                var local = part.LocalBounds;
-                bounds = local.Transform(model);
-            }
-            if (part.Casts) casterBounds = casterBounds.Include(bounds);
-            (part.Model, part.Normal, part.JointOffset, part.Skinned) = (model, Matrix4x4.Transpose(inverse), jointOffset, skinned);
-            (part.Bounds, part.Depth, part.Wind) = (bounds, Vector3.Transform(model.Translation, view).Z, default);
-            items.Add(part);
-        }
-        sceneBounds = casterBounds;
-        AssignWind(items);
-        return items;
-    }
-
     // Builds every item's entry in its persistent slot; weights are rebuilt per frame in item order (stable offsets).
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void WriteSlots(List<Item> items, List<float> weights)
@@ -294,7 +247,7 @@ internal sealed partial class FrameBuilder
         {
             // A rigid part whose node did not move and whose wind did not change has the same entry as last frame:
             // skip it instead of rebuilding and comparing its 44 words (most of a large static scene, every frame).
-            if (item.Written && !item.Skinned && item.MorphOffset < 0 && !_movedArray[item.NodeIndex] && item.Wind == item.WrittenWind) continue;
+            if (item.Written && !item.Skinned && item.MorphOffset < 0 && !item.Moved && item.Wind == item.WrittenWind) continue;
             (item.Written, item.WrittenWind) = (true, item.Wind);
             var morphOffset = item.MorphOffset;
             var targets = morphOffset >= 0 ? item.Primitive.Targets.Count : 0;

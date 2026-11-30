@@ -32,6 +32,11 @@ public sealed class Node
     public Light? Light { get; set; }
     /// <summary>Morph weights overriding <see cref="Mesh.MorphWeights"/>.</summary>
     public float[]? MorphWeights { get; set; }
+    /// <summary>
+    /// Copies of <see cref="Mesh"/>, each with its own transform in this node's space (EXT_mesh_gpu_instancing). When
+    /// set, the mesh is drawn once per instance instead of once at the node; children are not instanced.
+    /// </summary>
+    public NodeInstances? Instances { get; set; }
     /// <summary>Hidden nodes and their descendants are not drawn.</summary>
     public bool Visible { get; set; } = true;
     /// <summary>Free-form application data.</summary>
@@ -51,6 +56,13 @@ public sealed class Node
 
     /// <summary>World matrix through all ancestors.</summary>
     public Matrix4x4 WorldMatrix => Parent is null ? LocalMatrix : LocalMatrix * Parent.WorldMatrix;
+
+    /// <summary>
+    /// World matrix of one instance of the mesh (<see cref="Instances"/>): the instance's matrix, then the node's world
+    /// matrix. An index of -1 (or a node without instances) gives <see cref="WorldMatrix"/>.
+    /// </summary>
+    public Matrix4x4 InstanceWorldMatrix(int instance) =>
+        instance >= 0 && Instances is { } instances && instance < instances.Count ? instances.Matrix(instance) * WorldMatrix : WorldMatrix;
 
     /// <summary>World-space position.</summary>
     public Vector3 WorldPosition => WorldMatrix.Translation;

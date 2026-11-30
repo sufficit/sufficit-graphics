@@ -49,6 +49,10 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   link LLVM's `libc++.so.1`, `libc++abi.so.1` and `libunwind.so.1`, which the Android NDK has, into a directory on
   `LD_LIBRARY_PATH`). KTX2 textures need the `Sufficit.Graphics.WebGpu.Native.Ktx2` package and
   `new NativeRendererOptions().UseKtx2()`; WebP works out of the box.
+- **Many copies of one mesh.** Set `node.Instances = new NodeInstances(translations, rotations, scales)` (or read
+  `EXT_mesh_gpu_instancing`) instead of a node per copy: the parts batch into the same instanced draws, a still set costs
+  a depth per instance per frame, `instances.Set(i, ...)` resends only that instance, and `RayHit.Instance` /
+  `Annotation.Instance` name the copy. Replacing `Instances` (or changing its count) rebuilds the part table.
 - **FBX and USD.** Use `Sufficit.Graphics.Formats.Blender` or `sufficit-graphics convert`; it needs Blender 4.2 or
   later on the machine.
 

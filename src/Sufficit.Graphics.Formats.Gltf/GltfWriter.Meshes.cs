@@ -27,12 +27,17 @@ public sealed partial class GltfWriter
             if (node.Skin is { } skin) w.WriteNumber("skin", _ids[skin]);
             if (node.Camera is { } camera) w.WriteNumber("camera", _ids[camera]);
             if (node.MorphWeights is { Length: > 0 } weights) WriteArray(w, "weights", weights);
-            if (node.Light is { } light)
+            var instances = node.Mesh is null ? null : node.Instances;
+            if (node.Light is not null || instances is not null)
             {
                 w.WriteStartObject("extensions");
-                w.WriteStartObject(GltfExtensions.LightsPunctual);
-                w.WriteNumber("light", _ids[light]);
-                w.WriteEndObject();
+                if (node.Light is { } light)
+                {
+                    w.WriteStartObject(GltfExtensions.LightsPunctual);
+                    w.WriteNumber("light", _ids[light]);
+                    w.WriteEndObject();
+                }
+                if (instances is not null) WriteInstances(w, instances);
                 w.WriteEndObject();
             }
             if (node.Extras.Count > 0)

@@ -65,6 +65,9 @@ internal sealed partial class FrameBuilder
         Mix(ref hash, node);
         Mix(ref hash, node.Skin);
         Mix(ref hash, node.Light);
+        // Instances: their object and count decide the parts; moved instances are found by NodeInstances.Version.
+        Mix(ref hash, node.Instances);
+        hash = (hash ^ (uint)(node.Instances?.Count ?? 0)) * 1099511628211UL;
         if (node.Mesh is { } mesh)
         {
             Mix(ref hash, mesh);

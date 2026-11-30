@@ -25,7 +25,7 @@ Related documents:
 | Filament 1.81 | It is native-first: wide KHR coverage, froxel lighting, and the best debug tooling of the group (matdbg live shader editing, fgviewer frame-graph viewer, cascade and froxel visualisation). Its web build is WebGL2, and its WebGPU backend is still maturing. Its fidelity is slightly closer (-18.24 dB). |
 | Bevy 0.20 | It has per-pass CPU and GPU render diagnostics and Tracy integration. Per its documentation, GPU timestamps work only on Vulkan and DX12, not on WebGPU. It is a game engine in Rust and not a Blazor option. It is listed for its diagnostics design. |
 | model-viewer 4.4 | It is the product-viewer benchmark: AR (WebXR, Scene Viewer, Quick Look), hotspots, variants, a poster and lazy loading, all with no code. It has no telemetry or debugging aids. For a viewer, the gap is its component-level product features, not rendering. |
-| glTF Sample Renderer | The reference for KHR coverage, including several extensions we lack (variants, diffuse transmission, gpu_instancing, splats, interactivity). Its debug-channel list is the model for our debug views. It has no shadows. |
+| glTF Sample Renderer | The reference for KHR coverage, including extensions we lack (splats, interactivity; variants, diffuse transmission and gpu_instancing were added in C19 and C20). Its debug-channel list is the model for our debug views. It has no shadows. |
 | .NET: Evergine 2026, WgpuSharp, KNI, Stride, Blazor wrappers | No .NET project ships a Blazor PBR component on WebGPU with diagnostics. Evergine has the most complete engine and a browser package, but it is a full engine with Studio on Windows, and no GPU profiler is documented. WgpuSharp is an alpha with an F3 stats overlay. KNI is WebGL only. Stride has no web target. The three.js and Babylon wrappers expose no telemetry in C#. Details: [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md). |
 
 Our distinctive assets:
@@ -53,9 +53,9 @@ That weakness is the focus of the opportunities below.
 | Metal-roughness PBR, multiple scattering | yes (Fdez-Agüera) | yes | yes | yes | yes | yes | yes |
 | IBL from HDR, neutral studio default | yes (C# SH9, GPU GGX prefilter) | yes (PMREM) | yes | yes | yes | yes | yes |
 | HDR target, tone mappers | yes: PBR Neutral, AgX, ACES | yes | yes | yes | yes | yes | Neutral, ACES, more |
-| KHR material extensions | ior, specular, clearcoat, sheen, transmission, volume, iridescence, anisotropy, dispersion, emissive_strength, unlit, pbrSpecularGlossiness | most | most | most | most, incl. diffuse_transmission | as three.js | all, incl. diffuse_transmission |
+| KHR material extensions | ior, specular, clearcoat, sheen, transmission, volume, iridescence, anisotropy, dispersion, diffuse_transmission, emissive_strength, unlit, pbrSpecularGlossiness | most | most | most | most, incl. diffuse_transmission | as three.js | all, incl. diffuse_transmission |
 | `KHR_materials_variants` | yes (C19: read, write, `SelectVariant`, all variants resident) | addon | yes | ? | ? | yes | yes |
-| `EXT_mesh_gpu_instancing` | **no** (automatic instancing of equal draws instead) | yes | yes | ? | ? | as three.js | yes |
+| `EXT_mesh_gpu_instancing` | yes (C20; also automatic instancing of equal draws) | yes | yes | ? | ? | as three.js | yes |
 | Texture and mesh compression | KTX2/Basis (BC7, ASTC, ETC2), meshopt (EXT), Draco (pure C#), WebP | all | all | all | all | all | all |
 | Other formats | OBJ; FBX and USD through Blender | many loaders | many | many | glTF | glTF | glTF |
 | Shadows | 3–4 cascades with blending; spot and point shadows within budgets; masked and transmissive (coloured) casters | CSM addon, others | CSM, PCSS, more | CSM, clustered shadows | CSM, VSM, PCSS | soft ground shadow | none |
@@ -91,8 +91,8 @@ Our verified feature gaps for the visualiser scope, in order of value:
 
 1. `KHR_materials_variants`, which is the core of a configurator (done in C19, 2026-11-30).
 2. Hotspots and annotations (done in C19: `Scene.Annotations` and `<WebGpuView AnnotationTemplate>`).
-3. `EXT_mesh_gpu_instancing`.
-4. `KHR_materials_diffuse_transmission`.
+3. `EXT_mesh_gpu_instancing` (done in C20: `Node.Instances`, batched without a node per instance).
+4. `KHR_materials_diffuse_transmission` (done in C20).
 5. TAA, for thin geometry in digital twins.
 
 AR/WebXR and splats are outside the current scope. They are recorded, not proposed.
@@ -408,7 +408,7 @@ Status on 2026-11-30, checked in code. The original text follows, unchanged exce
 |---|---|---|
 | R1 IBL and neutral environment | **done** | C15a: `EnvironmentMap`, SH9, GGX prefilter, BRDF LUT, multiple scattering |
 | R2 HDR pipeline and output transform | **done** | C15a: `rgba16float`, PBR Neutral, AgX, ACES, exact sRGB |
-| R3 KHR material extensions | **done** (variants in C19; diffuse transmission and gpu_instancing not started) | C15d, C15e, C19 |
+| R3 KHR material extensions | **done** (variants in C19; diffuse transmission and gpu_instancing in C20) | C15d, C15e, C19, C20 |
 | R4 image quality | **done except TAA** (FXAA dropped) | C15h |
 | R5 shadows for large worlds | **done** | C15f, C15g, C15k, C15l |
 | R6 throughput | **done**: instancing, culling, delta packets, clustered lighting, KTX2, meshopt, Draco. Render bundles and GPU culling deferred on measurements | C15b, C15c, C15k, C17, M10 |
@@ -441,8 +441,8 @@ Status: done (C15a).
 
 ### R3. Material coverage (KHR extensions)
 
-Status: done (C15d, C15e; `KHR_materials_variants` in C19). Not started: `KHR_materials_diffuse_transmission`,
-`EXT_mesh_gpu_instancing`.
+Status: done (C15d, C15e; `KHR_materials_variants` in C19; `KHR_materials_diffuse_transmission` and
+`EXT_mesh_gpu_instancing` in C20).
 
 Planned order: specular and ior, clearcoat, transmission and volume, sheen, emissive_strength, then iridescence,
 anisotropy and dispersion. Also `KHR_texture_transform` and `texCoord` on every slot, and the `TANGENT` attribute.

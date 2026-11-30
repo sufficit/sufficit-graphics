@@ -11,7 +11,8 @@ public sealed partial class Scene
     /// ending <paramref name="margin"/> world units before <paramref name="to"/> (so the surface an anchor sits on does
     /// not hide it). An any-hit query that allocates nothing: it stops at the first triangle. Back faces of single-sided
     /// materials are skipped, as when drawing; blended and transmissive materials do not occlude; skinned meshes are
-    /// tested in their bind pose and morph targets are ignored (unlike <see cref="Raycast(Ray, float, Func{Node, bool})"/>).
+    /// tested in their bind pose and morph targets are ignored (unlike <see cref="Raycast(Ray, float, Func{Node, bool})"/>);
+    /// every instance of a node with <see cref="Node.Instances"/> occludes.
     /// </summary>
     /// <param name="from">Start of the segment, usually the camera.</param>
     /// <param name="to">End of the segment, usually an annotation anchor.</param>
@@ -36,15 +37,28 @@ public sealed partial class Scene
     {
         if (!node.Visible) return false;
         var world = node.LocalMatrix * parent;
-        if (node.Mesh is { } mesh && Matrix4x4.Invert(world, out var inverse))
+        if (node.Mesh is { } mesh)
         {
-            var local = new Ray(origin, direction).Transform(inverse);
-            foreach (var primitive in mesh.Primitives)
-                if (Occludes(primitive, local, limit, bounds)) return true;
+            if (node.Instances is { } instances)
+            {
+                for (var i = 0; i < instances.Count; i++)
+                    if (MeshOccludes(mesh, instances.Matrix(i) * world, origin, direction, limit, bounds)) return true;
+            }
+            else if (MeshOccludes(mesh, world, origin, direction, limit, bounds)) return true;
         }
         var children = node.Children;
         for (var i = 0; i < children.Count; i++)
             if (OccludedUnder(children[i], world, origin, direction, limit, bounds)) return true;
+        return false;
+    }
+
+    private static bool MeshOccludes(Mesh mesh, Matrix4x4 world, Vector3 origin, Vector3 direction, float limit,
+        Func<MeshPrimitive, BoundingBox>? bounds)
+    {
+        if (!Matrix4x4.Invert(world, out var inverse)) return false;
+        var local = new Ray(origin, direction).Transform(inverse);
+        foreach (var primitive in mesh.Primitives)
+            if (Occludes(primitive, local, limit, bounds)) return true;
         return false;
     }
 

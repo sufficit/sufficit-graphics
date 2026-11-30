@@ -3,7 +3,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal sealed partial class FrameBuilder
 {
     /// <summary>
-    /// Persistent object slots mirrored on the GPU. Each (node, primitive) or water surface keeps its slot for the
+    /// Persistent object slots mirrored on the GPU. Each (node, primitive, instance) or water surface keeps its slot for the
     /// builder's lifetime; only entries whose content changed are sent, as contiguous runs.
     /// </summary>
     private sealed class SlotStore
@@ -24,10 +24,13 @@ internal sealed partial class FrameBuilder
         /// <summary>True when the capacity grew since the last <see cref="TakeDirtyRuns"/> (the GPU buffer is recreated).</summary>
         internal bool Grew { get; private set; }
 
-        /// <summary>Slot of an owner (a node or a water surface) and, for nodes, one of its primitives.</summary>
-        internal int Slot(object owner, object? part = null)
+        /// <summary>
+        /// Slot of an owner (a node or a water surface) and, for nodes, one of its primitives and the instance (-1 for a
+        /// node without <see cref="Node.Instances"/>).
+        /// </summary>
+        internal int Slot(object owner, object? part = null, int instance = -1)
         {
-            var key = new SlotKey(owner, part);
+            var key = new SlotKey(owner, part, instance);
             if (_ids.TryGetValue(key, out var slot))
             {
                 _stamp[slot] = _frame;

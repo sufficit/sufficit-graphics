@@ -388,9 +388,37 @@ Published as a separate MIT repository so it can be shared publicly.
       Gpu and Samples 73 passed (8 Blender skipped) in Debug and Release on lavapipe.
   - Limitations: occlusion ignores morph targets and skinning poses; annotations added or removed need a re-render of
     the view; variant materials stay resident (GPU memory for every variant's textures, by design for instant switches).
-- [ ] C20. Viewer gaps (opened 2026-11-30): gaps 3 and 4 of
+- [x] C20. Viewer gaps (2026-11-30): gaps 3 and 4 of
   [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md) and lazy shadow maps.
-  - [ ] V1. `EXT_mesh_gpu_instancing`.
+  - [x] V1. `EXT_mesh_gpu_instancing` (2026-11-30). Core: `Node.Instances` (`NodeInstances`: per-instance translation,
+    rotation and scale applied in the node's space, `Set` bumps `Version`, `Matrix(i)`), `Node.InstanceWorldMatrix(i)`.
+    A node with instances draws its mesh once per instance and not at the node (children are not instanced). Reader:
+    TRANSLATION, ROTATION (float or normalized) and SCALE accessors, the extension accepted as required; writer: one
+    float accessor per non-default component, merged with `KHR_lights_punctual` in the node's `extensions`.
+    - Renderer, no node per instance: `RebuildParts` creates one part (`Item`) per (node, primitive, instance), with its
+      own persistent slot (`SlotKey` gained the instance index), so the parts join the existing batching, culling,
+      shadow, tint and mirror passes unchanged. `Collect` keeps an instance's pose (model, normal matrix, bounds) while
+      neither the node nor its instance moved (`NodeInstances.Version`), so a still set costs one depth per instance per
+      frame; `WriteSlots` resends only moved instances (`Item.Moved`). The structure hash covers the `Instances` object
+      and its count. The packet, both executors and the WGSL are unchanged.
+    - Measurements (`InstancingBenchmarkTests`, Release, 10,000 two-primitive trees, a busy machine at load 20): as
+      nodes 2.5 to 2.7 ms per still frame and 1.8 to 2.5 ms orbiting; as instances 1.2 to 1.4 ms and 1.3 ms. Both send
+      2 draws, a 3,480 KiB first packet and a 43 KiB quiet packet (identical object entries), allocate 336 bytes per
+      frame, and hold 26.9 MiB (nodes) against 21.5 MiB (instances) of managed memory for scene and builder.
+    - Picking, annotations and occlusion work on instances: `Scene.Raycast` tests each instance and reports
+      `RayHit.Instance`; `Annotation.Instance` (set by `FromHit`) makes the anchor follow its instance; `IsOccluded`,
+      `ComputeBounds` and `CountTriangles` include every instance.
+    - Evidence: `WebGpuInstancingTests` (same draws, instances, shadow draws and model matrices as one node per
+      instance; one moved instance resends 2 objects; replacing, emptying, removing and hiding the instances; 2,000
+      instances allocate nothing per steady frame; picking, annotation and occlusion), `GltfInstancingTests` (round
+      trip, defaults left out, SimpleInstancing's 125 cubes: first untransformed, last at (10, 10, 10) scaled by 2),
+      `NativeInstancingTests` (36 instances render identically to 36 nodes on lavapipe: mean difference 0). The
+      browser viewer renders SimpleInstancing's 5x5x5 grid of turned and scaled cubes (before: one cube). A hidden part
+      that moved while hidden now rebuilds its entry when shown again (also for plain nodes).
+      Visual regression (with V2, V3 and C18 T3/T6): all ten scenarios at a mean difference of 0.00. Unit tier 723 in
+      Debug and Release; Gpu and Samples 83 passed (8 Blender skipped) in Debug and Release on lavapipe.
+    - Limitations: changing an instance count or replacing `Instances` rebuilds the part table; instanced skinned
+      meshes use the skinned bounds moved through the instance; custom `_` attributes are ignored.
   - [x] V2. `KHR_materials_diffuse_transmission` (2026-11-30). `Material.DiffuseTransmissionFactor`,
     `DiffuseTransmissionTexture` (A), `DiffuseTransmissionColorFactor` and `DiffuseTransmissionColorTexture` (RGB, sRGB);
     the reader accepts the extension (also when required) and the writer writes it. The material block carries colour

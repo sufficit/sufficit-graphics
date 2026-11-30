@@ -93,7 +93,7 @@ public sealed class AnnotationLayout
     public static AnnotationPlacement Place(Annotation annotation, Matrix4x4 viewProjection, Vector3 eye, out Vector3 anchor)
     {
         ArgumentNullException.ThrowIfNull(annotation);
-        var world = annotation.Node?.WorldMatrix ?? Matrix4x4.Identity;
+        var world = annotation.AnchorMatrix;
         anchor = Vector3.Transform(annotation.Position, world);
         var clip = Vector4.Transform(new Vector4(anchor, 1), viewProjection);
         if (!annotation.Visible || !(clip.W > 1e-6f)) return new AnnotationPlacement(0, 0, clip.W, AnnotationVisibility.Offscreen);

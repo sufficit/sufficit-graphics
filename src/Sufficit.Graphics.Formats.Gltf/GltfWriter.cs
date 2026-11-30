@@ -159,6 +159,7 @@ public sealed partial class GltfWriter
             used.AddRange(_materials.SelectMany(PbrExtensions).Distinct());
             if (_materials.Any(NeedsSpecularGlossiness)) used.Add(GltfExtensions.MaterialsPbrSpecularGlossiness);
             if (WritesVariants) used.Add(GltfExtensions.MaterialsVariants);
+            if (_nodes.Any(n => n.Instances is not null && n.Mesh is not null)) used.Add(GltfExtensions.MeshGpuInstancing);
             if (used.Count > 0)
             {
                 w.WriteStartArray("extensionsUsed");

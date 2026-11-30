@@ -6,7 +6,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal sealed partial class FrameBuilder
 {
     /// <summary>
-    /// One primitive of one mesh node. What only changes with the scene structure or a material edit (ids, flags, slot,
+    /// One primitive of one mesh node, or of one instance of it (<see cref="Node.Instances"/>). What only changes with the scene structure or a material edit (ids, flags, slot,
     /// local bounds) is filled by <see cref="RebuildParts"/>; the pose (matrices, bounds, depth, wind, visibility) is
     /// refreshed every frame by <c>Collect</c>.
     /// </summary>
@@ -32,6 +32,17 @@ internal sealed partial class FrameBuilder
         internal int MorphOffset { get; private set; }
         internal BoundingBox LocalBounds { get; private set; }
 
+        /// <summary>Index in <see cref="Node.Instances"/>, or -1 for a node drawn once.</summary>
+        internal int Instance { get; }
+        /// <summary>Instance matrix and its inverse, valid for <see cref="InstanceVersion"/> of the node's instances.</summary>
+        internal Matrix4x4 InstanceMatrix { get; private set; }
+        internal Matrix4x4 InstanceInverse { get; private set; }
+        internal int InstanceVersion { get; private set; } = -1;
+        /// <summary>The pose (model, normal matrix, bounds) is from a frame where neither the node nor the instance moved.</summary>
+        internal bool Posed { get; set; }
+        /// <summary>The model matrix changed this frame (the object entry must be rebuilt).</summary>
+        internal bool Moved { get; set; }
+
         /// <summary>Persistent GPU object slot.</summary>
         internal int Slot { get; private set; }
 
@@ -50,9 +61,19 @@ internal sealed partial class FrameBuilder
         internal bool Written { get; set; }
         internal Vector4 WrittenWind { get; set; }
 
-        internal Item(Node node, int nodeIndex, Node root, MeshPrimitive primitive, int slot)
+        internal Item(Node node, int nodeIndex, Node root, MeshPrimitive primitive, int slot, int instance = -1)
         {
-            (Node, NodeIndex, Root, Primitive, Slot) = (node, nodeIndex, root, primitive, slot);
+            (Node, NodeIndex, Root, Primitive, Slot, Instance) = (node, nodeIndex, root, primitive, slot, instance);
+        }
+
+        /// <summary>Reads the instance transform again when the node's instances changed; true when it did.</summary>
+        internal bool RefreshInstance(NodeInstances instances)
+        {
+            if (InstanceVersion == instances.Version) return false;
+            InstanceMatrix = instances.Matrix(Instance);
+            InstanceInverse = Matrix4x4.Invert(InstanceMatrix, out var inverse) ? inverse : Matrix4x4.Identity;
+            InstanceVersion = instances.Version;
+            return true;
         }
 
         internal void Bind(int pipeline, int mesh, int material, bool blend, bool solid, int shadowKey, int morphOffset, BoundingBox localBounds) =>

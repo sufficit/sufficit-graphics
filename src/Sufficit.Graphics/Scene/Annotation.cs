@@ -21,7 +21,13 @@ public sealed class Annotation
     /// <summary>Node the annotation follows; null anchors it in world space.</summary>
     public Node? Node { get; set; }
 
-    /// <summary>Anchor position in the space of <see cref="Node"/>.</summary>
+    /// <summary>
+    /// Instance of <see cref="Node"/> the annotation follows (an index in <see cref="Node.Instances"/>), or -1 for the
+    /// node itself.
+    /// </summary>
+    public int Instance { get; set; } = -1;
+
+    /// <summary>Anchor position in the space of <see cref="Node"/> (of its <see cref="Instance"/> when set).</summary>
     public Vector3 Position { get; set; }
 
     /// <summary>
@@ -43,20 +49,23 @@ public sealed class Annotation
     public object? Tag { get; set; }
 
     /// <summary>World-space anchor in the current pose of <see cref="Node"/>.</summary>
-    public Vector3 WorldPosition => Node is { } node ? Vector3.Transform(Position, node.WorldMatrix) : Position;
+    public Vector3 WorldPosition => Node is { } node ? Vector3.Transform(Position, node.InstanceWorldMatrix(Instance)) : Position;
+
+    // World matrix of the anchor's space.
+    internal Matrix4x4 AnchorMatrix => Node?.InstanceWorldMatrix(Instance) ?? Matrix4x4.Identity;
 
     /// <summary>
     /// Creates an annotation where a ray hit the scene, anchored to the node that was hit, with the hit normal (both
-    /// converted to the node's space), so it follows the node.
+    /// converted to the node's space), so it follows the node; a hit on an instance anchors to that instance.
     /// </summary>
     public static Annotation FromHit(string? name, RayHit hit)
     {
         ArgumentNullException.ThrowIfNull(hit);
-        var world = hit.Node.WorldMatrix;
+        var world = hit.Node.InstanceWorldMatrix(hit.Instance);
         if (!Matrix4x4.Invert(world, out var inverse)) return new Annotation(name, hit.Point, null, hit.Normal);
         // Points go through the inverse; normals through the transpose of the world matrix (row-vector convention).
         var normal = Vector3.TransformNormal(hit.Normal, Matrix4x4.Transpose(world));
         return new Annotation(name, Vector3.Transform(hit.Point, inverse), hit.Node,
-            normal.LengthSquared() > 0 ? Vector3.Normalize(normal) : null);
+            normal.LengthSquared() > 0 ? Vector3.Normalize(normal) : null) { Instance = hit.Instance };
     }
 }

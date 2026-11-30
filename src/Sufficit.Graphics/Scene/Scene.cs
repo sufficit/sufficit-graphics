@@ -61,6 +61,12 @@ public sealed partial class Scene
         {
             if (node.Mesh is not { } mesh || !node.Visible) continue;
             var world = node.WorldMatrix;
+            if (node.Instances is { } instances)
+            {
+                var local = mesh.Bounds;
+                for (var i = 0; i < instances.Count; i++) box = box.Include(local.Transform(instances.Matrix(i) * world));
+                continue;
+            }
             if (node.Skin is not { Joints.Count: > 0 } skin)
             {
                 box = box.Include(mesh.Bounds.Transform(world));
@@ -79,8 +85,8 @@ public sealed partial class Scene
         return box;
     }
 
-    /// <summary>Total triangle count of meshes attached to nodes.</summary>
+    /// <summary>Total triangle count of meshes attached to nodes (each instance counts).</summary>
     public long CountTriangles() => Traverse().Where(n => n.Mesh is not null)
-        .Sum(n => n.Mesh!.Primitives.Where(p => p.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan)
+        .Sum(n => (n.Instances?.Count ?? 1) * n.Mesh!.Primitives.Where(p => p.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan)
             .Sum(p => (long)p.GetTriangleIndices().Length / 3));
 }

@@ -41,6 +41,8 @@ public static class GltfExtensions
     public const string MaterialsPbrSpecularGlossiness = "KHR_materials_pbrSpecularGlossiness";
     /// <summary>Material variants: named sets of per-primitive materials (product colours and finishes).</summary>
     public const string MaterialsVariants = "KHR_materials_variants";
+    /// <summary>Per-node instance transforms (translation, rotation, scale attributes), read into <see cref="Node.Instances"/>.</summary>
+    public const string MeshGpuInstancing = "EXT_mesh_gpu_instancing";
     /// <summary>Draco mesh compression; needs <see cref="GltfReadOptions.DracoDecoder"/>.</summary>
     public const string DracoMeshCompression = "KHR_draco_mesh_compression";
 
@@ -56,6 +58,6 @@ public static class GltfExtensions
         LightsPunctual, TextureTransform, MaterialsUnlit, EmissiveStrength, MeshQuantization, TextureWebp, TextureBasisu,
         MaterialsIor, MaterialsSpecular, MaterialsClearcoat, MaterialsSheen, MaterialsTransmission, MaterialsVolume, MeshoptCompression,
         MaterialsPbrSpecularGlossiness, MaterialsIridescence, MaterialsAnisotropy, MaterialsDispersion, MaterialsVariants,
-        MaterialsDiffuseTransmission
+        MaterialsDiffuseTransmission, MeshGpuInstancing
     };
 }

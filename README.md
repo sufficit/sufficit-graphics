@@ -73,6 +73,10 @@ The reader supports:
 - `KHR_draco_mesh_compression` with the `Sufficit.Graphics.Formats.Gltf.Draco` package (`options.UseDraco()`).
 - `KHR_materials_variants`, read and written: `scene.MaterialVariants` lists the variants and
   `scene.SelectVariant("beach")` (or an index; `ResetVariant()` for the defaults) switches the materials.
+- `KHR_materials_diffuse_transmission` (thin translucent leaves, paper, porcelain), read and written.
+- `EXT_mesh_gpu_instancing`, read and written: `node.Instances` (`NodeInstances`) holds per-instance translation,
+  rotation and scale; the renderer batches them into instanced draws without a node per instance, and picking,
+  annotations and occlusion report and follow the instance (`RayHit.Instance`, `Annotation.Instance`).
 
 Draco files read without that package fail with a message that names it. Other unsupported required extensions fail
 with a clear message.
@@ -237,10 +241,10 @@ Telemetry and debugging, in the browser and natively:
 | Morph targets | Yes (GPU, weights per frame from C#) |
 | Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam |
 | Light effects | Cascaded sun shadows (up to 4, texel-snapped), shadows for the strongest spot (up to 8) and point lights (up to 4, cube maps) with Poisson filtering, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
-| Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
-| Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume`, `iridescence`, `anisotropy`, `dispersion`, `unlit`, `emissive_strength`, with their textures; `pbrSpecularGlossiness` converted on load; `texCoord` and `KHR_texture_transform` on every slot, two UV sets |
+| Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing and `EXT_mesh_gpu_instancing`, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
+| Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume`, `iridescence`, `anisotropy`, `dispersion`, `diffuse_transmission`, `unlit`, `emissive_strength`, with their textures; `pbrSpecularGlossiness` converted on load; `texCoord` and `KHR_texture_transform` on every slot, two UV sets |
 | Configurators | `KHR_materials_variants`: every variant's materials stay resident and switching only changes material ids (no geometry upload, no object resent, nothing allocated on later frames). Annotations (hotspots): `scene.Annotations` anchored to nodes, projected in C# each frame, hidden by a facing test and an occlusion test against the C# scene spread over frames, rendered as HTML over the canvas through `<WebGpuView AnnotationTemplate>` with click events |
-| Missing | Shadows from transmissive objects, cube and array KTX2, render bundles, GPU culling |
+| Missing | cube and array KTX2, render bundles, GPU culling |
 
 Third-party code: the WebGPU package ships the Basis Universal transcoder (Apache-2.0), unmodified;
 see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
