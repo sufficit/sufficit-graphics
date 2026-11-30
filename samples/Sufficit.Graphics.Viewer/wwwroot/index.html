@@ -5,10 +5,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sufficit.Graphics viewer</title>
     <base href="/" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
     <div id="app"><div class="boot">Loading .NET runtime…</div></div>
-    <script src="_framework/blazor.webassembly.js"></script>
+    <script src="_framework/blazor.webassembly.js" autostart="false"></script>
+    <script>
+        // GitHub Pages' CDN sometimes answers a boot resource with a transient 503; the error page then fails the
+        // integrity check and Blazor gives up. Retry each boot resource with back-off before failing (integrity stays on).
+        async function fetchWithRetry(uri, integrity) {
+            let last;
+            for (let attempt = 0; attempt < 4; attempt++) {
+                if (attempt > 0) await new Promise((ok) => setTimeout(ok, 500 * 2 ** (attempt - 1)));
+                try {
+                    const response = await fetch(uri, { cache: attempt > 0 ? "reload" : "no-cache", integrity });
+                    if (response.ok) return response;
+                    last = new Error(`HTTP ${response.status} for ${uri}`);
+                    if (response.status < 500) break;
+                } catch (error) { last = error; }
+            }
+            throw last;
+        }
+        Blazor.start({
+            loadBootResource: (type, name, defaultUri, integrity) =>
+                type === "dotnetjs" ? defaultUri : fetchWithRetry(defaultUri, integrity)
+        });
+    </script>
 </body>
 </html>
