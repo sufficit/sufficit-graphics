@@ -46,6 +46,7 @@ internal static class GlobalsLayout
         ("localShadowBias", "vec4f", Vec4, "point and spot lights, in texels: x depth bias, y slope bias, z normal offset, w filter radius"),
         ("clusterParams", "vec4f", Vec4, "x tiles across, y tiles up, z depth slices, w local lights (see LightClusters)"),
         ("clusterDepth", "vec4f", Vec4, "x near edge of the first slice (m), y slices per unit of ln(depth / near), z clustered view (0: loop over every local light)"),
+        ("debug", "vec4f", Vec4, "x debug view (DebugView, 0 none), y 1: the output pass shows the scene target as is (no tone mapping, fog, SSAO or bloom)"),
     ];
 
     /// <summary>Offsets in 32-bit words from the start of the block.</summary>
@@ -56,7 +57,8 @@ internal static class GlobalsLayout
         Fog = Offset("fog"), FogParams = Offset("fogParams"), ClipPlane = Offset("clipPlane"), Cascades = Offset("cascades"),
         CascadeInfo = Offset("cascadeInfo"), Ao = Offset("ao"), Bloom = Offset("bloom"), PointShadowParams = Offset("pointShadowParams"),
         PointShadows = Offset("pointShadows"), SpotShadowParams = Offset("spotShadowParams"), SpotShadows = Offset("spotShadows"),
-        LocalShadowBias = Offset("localShadowBias"), ClusterParams = Offset("clusterParams"), ClusterDepth = Offset("clusterDepth");
+        LocalShadowBias = Offset("localShadowBias"), ClusterParams = Offset("clusterParams"), ClusterDepth = Offset("clusterDepth"),
+        Debug = Offset("debug");
 
     /// <summary>Size of one light in words (see the WGSL <c>Light</c> struct).</summary>
     internal const int Light = LightWords;

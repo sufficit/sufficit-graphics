@@ -144,6 +144,11 @@ internal static partial class WgslShaders
         @fragment fn fsOutput(in: OutVOut) -> @location(0) vec4f {
           let texel = textureLoad(hdr, vec2i(in.pos.xy), 0);
           var background = g.clear.rgb;
+          // Debug views that show values (SceneLighting.DebugView): the scene target as it is, over the background colour.
+          if (g.debug.y > 0.5) {
+            let value = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);
+            return vec4f(mix(background, clamp(value, vec3f(0.0), vec3f(1.0)), clamp(texel.a, 0.0, 1.0)), 1.0);
+          }
           if (g.clear.w > 0.5 && g.ibl.z > 0.5) {
             // Skybox: environment radiance along the view ray, tone mapped like the scene.
             let size = vec2f(textureDimensions(hdr));

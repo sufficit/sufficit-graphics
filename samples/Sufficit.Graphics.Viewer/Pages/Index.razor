@@ -221,6 +221,8 @@
         if (int.TryParse(_query.GetValueOrDefault("sshadows"), out var spotShadows)) renderer.Lighting.SpotShadows = spotShadows;
         if (int.TryParse(_query.GetValueOrDefault("cascades"), out var cascades)) renderer.Lighting.ShadowCascades = cascades;
         if (float.TryParse(_query.GetValueOrDefault("bloom"), invariant, out var bloom)) renderer.Lighting.Bloom = bloom;
+        // debug=<DebugView name>, case-insensitive (basecolor, roughness, shadingnormal, uv0, shadowcascades, lightclusters, ...).
+        if (Enum.TryParse<DebugView>(_query.GetValueOrDefault("debug"), ignoreCase: true, out var debugView)) renderer.Lighting.DebugView = debugView;
         if (float.TryParse(_query.GetValueOrDefault("envint"), System.Globalization.CultureInfo.InvariantCulture, out var environmentIntensity))
             renderer.Lighting.EnvironmentIntensity = environmentIntensity;
         if (float.TryParse(_query.GetValueOrDefault("exposure"), System.Globalization.CultureInfo.InvariantCulture, out var exposure))

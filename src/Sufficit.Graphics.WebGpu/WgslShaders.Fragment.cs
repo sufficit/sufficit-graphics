@@ -113,6 +113,7 @@ internal static partial class WgslShaders
           if (m.has.y > 0.5) { roughness = roughness * mrSample.g; metallic = metallic * mrSample.b; }
           // Specular-glossiness materials: roughness factor holds 1 - glossiness factor.
           if (hasExt(17u)) { roughness = 1.0 - (1.0 - m.pbr.y) * glossinessSample; }
+          let materialRoughness = roughness;
           // Rain: porous upward faces darken and turn glossy with the scene wetness (water film in the pores).
           let wet = g.weather.y * m.has2.y * smoothstep(0.2, 0.9, n.y);
           base = vec4f(base.rgb * mix(1.0, 0.45, wet), base.a);
@@ -137,6 +138,14 @@ internal static partial class WgslShaders
           let sheenScale = 1.0 - max(sheenColor.r, max(sheenColor.g, sheenColor.b)) * 0.157;
           let coat = m.clearcoat.x * coatSample;
           let coatRoughness = clamp(m.clearcoat.y * coatRoughnessSample, 0.04, 1.0);
+
+          // SceneLighting.DebugView: channel and geometry views (1 to 12, 15, 16) replace the shading; 13 and 14 come below.
+          let view = u32(g.debug.x);
+          if (view != 0u && view != 13u && view != 14u) {
+            let occlusion = select(1.0, mix(1.0, occSample, m.pbr.w), m.has.w > 0.5);
+            let value = debugChannel(view, base, metallic, materialRoughness, occlusion, emissive, n, geometric, tbn, in.uv, in.world);
+            return vec4f(value, select(base.a, 1.0, view == 2u));
+          }
 
           var color = base.rgb;
           if (m.flags.z < 0.5) {
@@ -185,6 +194,8 @@ internal static partial class WgslShaders
               // Transmission replaces the blend of the surface itself; a blended material's alpha still cuts holes.
               color = mix(color, throughSurface * (1.0 - reflectance) + color * reflectance, transmission * (1.0 - metallic));
             }
+            if (view == 13u) { return vec4f(direct, base.a); }
+            if (view == 14u) { return vec4f(ambient, base.a); }
           }
           color = color + emissive;
           // Linear HDR out: exposure, tone mapping and sRGB encoding happen in the output pass.

@@ -4,7 +4,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     /// <summary>Scene shader: glTF metallic-roughness PBR, punctual lights, shadows, GPU skinning and morph targets.</summary>
-    internal static string Scene => field ??= Common + Vertex + Fragment + Brdf + Extensions + Iridescence + Layers + Tint;
+    internal static string Scene => field ??= Common + Vertex + Fragment + Brdf + Extensions + Iridescence + Layers + Tint + DebugViews;
 
     // The globals struct is generated from GlobalsLayout, the single definition shared with the frame builder.
     private static string Common => field ??= """

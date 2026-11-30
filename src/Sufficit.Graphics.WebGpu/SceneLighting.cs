@@ -90,6 +90,19 @@ public sealed class SceneLighting
     /// <summary>Offset along the normal in world units, scaled by the texel size.</summary>
     public float ShadowNormalBias { get; set; } = 1.5f;
 
+    /// <summary>
+    /// Shows a material, geometry or lighting channel instead of the lit image (see <see cref="WebGpu.DebugView"/>). It is one
+    /// word of the frame globals, read by the same WGSL in the browser and the native renderer, and costs nothing when
+    /// <see cref="DebugView.None"/>.
+    /// </summary>
+    public DebugView DebugView { get; set; }
+
+    /// <summary>
+    /// True when <paramref name="view"/> shows a value rather than light: the output pass then copies the scene target
+    /// without tone mapping, fog, ambient occlusion or bloom.
+    /// </summary>
+    internal static bool IsRawDebugView(DebugView view) => view is not (DebugView.None or DebugView.DirectOnly or DebugView.IblOnly);
+
     // Filled by the renderer once the environment is on the GPU.
     internal Vector3[]? EnvironmentSH { get; set; }
     internal int EnvironmentMipLevels { get; set; }
