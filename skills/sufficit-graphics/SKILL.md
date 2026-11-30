@@ -10,7 +10,7 @@ metadata:
 
 Repository-local skill. For the full consumer API (animation, picking, live scene edits, asset preparation) read the
 shared skill `sufficit-ai-skills/skills/sufficit/sufficit-graphics`. For the rules of this repository read
-[AGENTS.md](../../../AGENTS.md) first; it wins over this text.
+[AGENTS.md](../../AGENTS.md) first; it wins over this text.
 
 The public API changes between builds. Check the members in `src/` before relying on a name below.
 
@@ -86,7 +86,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 
 ## 2. Telemetry
 
-Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../../docs/examples/TELEMETRY-AND-DEBUGGING.md) (viewer page
+Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/examples/TELEMETRY-AND-DEBUGGING.md) (viewer page
 `/example/telemetry` and the native console `samples/Sufficit.Graphics.Telemetry` with OpenTelemetry).
 
 | Source | What it gives | How |
