@@ -230,7 +230,8 @@ Published as a separate MIT repository so it can be shared publicly.
   [glTF-Render-Fidelity-Generator#6](https://github.com/KhronosGroup/glTF-Render-Fidelity-Generator/pull/6) and then the
   website's `engines.json`.
 - [ ] C18. Telemetry and debugging (opened 2026-11-30; first phase, T1, T4, T5 and the first part of T6, done
-  2026-11-30). Comparison and designs:
+  2026-11-30; second phase, T3, T6, the T5 budget, T2, T12, T8 and T7, done 2026-11-30; T9 to T11 and T13 wait for a
+  consumer, so the checkpoint stays open). Comparison and designs:
   [RESEARCH-RENDERER-COMPARISON.md, "Improvement opportunities"](RESEARCH-RENDERER-COMPARISON.md#improvement-opportunities)
   (T1 to T13). Passes as data, fidelity registration and the `FrameBuilder` split stay under M4, M9 and M13 in
   [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md).
@@ -406,6 +407,12 @@ Published as a separate MIT repository so it can be shared publicly.
       has none), `WebGpuDiagnosticTests` (codes 15 and 16). `inspect` on the visual models: DamagedHelmet and
       ClearCoatCarPaint note derived tangents, ClearCoatCarPaint its two required extensions. GPU tests that load glTF files
       now assert no warnings or errors (`NativeGpu.Problems`), since real assets legitimately carry info notes.
+  - Validation of the second phase (2026-11-30, RADV on the maintainer's desktop and SwiftShader in headless Chrome; each
+    item a separate commit, rebased on the concurrent C20 work and pushed after its own run): unit tier 764 passed in
+    Debug and Release at the end (`FrameAllocationTests`, `TestCategoryTests` and `SourceLayoutTests` included); GPU tier
+    40 passed in Debug and Release (8 skipped: sample tests and the RenderDoc capture, which ran separately with
+    `SUFFICIT_GRAPHICS_RENDERDOC`); with `SUFFICIT_GRAPHICS_MODELS` the DamagedHelmet parity test passed; visual
+    regression 10 of 10 at 0.00 mean difference after every executor change (no golden changed).
   - Later, as consumers ask: T9 frame capture and replay (`.sgcap`), T10 `<SceneInspector>`, T11 WGSL hot reload,
     T13 overdraw and wireframe views.
 - [x] C19. Configurator: material variants and annotations (2026-11-30). Gaps 1 and 2 of
