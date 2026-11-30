@@ -4,7 +4,8 @@ using Sufficit.Graphics.Geometry;
 
 namespace Sufficit.Graphics.WebGpu;
 
-internal sealed partial class FrameBuilder
+/// <summary>The spot lights that get shadows this frame (the budget of <see cref="SceneLighting.SpotShadows"/>) and their projections.</summary>
+internal sealed class SpotShadowPlanner(FrameScene scene)
 {
     /// <summary>Most spot lights with shadows in one frame (one layer each).</summary>
     internal const int MaxSpotShadows = 8;
@@ -18,7 +19,7 @@ internal sealed partial class FrameBuilder
     /// projection of each through its cone (a little wider, so the filter stays inside the map).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private List<SpotShadow> PrepareSpotShadows(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
+    internal List<SpotShadow> Prepare(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
     {
         var result = _spotShadows;
         result.Clear();
@@ -30,10 +31,10 @@ internal sealed partial class FrameBuilder
         {
             var light = lights[i].Light!;
             if (light.Kind != LightKind.Spot || light.Intensity <= 0) continue;
-            var world = World(lights[i]);
+            var world = scene.World(lights[i]);
             var position = world.Translation;
             var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
-            var (center, radius) = SpotBounds(position, direction, PointReach(light), light.OuterConeAngle);
+            var (center, radius) = SpotBounds(position, direction, PointShadowPlanner.PointReach(light), light.OuterConeAngle);
             if (!cameraFrustum.Intersects(new BoundingBox(center - new Vector3(radius), center + new Vector3(radius)))) continue;
             var peak = Math.Max(light.Color.X, Math.Max(light.Color.Y, light.Color.Z)) * light.Intensity;
             candidates.Add((i, peak / Math.Max(1, Vector3.DistanceSquared(position, eye))));
@@ -44,11 +45,11 @@ internal sealed partial class FrameBuilder
         for (var c = 0; c < Math.Min(budget, candidates.Count); c++)
         {
             var index = candidates[c].Index;
-            var world = World(lights[index]);
+            var world = scene.World(lights[index]);
             var light = lights[index].Light!;
             var position = world.Translation;
             var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
-            var reach = PointReach(light);
+            var reach = PointShadowPlanner.PointReach(light);
             var up = MathF.Abs(Vector3.Dot(direction, Vector3.UnitY)) > .99f ? Vector3.UnitX : Vector3.UnitY;
             var view = Matrix4x4.CreateLookAt(position, position + direction, up);
             // A few texels of margin around the outer cone keep the filter footprint inside the map.
@@ -72,8 +73,8 @@ internal sealed partial class FrameBuilder
         return (position + direction * radius, radius);
     }
 
-    // Slot + 1 of light i in a shadow list (0 when it has none).
-    private static int SpotSlot(List<SpotShadow> shadows, int light)
+    /// <summary>Slot + 1 of light <paramref name="light"/> in the spot shadow list (0 when it has none).</summary>
+    internal static int SpotSlot(List<SpotShadow> shadows, int light)
     {
         for (var s = 0; s < shadows.Count; s++) if (shadows[s].LightIndex == light) return s + 1;
         return 0;

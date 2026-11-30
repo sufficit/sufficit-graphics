@@ -72,9 +72,15 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   (`FrameExports.Packet`, a pinned view of the builder's buffer). `WebGpuRenderer.TryFrame` answers -1 when something
   must be awaited (an asynchronous frame callback, an environment, an upload) and that frame goes through the
   asynchronous `Callbacks.OnFrame`, which is also the only path on Blazor Server. Keep both paths equivalent.
-- **Steady frames allocate nothing.** `FrameBuilder` reuses its lists, pooled `Item` objects and the packet buffer
-  (`FrameBuilder.Scratch.cs`). No LINQ, no `new` and no boxing in per-frame code; `FrameAllocationTests` fails above
-  4 KiB per frame.
+- **Steady frames allocate nothing.** The frame builder's types reuse their lists, the pooled `DrawItem` objects, the
+  cascade arrays and the packet buffer. No LINQ, no `new` and no boxing in per-frame code; `FrameAllocationTests` fails
+  above 4 KiB per frame (0 bytes since M13).
+- **One owner per responsibility in the frame builder.** `FrameBuilder` orchestrates the frame and writes the header;
+  `FrameScene` (sync, world matrices), `PartTable`/`ObjectSlots` (draw items, persistent slots), `PartCollector`
+  (posing), `DrawBatcher` (culling, batching), `FrameLights` (lights, clusters), `CascadeShadows`, `SpotShadowPlanner`,
+  `PointShadowPlanner`, `ShadowPasses`, `TintPasses`, `ShadowResidency` (shadows), `WaterPasses` (water, mirror) and
+  `GlobalsWriter` each own their state. A refactor must keep `PacketGoldenTests` green (every packet byte for byte); an
+  intended packet change regenerates `fixtures/packet-golden.txt` in the same commit.
 - **Conventions.**
   - Right-handed, +Y up, metres.
   - `System.Numerics` row-vector matrices: glTF arrays map element by element, and WGSL reads the uploaded memory
@@ -176,7 +182,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - `docs/PLAN-GRAPHICS.md` holds the plan, checkpoints and evidence.
 - `docs/RESEARCH-SIMILAR-PROJECTS.md` and `docs/RESEARCH-RENDERER-COMPARISON.md` hold the research and the renderer
   roadmap (R1 to R7).
-- `src/Sufficit.Graphics.WebGpu/FrameBuilder*.cs` builds the frame packet. `WgslShaders*.cs` holds the shaders.
+- `src/Sufficit.Graphics.WebGpu/FrameBuilder.cs` builds the frame packet with the types listed under the architecture
+  rules. `WgslShaders*.cs` holds the shaders.
   `wwwroot/sufficit-graphics-webgpu*.js` is the executor.
 - `samples/Sufficit.Graphics.Viewer` holds the demos and the query options.
 - `.agents/skills/sufficit-graphics/SKILL.md` (linked from `.claude/skills`) explains usage, telemetry and debugging.

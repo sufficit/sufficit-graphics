@@ -3,9 +3,33 @@ using Sufficit.Graphics.Geometry;
 
 namespace Sufficit.Graphics.WebGpu;
 
-internal sealed partial class FrameBuilder
+/// <summary>
+/// The cascade shadow of the frame: the light (the default sun when the scene has no lights, else the first directional
+/// light) and its cascades. The arrays of the result are reused while the cascade count stays the same.
+/// </summary>
+internal sealed class CascadeShadows(FrameScene scene)
 {
+    /// <summary>Most cascades.</summary>
     internal const int MaxCascades = 4;
+
+    private Matrix4x4[] _matrices = [];
+    private float[] _splits = [], _texels = [], _bands = [];
+
+    /// <summary>
+    /// Cascade shadow light: the default sun when the scene has no lights (<paramref name="localLights"/> is 0), else the first
+    /// directional light. Spot lights have their own budget (<see cref="SpotShadowPlanner"/>) and point lights theirs
+    /// (<see cref="PointShadowPlanner"/>).
+    /// </summary>
+    internal ShadowSetup Prepare(SceneLighting lighting, List<Node> lights, int localLights, BoundingBox casters, OrbitCamera camera, float aspect)
+    {
+        if (!lighting.Shadows) return ShadowSetup.Disabled(-1);
+        if (lights.Count == 0 && localLights == 0)
+            return lighting.SunIntensity > 0 ? Cascades(0, Vector3.Normalize(lighting.SunDirection), camera, aspect, lighting, casters) : ShadowSetup.Disabled(-1);
+        for (var i = 0; i < lights.Count; i++)
+            if (lights[i].Light!.Kind == LightKind.Directional)
+                return Cascades(i, Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, scene.World(lights[i]))), camera, aspect, lighting, casters);
+        return ShadowSetup.Disabled(-1);
+    }
 
     /// <summary>
     /// Cascaded shadow maps for a directional light: the camera frustum up to <see cref="SceneLighting.ShadowDistance"/>
@@ -30,10 +54,8 @@ internal sealed partial class FrameBuilder
         var reach = casters.IsEmpty ? 50 : Vector3.Distance(eye, casters.Center) + casters.Size.Length() * .5f;
         var lightUp = MathF.Abs(Vector3.Dot(direction, Vector3.UnitY)) > .99f ? Vector3.UnitX : Vector3.UnitY;
 
-        var matrices = new Matrix4x4[count];
-        var splits = new float[count];
-        var texels = new float[count];
-        var bands = new float[count];
+        if (_matrices.Length != count) (_matrices, _splits, _texels, _bands) = (new Matrix4x4[count], new float[count], new float[count], new float[count]);
+        var (matrices, splits, texels, bands) = (_matrices, _splits, _texels, _bands);
         var blend = Math.Clamp(lighting.ShadowCascadeBlend, 0, 1);
         var start = near;
         Span<Vector3> corners = stackalloc Vector3[8];
@@ -70,5 +92,16 @@ internal sealed partial class FrameBuilder
             start = end;
         }
         return new ShadowSetup(true, index, matrices, splits, texels, bands);
+    }
+
+    /// <summary>Orthographic light projection fitted around <paramref name="bounds"/> (the shadow casters).</summary>
+    internal static Matrix4x4 FitMatrix(Vector3 direction, BoundingBox bounds, out float radius)
+    {
+        radius = Math.Max(.01f, bounds.Size.Length() * .5f);
+        if (bounds.IsEmpty) return Matrix4x4.Identity;
+        var up = MathF.Abs(Vector3.Dot(direction, Vector3.UnitY)) > .99f ? Vector3.UnitX : Vector3.UnitY;
+        var eye = bounds.Center - direction * radius * 2;
+        var view = Matrix4x4.CreateLookAt(eye, bounds.Center, up);
+        return view * Matrix4x4.CreateOrthographic(radius * 2, radius * 2, radius * .5f, radius * 3.5f);
     }
 }

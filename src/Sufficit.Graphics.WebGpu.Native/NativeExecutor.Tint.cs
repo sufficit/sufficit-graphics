@@ -22,7 +22,7 @@ internal sealed partial class NativeExecutor
 
     // Transmissive shadows: tint layers sized from the header, and the buffer the scene shader reads them from (table, then
     // the layers row by row). True when the buffer was replaced (the scene bind groups must be rebuilt). A size of 0 releases
-    // the layers and shrinks the buffer back (C# decides when, see FrameBuilder.ShadowResidency).
+    // the layers and shrinks the buffer back (C# decides when, see ShadowResidency).
     private bool TintTargets(uint size, int layers, int tableWords)
     {
         if (size == 0)

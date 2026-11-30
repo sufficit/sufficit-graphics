@@ -79,7 +79,7 @@ public class WebGpuSpotShadowTests
     {
         foreach (var angle in new[] { .2f, .6f, 1f, 1.5f })
         {
-            var (center, radius) = FrameBuilder.SpotBounds(Vector3.Zero, -Vector3.UnitY, 10, angle);
+            var (center, radius) = SpotShadowPlanner.SpotBounds(Vector3.Zero, -Vector3.UnitY, 10, angle);
             Assert.True(Vector3.Distance(center, Vector3.Zero) <= radius + 1e-3f);
             Assert.True(Vector3.Distance(center, -Vector3.UnitY * 10) <= radius + 1e-3f);
             var rim = new Vector3(MathF.Sin(angle), -MathF.Cos(angle), 0) * 10;

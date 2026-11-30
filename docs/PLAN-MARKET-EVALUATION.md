@@ -217,9 +217,26 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
   development machine make a tight one flaky, so the deterministic budgets carry the weight.
 - [ ] M4. Passes as data: describe the render graph in the packet so that a new effect needs no new JavaScript
   pass, and the executor stops growing. Lower priority while the effects are frozen. Not started.
-- [ ] M13. Split `FrameBuilder` by responsibility (collection, culling and batching, shadows, encoding) into
-  separate types instead of partial files. Not started: it moves most of the renderer while another work stream is
-  editing the same files.
+- [x] M13. `FrameBuilder` split by responsibility (2026-11-30). The partial class became an orchestrator
+  (`FrameBuilder.cs`: frame order, packet layout and header) over internal types that each own their state:
+  `FrameScene` (mirroring, identity hash, flattening, world matrices, visibility), `PartTable` and `ObjectSlots`
+  (draw items, persistent slots, object entries; `DrawItem`, `ObjectSlotKey`), `PartCollector` (posing, joints, wind),
+  `DrawBatcher` (culling, instanced batching, blended sort), `FrameLights` (lights, clusters), `GlobalsWriter`,
+  `CascadeShadows`, `SpotShadowPlanner`, `PointShadowPlanner`, `ShadowPasses` (pass order and caster batches),
+  `TintPasses`, `ShadowResidency`/`ShadowTarget`, `WaterPasses`/`MirrorPass` and `PacketWords`. Pure refactor.
+  - Packet goldens first (`99e0025`): `PacketGoldenTests` pins the SHA-256 of 69 frames in 16 scenarios (forest,
+    night, lake, calm lake, glass with and without tint, 80 lights with 4 point and 8 spot shadows, live edits with a
+    highlight and a hidden node, `TestScenes.Everything` with cascades, toggled shadow settings and no shadows, the box
+    with the fidelity preset, IBL and GPU timing, variants, 300 instances edited and replaced, 300 nodes, skinning and
+    morphing; a full packet after deltas in each). The split reproduces all 69 byte for byte, Debug and Release.
+  - Allocation: steady frames went from 336 to 0 bytes (the cascade arrays are reused; `FrameAllocationTests`,
+    `InstancingBenchmarkTests`).
+  - C# time per frame, Release, median of 8 alternating runs on the shared development machine (before, after):
+    2,000-tree forest 1.92, 2.02 ms; 10,000 trees as nodes still 2.82, 2.38 and orbiting 1.79, 1.73 ms; as instances
+    still 1.09, 1.04 and orbiting 1.07, 1.04 ms. A first cut was 25 to 55% slower: `AggressiveOptimization` on the
+    per-pass caster loop disabled dynamic PGO there; the attribute stays only where the old code had it.
+  - Tests: unit tier Debug and Release, GPU tier on lavapipe Debug and Release (with the DamagedHelmet parity test),
+    visual regression 12 of 12 scenarios at mean 0.00 (SwiftShader, goldens unchanged).
 - [x] M12. Research updated (2026-11-29, `2da0eff`): [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) now
   lists KNI, Unity 6.6 and Godot, records that WgpuSharp presents itself as an engine, settles Stride (no working
   WebAssembly target) and Godot 4 (no C# web export), and marks the opportunities that left the queue. Multithreaded

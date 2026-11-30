@@ -477,7 +477,7 @@ class Executor {
 
   // Transmissive shadows: tint layers sized from the header, and the buffer the scene shader reads them from (table, then
   // the layers row by row). A replaced buffer rebuilds the scene bind groups.
-  // A size of 0 releases the layers and shrinks the buffer back (C# decides when, see FrameBuilder.ShadowResidency).
+  // A size of 0 releases the layers and shrinks the buffer back (C# decides when, see ShadowResidency).
   tintTargets(size, layers, TINT_TABLE) {
     if (!size) {
       if (!this.tintMap) return false;

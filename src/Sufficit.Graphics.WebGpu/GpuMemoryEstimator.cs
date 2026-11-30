@@ -59,7 +59,7 @@ internal sealed class GpuMemoryEstimator
 
     // The arrays the executors hold (shadowTargets and tintTargets, sized from the packet header): cascade layers at the
     // renderer's map size in 16 bits, spot and point layers in 32-bit float, the tint layers and the buffer the scene shader
-    // reads them from. Arrays are allocated on first use and released when not needed (FrameBuilder.ShadowResidency).
+    // reads them from. Arrays are allocated on first use and released when not needed (ShadowResidency).
     internal static long ShadowMaps(FrameBuilder? frame, int cascadeSize)
     {
         if (frame is null) return 0;

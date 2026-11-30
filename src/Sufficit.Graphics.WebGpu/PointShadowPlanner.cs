@@ -4,12 +4,17 @@ using Sufficit.Graphics.Geometry;
 
 namespace Sufficit.Graphics.WebGpu;
 
-internal sealed partial class FrameBuilder
+/// <summary>
+/// The point lights that get cube shadows this frame (the budget of <see cref="SceneLighting.PointShadows"/>) and the six
+/// face projections of each.
+/// </summary>
+internal sealed class PointShadowPlanner(FrameScene scene)
 {
     /// <summary>Most point lights with cube shadows in one frame (six layers each).</summary>
     internal const int MaxPointShadows = 4;
 
     private readonly List<PointShadow> _pointShadows = [], _pointShadowPool = [];
+    private readonly List<(int Index, float Score)> _shadowCandidates = [];
 
     // Faces are widened so that three texels on each side lie beyond 90°: the Poisson filter (1.5 texels, plus the bilinear
     // footprint) stays inside one face.
@@ -29,7 +34,7 @@ internal sealed partial class FrameBuilder
     /// three texels per side wider than 90° so the filter never reads past a face edge.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private List<PointShadow> PreparePointShadows(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
+    internal List<PointShadow> Prepare(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
     {
         var result = _pointShadows;
         result.Clear();
@@ -41,7 +46,7 @@ internal sealed partial class FrameBuilder
         {
             var light = lights[i].Light!;
             if (light.Kind != LightKind.Point || light.Intensity <= 0) continue;
-            var position = World(lights[i]).Translation;
+            var position = scene.World(lights[i]).Translation;
             var reach = PointReach(light);
             if (!cameraFrustum.Intersects(new BoundingBox(position - new Vector3(reach), position + new Vector3(reach)))) continue;
             var peak = Math.Max(light.Color.X, Math.Max(light.Color.Y, light.Color.Z)) * light.Intensity;
@@ -54,7 +59,7 @@ internal sealed partial class FrameBuilder
         for (var c = 0; c < Math.Min(budget, candidates.Count); c++)
         {
             var index = candidates[c].Index;
-            var position = World(lights[index]).Translation;
+            var position = scene.World(lights[index]).Translation;
             var reach = PointReach(lights[index].Light!);
             var projection = Matrix4x4.CreatePerspectiveFieldOfView(fov, 1, Math.Max(.02f, reach * .005f), reach);
             if (_pointShadowPool.Count == result.Count) _pointShadowPool.Add(new PointShadow());
@@ -68,7 +73,7 @@ internal sealed partial class FrameBuilder
     }
 
     // Shadow distance of a point light: its range, else where the inverse-square falloff drops below 0.005 (capped).
-    private static float PointReach(Light light)
+    internal static float PointReach(Light light)
     {
         if (light.Range is > 0 and var range) return range;
         var peak = Math.Max(light.Color.X, Math.Max(light.Color.Y, light.Color.Z)) * light.Intensity;
@@ -76,10 +81,17 @@ internal sealed partial class FrameBuilder
     }
 
     // The light's own fixture (its node and the node it hangs from) would enclose it: it does not cast its shadow.
-    private static bool IsFixture(Item item, PointShadow light) =>
+    internal static bool IsFixture(DrawItem item, PointShadow light) =>
         ReferenceEquals(item.Node, light.Node) || ReferenceEquals(item.Node, light.Node.Parent);
 
     /// <summary>Width of a point-light shadow texel per metre along the face axis: texels widen linearly with distance.</summary>
     internal static float PointTexelPerMetre(SceneLighting lighting) =>
         2 * (1 + PointFaceMargin / Math.Max(16, lighting.PointShadowMapSize)) / Math.Max(16, lighting.PointShadowMapSize);
+
+    /// <summary>Slot + 1 of light <paramref name="light"/> among the point-light cube shadows (0 when it has none).</summary>
+    internal static int PointSlot(List<PointShadow> shadows, int light)
+    {
+        for (var p = 0; p < shadows.Count; p++) if (shadows[p].LightIndex == light) return p + 1;
+        return 0;
+    }
 }

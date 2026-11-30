@@ -1,0 +1,89 @@
+using Sufficit.Graphics.Assets;
+using Sufficit.Graphics.Geometry;
+
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// The draw items of the scene: one per (mesh node, primitive, instance), with the resource ids, flags, object slot and
+/// local bounds looked up once per structure change or material edit instead of every frame, kept in the orders the
+/// batches need so nothing is sorted per frame.
+/// </summary>
+internal sealed class PartTable
+{
+    private readonly Dictionary<(Node, MeshPrimitive, int), DrawItem> _partOf = [];
+    private readonly Dictionary<MeshPrimitive, BoundingBox> _localBounds = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>
+    /// Every (mesh node, primitive, instance) in the order of the opaque batches: (pipeline, material, mesh), then scene
+    /// order. The opaque pass and the mirror keep this order when they filter, so they never sort per frame.
+    /// </summary>
+    internal DrawItem[] Parts { get; private set; } = [];
+
+    /// <summary>Shadow casters in the order of the shadow batches: (shadow key, mesh), then scene order. Every pass filters it.</summary>
+    internal DrawItem[] ShadowOrder { get; private set; } = [];
+
+    /// <summary>
+    /// Rebuilds the table after a structure change or a material edit. Parts that survive keep their object, so their slot
+    /// and pose do not move. Slots are requested here, which also marks them alive for the sweep that follows a structure
+    /// change.
+    /// </summary>
+    internal void Rebuild(FrameScene scene, GpuResources resources, ObjectSlots slots)
+    {
+        var parts = new List<DrawItem>();
+        var seen = new HashSet<(Node, MeshPrimitive, int)>();
+        foreach (var node in scene.MeshNodes)
+        {
+            var root = node;
+            while (root.Parent is not null) root = root.Parent;
+            var nodeIndex = scene.IndexOf(node);
+            // A node with instances draws one part per instance and none at the node itself.
+            var (first, end) = node.Instances is { } instances ? (0, instances.Count) : (-1, 0);
+            foreach (var primitive in node.Mesh!.Primitives)
+            {
+                if (primitive.VertexCount == 0) continue;
+                var material = primitive.Material;
+                var mesh = resources.MeshId(primitive);
+                var materialId = resources.MaterialId(material);
+                var pipeline = resources.PipelineId(material, primitive.Topology);
+                var blend = material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0;
+                var solid = node.Name != "sg:ground"
+                    && primitive.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan;
+                var (morphOffset, localBounds) = (resources.MorphOffset(primitive), LocalBounds(primitive));
+                for (var instance = first; instance < end; instance++)
+                {
+                    var key = (node, primitive, instance);
+                    if (!seen.Add(key)) continue;
+                    if (!_partOf.TryGetValue(key, out var part) || part.NodeIndex != nodeIndex || !ReferenceEquals(part.Root, root))
+                        _partOf[key] = part = new DrawItem(node, nodeIndex, root, primitive, slots.Slot(node, primitive, instance), instance);
+                    else slots.Slot(node, primitive, instance);
+                    part.Bind(pipeline, mesh, materialId, blend, solid, material?.AlphaMode == AlphaMode.Mask ? materialId : -1, morphOffset, localBounds);
+                    parts.Add(part);
+                }
+            }
+        }
+        foreach (var key in _partOf.Keys.Where(key => !seen.Contains(key)).ToList()) _partOf.Remove(key);
+        // Stable sorts: equal keys keep scene order, so the packet is deterministic.
+        Parts = [.. parts.OrderBy(p => p.Pipeline).ThenBy(p => p.Material).ThenBy(p => p.Mesh)];
+        ShadowOrder = [.. parts.Where(p => p.Casts).OrderBy(p => p.ShadowKey).ThenBy(p => p.Mesh)];
+    }
+
+    /// <summary>Local bounds of a primitive, cached; morph targets can move vertices, so the fully weighted deltas are included.</summary>
+    internal BoundingBox LocalBounds(MeshPrimitive primitive)
+    {
+        if (!_localBounds.TryGetValue(primitive, out var box))
+        {
+            box = primitive.Bounds;
+            foreach (var target in primitive.Targets)
+                if (target.Positions is { } deltas)
+                    for (var v = 0; v < Math.Min(deltas.Length, primitive.VertexCount); v++) box = box.Include(primitive.Positions[v] + deltas[v]);
+            _localBounds[primitive] = box;
+        }
+        return box;
+    }
+
+    /// <summary>Drops the cached bounds of primitives nothing references any more.</summary>
+    internal void Forget(List<MeshPrimitive> released)
+    {
+        foreach (var primitive in released) _localBounds.Remove(primitive);
+    }
+}

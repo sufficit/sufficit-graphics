@@ -1,0 +1,96 @@
+using System.Numerics;
+using static Sufficit.Graphics.WebGpu.PacketWords;
+
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// Writes a globals block (camera, directional lights, shadow and cluster parameters, IBL, weather) at the offsets of
+/// <see cref="GlobalsLayout"/>, which also generates the WGSL struct. The main view and the mirror each get one.
+/// </summary>
+internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
+{
+    /// <summary>Writes one globals block for a view.</summary>
+    internal void Write(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, ShadowSetup shadow,
+        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows)
+    {
+        var lights = frameLights.Directional;
+        PacketWords.Write(g.Slice(GlobalsLayout.ViewProj, 16), viewProj);
+        Set(g, GlobalsLayout.CameraPos, new Vector4(cameraPosition, 1));
+        var ibl = lighting.EnvironmentSH is not null;
+        // Without scene lights: the default sun and the hemisphere (unless image-based lighting replaces it).
+        var unlit = lights.Count == 0 && frameLights.Local.Count == 0;
+        var hemi = unlit && !ibl ? lighting.HemisphereIntensity : 0;
+        Set(g, GlobalsLayout.SkyColor, new Vector4(lighting.SkyColor * hemi, (float)lighting.ToneMapping));
+        Set(g, GlobalsLayout.GroundColor, new Vector4(lighting.GroundColor * hemi, 0));
+
+        var count = 0;
+        if (unlit && lighting.SunIntensity > 0)
+        {
+            WriteLight(g.Slice(GlobalsLayout.Lights, GlobalsLayout.Light), 0, Vector3.Zero, Vector3.Normalize(lighting.SunDirection), 0, lighting.SunColor * lighting.SunIntensity, 0, 0);
+            count = 1;
+        }
+        for (var i = 0; i < lights.Count; i++)
+        {
+            var light = lights[i].Light!;
+            var world = scene.World(lights[i]);
+            var direction = Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, world));
+            WriteLight(g.Slice(GlobalsLayout.Lights + count * GlobalsLayout.Light, GlobalsLayout.Light), (int)light.Kind, world.Translation, direction, 0,
+                light.Color * light.Intensity, 0, 0);
+            count++;
+        }
+        Set(g, GlobalsLayout.SpotShadowParams, new Vector4(spotShadows.Count, 0, 1f / Math.Max(16, lighting.SpotShadowMapSize), 0));
+        Set(g, GlobalsLayout.LocalShadowBias, new Vector4(FrameBuilder.LocalShadowDepthBias, FrameBuilder.LocalShadowSlopeBias, lighting.ShadowNormalBias,
+            FrameBuilder.LocalShadowFilterRadius));
+        for (var s = 0; s < spotShadows.Count; s++) PacketWords.Write(g.Slice(GlobalsLayout.SpotShadows + s * 16, 16), spotShadows[s].Matrix);
+        Set(g, GlobalsLayout.PointShadowParams, new Vector4(pointShadows.Count, 0, 1f / Math.Max(16, lighting.PointShadowMapSize),
+            PointShadowPlanner.PointTexelPerMetre(lighting)));
+        for (var p = 0; p < pointShadows.Count; p++)
+            for (var f = 0; f < 6; f++) PacketWords.Write(g.Slice(GlobalsLayout.PointShadows + (p * 6 + f) * 16, 16), pointShadows[p].Faces[f]);
+        Set(g, GlobalsLayout.Params, new Vector4(lighting.Exposure, 1 / lighting.Gamma, count, shadow.LightIndex));
+        frameLights.WriteClusterGlobals(g, clustered: true);
+
+        // The shadow matrix of the pass is cascade 0 here; each cascade's globals copy overrides it.
+        var enabled = shadow.Enabled && shadowsDrawn;
+        var cascades = enabled ? shadow.Matrices.Length : 0;
+        if (enabled) PacketWords.Write(g.Slice(GlobalsLayout.ShadowViewProj, 16), shadow.Matrices[0]);
+        Set(g, GlobalsLayout.ShadowParams, new Vector4(lighting.ShadowBias, cascades, 1f / lighting.ShadowMapSize, enabled ? 1 : 0));
+        Set(g, GlobalsLayout.Ao, new Vector4(lighting.AmbientOcclusion, lighting.AmbientOcclusionRadius, 0, 0));
+        Set(g, GlobalsLayout.Bloom, new Vector4(lighting.Bloom, lighting.BloomThreshold, .5f, lighting.BloomScatter));
+        for (var i = 0; i < cascades; i++)
+        {
+            PacketWords.Write(g.Slice(GlobalsLayout.Cascades + i * 16, 16), shadow.Matrices[i]);
+            Set(g, GlobalsLayout.CascadeInfo + i * 4, new Vector4(shadow.Splits[i], lighting.ShadowNormalBias * shadow.TexelWorld[i], shadow.Bands[i], 0));
+        }
+
+        Set(g, GlobalsLayout.Clear, new Vector4(lighting.Background, lighting.ShowEnvironment ? 1 : 0));
+        Set(g, GlobalsLayout.Debug, new Vector4((int)lighting.DebugView,
+            lighting.DebugView == DebugView.Overdraw ? 2 : SceneLighting.IsRawDebugView(lighting.DebugView) ? 1 : 0, 0, 0));
+        Set(g, GlobalsLayout.Ibl, new Vector4(lighting.EnvironmentIntensity, Math.Max(0, lighting.EnvironmentMipLevels - 1), ibl ? 1 : 0, lighting.EnvironmentRotation));
+        if (lighting.EnvironmentSH is { } sh)
+            for (var k = 0; k < 9; k++) Set(g, GlobalsLayout.Sh + k * 4, new Vector4(sh[k], 0));
+        PacketWords.Write(g.Slice(GlobalsLayout.InverseViewProj, 16), Matrix4x4.Invert(viewProj, out var inverseViewProj) ? inverseViewProj : Matrix4x4.Identity);
+
+        // The clip plane is disabled in the main pass; the mirror pass overrides it.
+        var weather = scene.Source.Weather;
+        Set(g, GlobalsLayout.Wind, new Vector4(weather.Wind.Direction * weather.Wind.Speed, (float)(weather.Time % 3600)));
+        Set(g, GlobalsLayout.WindParams, new Vector4(weather.Wind.Gustiness, weather.Wind.GustFrequency, 0, 0));
+        Set(g, GlobalsLayout.Weather, new Vector4(weather.Rain, weather.Wetness, FrameBuilder.RainDrops(weather.Rain), 9));
+        Set(g, GlobalsLayout.Fog, new Vector4(weather.FogColor, weather.FogDensity));
+        Set(g, GlobalsLayout.FogParams, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, 0, 0));
+        Set(g, GlobalsLayout.ClipPlane, Vector4.Zero);
+    }
+
+    /// <summary>
+    /// One light: position and kind, direction and range, radiance and inner cone cosine, then cone: x outer cosine, y
+    /// point-shadow slot + 1 (0 when the light has no cube shadow), z spot-shadow slot + 1, w spot-shadow texel width per
+    /// metre from the light.
+    /// </summary>
+    internal static void WriteLight(Span<float> d, int kind, Vector3 position, Vector3 direction, float range, Vector3 radiance, float innerCos, float outerCos,
+        int pointShadow = 0, int spotShadow = 0, float spotTexel = 0)
+    {
+        Set(d, 0, new Vector4(position, kind));
+        Set(d, 4, new Vector4(direction, range));
+        Set(d, 8, new Vector4(radiance, innerCos));
+        Set(d, 12, new Vector4(outerCos, pointShadow, spotShadow, spotTexel));
+    }
+}
