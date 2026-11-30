@@ -6,6 +6,22 @@ public sealed partial class NativeRenderer
     private long _environmentBytes = GpuMemoryEstimator.NoEnvironmentBytes;
     // Size of the last rendered or presented frame, for the render-target estimate.
     private (int Width, int Height) _size;
+    private readonly GpuMemoryBudget _budget = new(WebGpuDiagnosticSource.Native);
+    // The first frame after a load allocates the shadow arrays it uses: check once more then.
+    private int _budgetFrames;
+
+    // Compares the estimate with NativeRendererOptions.MemoryBudget (an estimate walks the resource lists: only after a
+    // load, uploads, a size change and the first frame).
+    private void CheckBudget()
+    {
+        if (_options.MemoryBudget is not > 0) return;
+        if (_budget.Check(Memory, _options.MemoryBudget) is { } diagnostic) _log.Report(diagnostic);
+    }
+
+    private void AfterFrame(bool resized, bool uploaded)
+    {
+        if (resized || uploaded || ++_budgetFrames == 1) CheckBudget();
+    }
 
     /// <summary>
     /// Estimated GPU memory per category, computed in C# like <see cref="WebGpuRenderer.Memory"/> (same formulas, same

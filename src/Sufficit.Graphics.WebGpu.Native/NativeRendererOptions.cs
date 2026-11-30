@@ -31,6 +31,12 @@ public sealed class NativeRendererOptions
     /// </summary>
     public bool GpuTiming { get; set; }
     /// <summary>
+    /// Optional GPU memory budget in bytes, as <see cref="WebGpuViewOptions.MemoryBudget"/>: the renderer reports
+    /// <see cref="WebGpuDiagnosticCode.MemoryBudgetExceeded"/> once when <see cref="NativeRenderer.Memory"/> goes above it
+    /// after a load, an upload or a size change. Null or 0 disables the check.
+    /// </summary>
+    public long? MemoryBudget { get; set; }
+    /// <summary>
     /// Window renderers only (<see cref="NativeRenderer.CreateForWindow"/>): wait for the display's vertical blank. When false, the
     /// renderer presents through mailbox or immediate mode where the surface offers one.
     /// </summary>

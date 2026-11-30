@@ -107,6 +107,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         if (frameCamera) Camera.Frame(bounds);
         Scene = scene;
         (_frame, _resources) = (frame, resources);
+        _budgetFrames = 0;
+        CheckBudget();
     }
 
     /// <summary>Frames the camera on the current scene.</summary>
@@ -135,6 +137,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     public async ValueTask<WebGpuStats> StatsAsync()
     {
         var stats = await _handle.InvokeAsync<WebGpuStats>("stats") with { Memory = Memory };
+        CheckBudget();
         if (!_options.GpuTiming) return stats;
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.
         var raw = await _handle.InvokeAsync<double[]?>("timings");
@@ -190,7 +193,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
 
     private byte[] BuildFrame(int width, int height, bool full)
     {
-        (_aspect, _size) = (height > 0 ? (float)width / height : 1, (width, height));
+        SetSize(width, height);
         return _frame?.Build(Camera, _aspect, Lighting, full) ?? [];
     }
 }

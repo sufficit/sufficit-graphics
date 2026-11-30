@@ -150,6 +150,8 @@ public sealed partial class NativeRenderer : IDisposable
         if (frameCamera) Camera.Frame(bounds);
         Scene = scene;
         (_frame, _resources) = (frame, resources);
+        _budgetFrames = 0;
+        CheckBudget();
     }
 
     /// <summary>Replaces the image-based lighting (null disables it). C# prepares the data; the GPU prefilters it.</summary>
@@ -206,6 +208,7 @@ public sealed partial class NativeRenderer : IDisposable
     {
         if (_frame is not { } frame || _resources is not { } resources) throw new InvalidOperationException("Load a scene before rendering.");
         Scene?.Weather.Advance(seconds);
+        var (resized, uploaded) = (_size != (Math.Max(1, width), Math.Max(1, height)), _uploaded);
         _size = (Math.Max(1, width), Math.Max(1, height));
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
         try
@@ -220,6 +223,7 @@ public sealed partial class NativeRenderer : IDisposable
                 _executor.Execute(packet, full);
                 finish();
             });
+            AfterFrame(resized, uploaded != _uploaded);
         }
         catch (Exception e)
         {

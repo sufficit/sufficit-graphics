@@ -18,6 +18,12 @@ public sealed class WebGpuViewOptions
     /// rounds timestamps to 100 µs unless it runs with <c>--enable-webgpu-developer-features</c>.
     /// </summary>
     public bool GpuTiming { get; set; }
+    /// <summary>
+    /// Optional GPU memory budget in bytes. When the estimate (<see cref="WebGpuRenderer.Memory"/>) goes above it after
+    /// an upload or a resize, the renderer reports <see cref="WebGpuDiagnosticCode.MemoryBudgetExceeded"/> once (again
+    /// only after it has dropped below). Null (the default) or 0 disables the check. Nothing is evicted.
+    /// </summary>
+    public long? MemoryBudget { get; set; }
     /// <summary>Let the user orbit and zoom with pointer and wheel.</summary>
     public bool Interactive { get; set; } = true;
 }

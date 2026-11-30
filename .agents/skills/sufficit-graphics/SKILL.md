@@ -125,7 +125,8 @@ Work from the outside in.
    - `DeviceLost` (`Detail` is the reason; a device destroyed by dispose is not reported);
    - `TextureDecodeFailed` (`ResourceId` is the texture id, `Detail` the MIME type; the texture is drawn white),
      `Ktx2Unavailable` (native renderer without `UseKtx2()`);
-   - `FrameFailed`, `EnvironmentFailed` (the previous lighting stays), `SyncFramesUnavailable`.
+   - `FrameFailed`, `EnvironmentFailed` (the previous lighting stays), `SyncFramesUnavailable`;
+   - `MemoryBudgetExceeded` (the `MemoryBudget` option of the view or native options; once per crossing).
 
    The executor only reports raw facts; C# words them (`BrowserDiagnosticFacts`, `NativeDiagnosticFacts`). Repeats are
    raised once and counted. The browser console still has the same lines, and the viewer logs every diagnostic.

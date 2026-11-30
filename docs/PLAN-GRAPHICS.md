@@ -276,7 +276,15 @@ Published as a separate MIT repository so it can be shared publicly.
     - Evidence: `GpuMemoryTests` (headers, mip chains, KTX2 blocks, every category of a textured box, releases) and the
       GPU test `NativeMemoryTests`. DamagedHelmet at 640×440 reads 191.7 MiB: textures 106.7 (five 2048² maps),
       meshes 1.6, targets 19.4, shadows 60.0 (allocated even with shadows off), environment 4.0.
-    - Not done: the `MemoryBudget` option and its diagnostic from the design.
+    - Completed (2026-11-30): `WebGpuViewOptions.MemoryBudget` and `NativeRendererOptions.MemoryBudget` (bytes, null or 0
+      off) raise `WebGpuDiagnosticCode.MemoryBudgetExceeded` (11, warning, with the per-category estimate in the message)
+      once per upward crossing (`GpuMemoryBudget`; it re-arms after the estimate drops below). Checked after a load and
+      after uploads, on size changes, on the first frame after a load (shadow arrays) and, in the browser, on
+      `StatsAsync`; never per frame. Nothing is evicted. Viewer option `budget=<MiB>`.
+    - Evidence: `GpuMemoryBudgetTests` (crossing, re-arming, disabled), `WebGpuDiagnosticTests` (code 11), the GPU test
+      `NativeMemoryBudgetTests` (a 1 MiB budget gives one report over four frames and a resize; a 1 TiB budget none), and
+      in headless Chrome `model=DamagedHelmet.glb&budget=100` printed `Warning MemoryBudgetExceeded: Estimated GPU memory
+      145.8 MiB exceeds the budget of 100.0 MiB` (textures 106.7, targets 33.5, environment 4.0) once.
   - [x] T3. GPU timestamp queries per pass (`timestamp-query`, header flag, C#-owned pass table, a non-blocking ring of
     readback buffers) exposed as `WebGpuStats.GpuMs` and `Passes`, mirrored natively and printed by `gpu-bench.mjs`.
     - Delivered (2026-11-30): `WebGpuViewOptions.GpuTiming` and `NativeRendererOptions.GpuTiming` (off by default; the

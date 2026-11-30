@@ -68,11 +68,11 @@ public class WebGpuDiagnosticTests
     public void CodesKeepTheirValues()
     {
         // Applications may store or compare the numbers: they are part of the public contract (append only).
-        int[] expected = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        int[] expected = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         WebGpuDiagnosticCode[] codes = [WebGpuDiagnosticCode.Other, WebGpuDiagnosticCode.ShaderCompilation, WebGpuDiagnosticCode.Validation,
             WebGpuDiagnosticCode.OutOfMemory, WebGpuDiagnosticCode.Internal, WebGpuDiagnosticCode.DeviceLost, WebGpuDiagnosticCode.TextureDecodeFailed,
             WebGpuDiagnosticCode.Ktx2Unavailable, WebGpuDiagnosticCode.FrameFailed, WebGpuDiagnosticCode.EnvironmentFailed,
-            WebGpuDiagnosticCode.SyncFramesUnavailable];
+            WebGpuDiagnosticCode.SyncFramesUnavailable, WebGpuDiagnosticCode.MemoryBudgetExceeded];
         Assert.Equal(expected, codes.Select(c => (int)c));
         Assert.Equal(codes.Length, Enum.GetValues<WebGpuDiagnosticCode>().Length);
     }

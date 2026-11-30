@@ -62,5 +62,6 @@ public sealed partial class WebGpuRenderer
             resources.PendingTextureReleases.Clear();
         }
         _uploaded = (resources.Textures.Count, resources.Materials.Count, resources.Meshes.Count, resources.Pipelines.Count, resources.MorphDeltas.Count);
+        if (_frame is not null) CheckBudget();
     }
 }

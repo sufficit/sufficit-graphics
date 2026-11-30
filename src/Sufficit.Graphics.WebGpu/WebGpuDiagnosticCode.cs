@@ -34,4 +34,9 @@ public enum WebGpuDiagnosticCode
     EnvironmentFailed = 9,
     /// <summary>The synchronous frame exports could not be loaded in a WebAssembly page: every frame takes the asynchronous path (Blazor Server always does, without this report).</summary>
     SyncFramesUnavailable = 10,
+    /// <summary>
+    /// The estimated GPU memory (<see cref="GpuMemory"/>) went above the budget set in <c>MemoryBudget</c> of the view or
+    /// renderer options. Raised again only after the estimate has dropped below the budget.
+    /// </summary>
+    MemoryBudgetExceeded = 11,
 }
