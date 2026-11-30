@@ -39,6 +39,19 @@ internal abstract class ExecutorChannel : IAsyncDisposable
 
     internal abstract ValueTask ReloadShadersAsync(Dictionary<string, string> shaders);
 
+    /// <summary>Drawing size in CSS pixels and pixel ratio, for a canvas without layout (an <c>OffscreenCanvas</c>).</summary>
+    internal abstract ValueTask ResizeAsync(double width, double height, double ratio);
+
+    /// <summary>
+    /// Pointer input for a canvas without DOM events: <paramref name="kind"/> is <c>down</c>, <c>move</c>, <c>up</c> or
+    /// <c>cancel</c>; positions are CSS pixels relative to the canvas, whose size is <paramref name="width"/> by
+    /// <paramref name="height"/>.
+    /// </summary>
+    internal abstract ValueTask PointerAsync(string kind, double x, double y, int button, double width, double height);
+
+    /// <summary>Wheel input for a canvas without DOM events.</summary>
+    internal abstract ValueTask WheelAsync(double delta);
+
     /// <summary>Saves bytes as a file in the browser (capture downloads).</summary>
     internal abstract ValueTask DownloadAsync(byte[] data, string fileName);
 

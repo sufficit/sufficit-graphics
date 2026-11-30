@@ -44,6 +44,19 @@ internal sealed class BlazorExecutorChannel(IJSObjectReference module, IJSObject
     internal override ValueTask ReloadShadersAsync(Dictionary<string, string> shaders) =>
         handle.InvokeVoidAsync("reloadShaders", shaders);
 
+    internal override ValueTask ResizeAsync(double width, double height, double ratio) =>
+        handle.InvokeVoidAsync("resize", width, height, ratio);
+
+    internal override ValueTask PointerAsync(string kind, double x, double y, int button, double width, double height) => kind switch
+    {
+        "down" => handle.InvokeVoidAsync("pointerDown", x, y, button),
+        "move" => handle.InvokeVoidAsync("pointerMove", x, y),
+        "up" => handle.InvokeVoidAsync("pointerUp", x, y, width, height),
+        _ => handle.InvokeVoidAsync("pointerCancel"),
+    };
+
+    internal override ValueTask WheelAsync(double delta) => handle.InvokeVoidAsync("wheel", delta);
+
     internal override ValueTask DownloadAsync(byte[] data, string fileName) =>
         module.InvokeVoidAsync("download", data, fileName);
 

@@ -1,0 +1,86 @@
+// Executor host for a .NET WebAssembly runtime without Blazor (a dedicated worker on an OffscreenCanvas).
+// C# reaches these functions through [JSImport] (WorkerExecutorInterop) and the executor calls C# back through the
+// [JSExport] entry points of WorkerExports, keyed by renderer id. Byte arrays arrive as memory views that are valid only
+// during the call, so each one is copied before anything awaits.
+import { create as createExecutor } from "./sufficit-graphics-webgpu.js";
+
+const copy = (view) => view.slice();
+
+export async function create(canvas, optionsJson, renderer) {
+  const options = JSON.parse(optionsJson);
+  const runtime = globalThis.getDotnetRuntime?.(0);
+  if (!runtime) throw new Error("Sufficit.Graphics: no .NET runtime in this context.");
+  const exports = (await runtime.getAssemblyExports(options.assembly)).Sufficit.Graphics.WebGpu.WorkerExports;
+  const callbacks = {
+    invokeMethodAsync: async (name, ...args) => {
+      switch (name) {
+        case "OnFrame": {
+          const [seconds, width, height, full] = args;
+          const size = await exports.Frame(renderer, seconds, width, height, !!full);
+          if (size <= 0) return new Uint8Array(0);
+          const view = exports.AsyncPacket(renderer);
+          try { return view.slice(); } finally { view.dispose(); }
+        }
+        case "OnDrag": return exports.Drag(renderer, args[0], args[1]);
+        case "OnClick": return exports.Click(renderer, args[0], args[1], args[2] ?? 0);
+        case "OnWheel": return exports.Wheel(renderer, args[0]);
+        case "OnDiagnostic": {
+          const [kind, message = "", detail = null, resource = -1, line = 0, column = 0, count = 1] = args;
+          return exports.Diagnostic(renderer, kind, message, detail, resource, line, column, count);
+        }
+        case "OnAnnotations": return exports.Annotations(renderer);
+        default: throw new Error(`Sufficit.Graphics: unknown callback ${name}.`);
+      }
+    },
+  };
+  return await createExecutor(canvas, options, callbacks);
+}
+
+export function createTexture(api, id, data, mime, srgb, wrapS, wrapT, nearest, label, width, height) {
+  return api.createTexture(id, copy(data), mime, srgb, wrapS, wrapT, nearest, label, width, height);
+}
+
+export async function createMaterial(api, id, uniform, textures, label) {
+  return api.createMaterial(id, copy(uniform), textures, label);
+}
+
+export async function createMesh(api, id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label) {
+  return api.createMesh(id, copy(positions), copy(normals), copy(uvs), copy(colors), copy(joints), copy(weights),
+    copy(tangents), copy(indices), indexCount, label);
+}
+
+export async function createMorph(api, deltas) { return api.createMorph(copy(deltas)); }
+
+export async function createPipeline(api, id, blend, cull, topology, mask, label, overdraw) {
+  return api.createPipeline(id, blend, cull, topology, mask, label, overdraw);
+}
+
+export async function release(api, meshes, materials, textures) { return api.release(meshes, materials, textures); }
+
+export function createEnvironment(api, width, height, equirect, baseSize, specularSize, roughness, samples, lutSize, lut) {
+  return Promise.resolve(api.createEnvironment(width, height, copy(equirect), baseSize, specularSize, roughness, samples, lutSize, copy(lut)));
+}
+
+// Methods without arguments: clear, clearEnvironment, recover, dispose.
+export async function call(api, method) { return api[method](); }
+
+export async function stats(api) { return JSON.stringify(await api.stats()); }
+
+export async function timings(api) { return JSON.stringify((await api.timings()) ?? null); }
+
+export async function maxTextureDimension(api) { return await api.maxTextureDimension(); }
+
+export async function reloadShaders(api, shadersJson) { return api.reloadShaders(JSON.parse(shadersJson)); }
+
+export function resize(api, width, height, ratio) { api.resize(width, height, ratio); }
+
+export function pointer(api, kind, x, y, button, width, height) {
+  switch (kind) {
+    case "down": api.pointerDown(x, y, button); break;
+    case "move": api.pointerMove(x, y); break;
+    case "up": api.pointerUp(x, y, width, height); break;
+    default: api.pointerCancel();
+  }
+}
+
+export function wheel(api, delta) { api.wheel(delta); }

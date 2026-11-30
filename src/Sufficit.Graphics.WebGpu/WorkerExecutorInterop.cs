@@ -1,0 +1,74 @@
+using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Versioning;
+
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// JavaScript entry points of <c>sufficit-graphics-webgpu-host.js</c>, the executor host for a .NET WebAssembly runtime
+/// without Blazor. Byte arrays travel as memory views and the host copies them before any await.
+/// </summary>
+[SupportedOSPlatform("browser")]
+internal static partial class WorkerExecutorInterop
+{
+    internal const string Module = "sufficit-graphics-webgpu-host";
+
+    [JSImport("create", Module)]
+    internal static partial Task<JSObject> Create(JSObject canvas, string optionsJson, int renderer);
+
+    [JSImport("createTexture", Module)]
+    internal static partial Task CreateTexture(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> data,
+        string mime, bool srgb, int wrapS, int wrapT, bool nearest, string? label, int width, int height);
+
+    [JSImport("createMaterial", Module)]
+    internal static partial Task CreateMaterial(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uniform,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] int[] textures, string? label);
+
+    [JSImport("createMesh", Module)]
+    internal static partial Task CreateMesh(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> positions,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> normals, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uvs,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> colors, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> joints,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> weights, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> tangents,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> indices, int indexCount, string? label);
+
+    [JSImport("createMorph", Module)]
+    internal static partial Task CreateMorph(JSObject api, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> deltas);
+
+    [JSImport("createPipeline", Module)]
+    internal static partial Task CreatePipeline(JSObject api, int id, bool blend, bool cull, string topology, bool mask,
+        string? label, bool overdraw);
+
+    [JSImport("release", Module)]
+    internal static partial Task Release(JSObject api, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] meshes,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] int[] materials, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] textures);
+
+    [JSImport("createEnvironment", Module)]
+    internal static partial Task CreateEnvironment(JSObject api, int width, int height,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> equirect, int baseSize, int specularSize,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] double[] roughness, int samples, int lutSize,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> lut);
+
+    [JSImport("call", Module)]
+    internal static partial Task Call(JSObject api, string method);
+
+    [JSImport("stats", Module)]
+    internal static partial Task<string> Stats(JSObject api);
+
+    /// <summary>The raw (kind, nanoseconds) pairs as JSON, or <c>null</c> without timestamp queries.</summary>
+    [JSImport("timings", Module)]
+    internal static partial Task<string> Timings(JSObject api);
+
+    [JSImport("maxTextureDimension", Module)]
+    internal static partial Task<int> MaxTextureDimension(JSObject api);
+
+    [JSImport("reloadShaders", Module)]
+    internal static partial Task ReloadShaders(JSObject api, string shadersJson);
+
+    [JSImport("resize", Module)]
+    internal static partial void Resize(JSObject api, double width, double height, double ratio);
+
+    [JSImport("pointer", Module)]
+    internal static partial void Pointer(JSObject api, string kind, double x, double y, int button, double width, double height);
+
+    [JSImport("wheel", Module)]
+    internal static partial void Wheel(JSObject api, double delta);
+}

@@ -33,8 +33,17 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
    The diagnostics hook is `globalThis.__sufficitGraphicsWebGpu`. Annotations still need a DOM overlay and stay
    unavailable to a worker host. Evidence: the visual regression on a local viewer publish passed all 12 scenarios
    with zero difference; the worker path itself is exercised from checkpoint 3.
-3. Pending. JSImport/JSExport transport for a plain .NET WebAssembly runtime (no Blazor), created from a `JSObject`
-   canvas inside a worker; callbacks through `[JSExport]` entry points keyed by renderer id.
+3. In progress. JSImport/JSExport transport for a plain .NET WebAssembly runtime (no Blazor), created from a `JSObject`
+   canvas inside a worker; callbacks through `[JSExport]` entry points keyed by renderer id. In the code:
+   `WebGpuRenderer.CreateAsync(JSObject canvas, hostModuleUrl, options, onFrame)` imports
+   `sufficit-graphics-webgpu-host.js`, which builds the executor with a callbacks shim over `WorkerExports`
+   (`Frame` and `AsyncPacket` for the asynchronous frame path, `Drag`, `Click`, `Wheel`, `Diagnostic`,
+   `Annotations`). `WorkerExecutorChannel` calls the host through `WorkerExecutorInterop`: byte arrays travel as
+   memory views copied before any await, `float[]` roughness as `double[]`, lists as arrays, and the creation
+   options, statistics, timings and shaders as JSON written or read without reflection (`ExecutorOptionsJson`,
+   `WebGpuJsonContext`). Public host input: `ResizeAsync`, `PointerAsync` (`HostPointer`) and `WheelAsync`.
+   Downloads and annotations need a page. Tests: 873 passed, 107 skipped, 0 failed. Pending: the first end-to-end
+   run in a worker (Ultima's rendering worker, checkpoint 5 here).
 4. Pending. Viewer sample option that renders in a worker, and a visual regression run on that path.
 5. Pending. Ultima consumes the worker host (tracked in its plan); publish, then convert this plan into an activity.
 

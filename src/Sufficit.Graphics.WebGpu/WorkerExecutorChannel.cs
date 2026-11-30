@@ -1,0 +1,84 @@
+using System.Runtime.InteropServices.JavaScript;
+using System.Runtime.Versioning;
+using System.Text.Json;
+
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// The executor channel of a host without Blazor (a worker running plain .NET on an <c>OffscreenCanvas</c>): calls go
+/// through <see cref="WorkerExecutorInterop"/> and the api object that <c>create()</c> returned.
+/// </summary>
+[SupportedOSPlatform("browser")]
+internal sealed class WorkerExecutorChannel(JSObject api) : ExecutorChannel
+{
+
+    internal override ValueTask CreateTextureAsync(int id, byte[] data, string mime, bool srgb, int wrapS, int wrapT,
+        bool nearest, string? label, int width, int height) =>
+        new(WorkerExecutorInterop.CreateTexture(api, id, data, mime, srgb, wrapS, wrapT, nearest, label, width, height));
+
+    internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) =>
+        new(WorkerExecutorInterop.CreateMaterial(api, id, uniform, textures, label));
+
+    internal override ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
+        byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label) =>
+        new(WorkerExecutorInterop.CreateMesh(api, id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label));
+
+    internal override ValueTask CreateMorphAsync(byte[] deltas) => new(WorkerExecutorInterop.CreateMorph(api, deltas));
+
+    internal override ValueTask CreatePipelineAsync(int id, bool blend, bool cull, string topology, bool mask,
+        string? label, bool overdraw) =>
+        new(WorkerExecutorInterop.CreatePipeline(api, id, blend, cull, topology, mask, label, overdraw));
+
+    internal override ValueTask ReleaseAsync(List<int> meshes, List<int> materials, List<int> textures) =>
+        new(WorkerExecutorInterop.Release(api, [.. meshes], [.. materials], [.. textures]));
+
+    internal override ValueTask CreateEnvironmentAsync(int width, int height, byte[] equirect, int baseSize,
+        int specularSize, float[] roughness, int samples, int lutSize, byte[] lut) =>
+        new(WorkerExecutorInterop.CreateEnvironment(api, width, height, equirect, baseSize, specularSize,
+            Array.ConvertAll(roughness, value => (double)value), samples, lutSize, lut));
+
+    internal override ValueTask ClearEnvironmentAsync() => new(WorkerExecutorInterop.Call(api, "clearEnvironment"));
+
+    internal override ValueTask ClearAsync() => new(WorkerExecutorInterop.Call(api, "clear"));
+
+    internal override async ValueTask<WebGpuStats> StatsAsync() =>
+        JsonSerializer.Deserialize(await WorkerExecutorInterop.Stats(api), WebGpuJsonContext.Default.WebGpuStats)!;
+
+    internal override async ValueTask<double[]?> TimingsAsync() =>
+        JsonSerializer.Deserialize(await WorkerExecutorInterop.Timings(api), WebGpuJsonContext.Default.DoubleArray);
+
+    internal override ValueTask<int> MaxTextureDimensionAsync() => new(WorkerExecutorInterop.MaxTextureDimension(api));
+
+    internal override ValueTask RecoverAsync() => new(WorkerExecutorInterop.Call(api, "recover"));
+
+    internal override ValueTask ReloadShadersAsync(Dictionary<string, string> shaders) =>
+        new(WorkerExecutorInterop.ReloadShaders(api, ExecutorOptionsJson.Shaders(shaders)));
+
+    internal override ValueTask ResizeAsync(double width, double height, double ratio)
+    {
+        WorkerExecutorInterop.Resize(api, width, height, ratio);
+        return ValueTask.CompletedTask;
+    }
+
+    internal override ValueTask PointerAsync(string kind, double x, double y, int button, double width, double height)
+    {
+        WorkerExecutorInterop.Pointer(api, kind, x, y, button, width, height);
+        return ValueTask.CompletedTask;
+    }
+
+    internal override ValueTask WheelAsync(double delta)
+    {
+        WorkerExecutorInterop.Wheel(api, delta);
+        return ValueTask.CompletedTask;
+    }
+
+    // A worker has no document to save a file from.
+    internal override ValueTask DownloadAsync(byte[] data, string fileName) =>
+        throw new InvalidOperationException("A worker host cannot download files; use CaptureAsync and save the bytes from the page.");
+
+    public override async ValueTask DisposeAsync()
+    {
+        await WorkerExecutorInterop.Call(api, "dispose");
+        api.Dispose();
+    }
+}
