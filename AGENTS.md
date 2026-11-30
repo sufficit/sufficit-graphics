@@ -104,11 +104,20 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 
 ## Validation
 
-- Unit tests: `dotnet test Sufficit.Graphics.slnx` (and `-c Release`).
+- Tests: [tests/README.md](tests/README.md) has the tiers, environment variables and how to add a test. Tiers are
+  selected by the `Category` trait (`Gpu`, `Samples`, `Blender`, `Benchmark`; none means pure unit), and
+  `TestCategoryTests` fails when a test that needs a GPU, samples or Blender lacks its trait. Folders follow the area
+  under test (`Core/`, `Formats/*`, `WebGpu/*`, `Native/`, `Physics/`), helpers live in `Infrastructure/`.
+  - Unit tier: `dotnet test tests/Sufficit.Graphics.Tests --filter "Category!=Gpu&Category!=Samples&Category!=Blender"`,
+    in Debug and with `-c Release`. `dotnet test Sufficit.Graphics.slnx` runs everything and skips what this machine lacks.
+  - Coverage: `tests/coverage.sh [unit|gpu|samples|all] [Debug|Release]` (coverlet and ReportGenerator); the baseline
+    per assembly is in tests/README.md, with no threshold yet.
+  - CI has one job per tier (`unit`, `gpu`, `samples`); packages are packed and published only when all are green.
 - Assets: `dotnet run --project tools/Sufficit.Graphics.Cli -- inspect <dir>` loads and round-trips every
   glTF/GLB (including Draco), OBJ, FBX and USD file. FBX and USD need Blender on the `PATH` or in `SUFFICIT_BLENDER`.
 - Third-party samples for the Draco and FBX/USD tests: `tests/samples/fetch-samples.sh` downloads them to
-  `tests/samples/downloads` (ignored). Those tests skip without the samples or Blender, which is the CI case.
+  `tests/samples/downloads` (ignored). Those tests skip without the samples or Blender. CI caches the samples in its
+  `samples` job and has no Blender.
 - Browser: publish the viewer, serve `publish/wwwroot`, and drive headless Chrome with SwiftShader WebGPU. Use these
   flags: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
@@ -146,7 +155,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   (SDL3; left drag orbits, wheel zooms, Space pauses, N next clip). Without a desktop session, run it in `Xvfb` with
   `SDL_VIDEO_DRIVER=x11` and lavapipe (RADV cannot present without DRI3) and capture with `import -window <id>`.
   `NativeGpu` in the tests skips GPU tests without an adapter; `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (CI) makes that a
-  failure. CI runs them on lavapipe (Linux), WARP (Windows, Direct3D 12) and the macOS runner's Metal device.
+  failure. CI runs them on lavapipe (Linux), WARP (Windows, Direct3D 12) and the macOS runner's Metal device. Without
+  root, `LD_LIBRARY_PATH` can point at libc++/libunwind from the Android NDK (tests/README.md).
 - On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, so the viewer shows the "no usable
   graphics adapter" panel there. Real-GPU validation uses the benchmark tool above, which starts Chrome with a Vulkan
   adapter.

@@ -6,18 +6,23 @@
 #   - assimp test models (BSD-3-Clause, test/models only, not models-nonbsd): FBX files.
 #   - usd-wg/assets (Apache-2.0): USD, USDA and USDZ files.
 # Usage: tests/samples/fetch-samples.sh [destination]   (default: tests/samples/downloads; the tests also read SUFFICIT_GRAPHICS_SAMPLES)
+#   GITHUB_TOKEN, when set, authenticates the GitHub contents API calls (unauthenticated calls are limited to 60 an hour).
 # Last modified: 2026-11-29
 set -euo pipefail
 dest="${1:-$(dirname "$0")/downloads}"
 mkdir -p "$dest"
-fetch() { [ -s "$2" ] || { mkdir -p "$(dirname "$2")"; curl -sSfL -o "$2" "$1"; }; }
+# Each file is written under a temporary name and renamed, so an interrupted run never leaves a truncated sample.
+fetch() { [ -s "$2" ] || { mkdir -p "$(dirname "$2")"; curl -sSfL -o "$2.part" "$1" && mv "$2.part" "$2"; }; }
+auth=()
+[ -n "${GITHUB_TOKEN:-}" ] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+api() { curl -sSfL ${auth[@]+"${auth[@]}"} "$1"; }
 
 khronos=https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models
 draco_models="Avocado BarramundiFish BoomBox Box BrainStem CesiumMan CesiumMilkTruck Corset Duck Lantern MorphPrimitivesTest RiggedFigure RiggedSimple SunglassesKhronos VirtualCity WaterBottle"
 for model in $draco_models; do
   for variant in glTF-Draco glTF; do
     # The directory listing comes from the GitHub contents API (unauthenticated calls are rate limited).
-    curl -sSfL "https://api.github.com/repos/KhronosGroup/glTF-Sample-Assets/contents/Models/$model/$variant" |
+    api "https://api.github.com/repos/KhronosGroup/glTF-Sample-Assets/contents/Models/$model/$variant" |
       grep -o '"name": *"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/' | while read -r file; do
         fetch "$khronos/$model/$variant/$file" "$dest/khronos/$model/$variant/$file"
       done
@@ -26,7 +31,7 @@ done
 
 # Texture formats: the same model with PNG/JPEG, KTX2 (ETC1S and UASTC with Zstandard) and WebP textures.
 for variant in glTF glTF-KTX-BasisU glTF-WEBP; do
-  curl -sSfL "https://api.github.com/repos/KhronosGroup/glTF-Sample-Assets/contents/Models/ChronographWatch/$variant" |
+  api "https://api.github.com/repos/KhronosGroup/glTF-Sample-Assets/contents/Models/ChronographWatch/$variant" |
     grep -o '"name": *"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/' | while read -r file; do
       fetch "$khronos/ChronographWatch/$variant/$file" "$dest/khronos/ChronographWatch/$variant/$file"
     done

@@ -244,6 +244,8 @@ tests/samples/fetch-samples.sh            # Khronos Draco samples, assimp FBX an
 SUFFICIT_BLENDER=/path/to/blender dotnet test Sufficit.Graphics.slnx
 ```
 
+Test tiers (unit, GPU, samples, Blender), coverage and how to add a test: [tests/README.md](tests/README.md).
+
 ## License
 
 [MIT](LICENSE). `Sufficit.Graphics.Formats.Gltf.Draco` is a port of the Apache-2.0 Draco decoder and is distributed under

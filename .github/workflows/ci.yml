@@ -6,15 +6,54 @@ on:
   pull_request:
   workflow_dispatch:
 
+# One job per test tier (tests/README.md). The tiers are selected by the Category trait (TestCategory); the
+# TestCategoryTests rule fails when a test that needs a GPU, samples or Blender is not tagged.
 jobs:
-  # C13c6: the native executor on Direct3D 12 (WARP, the runners have no GPU) and Metal (the macOS runner's
-  # paravirtual GPU). The tests fail instead of skipping when no adapter is found. Packages are published by `build` only.
-  native-gpu:
-    name: Native GPU (${{ matrix.os }})
+  # Pure unit tests (everything without a Gpu, Samples or Blender trait), including the source layout rules. Debug and
+  # Release on Linux (a .NET 10 JIT bug only crashed Release), Release on Windows and macOS. Linux Debug reports coverage.
+  unit:
+    name: Unit (${{ matrix.os }}, ${{ matrix.configuration }})
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        include:
+          - { os: ubuntu-latest, configuration: Debug, coverage: true }
+          - { os: ubuntu-latest, configuration: Release }
+          - { os: windows-latest, configuration: Release }
+          - { os: macos-latest, configuration: Release }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Unit tests with coverage
+        if: matrix.coverage
+        shell: bash
+        run: tests/coverage.sh unit ${{ matrix.configuration }}
+      - name: Unit tests
+        if: ${{ !matrix.coverage }}
+        shell: bash
+        run: dotnet test tests/Sufficit.Graphics.Tests -c ${{ matrix.configuration }} --filter "Category!=Gpu&Category!=Samples&Category!=Blender"
+      - name: Coverage report
+        if: matrix.coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-unit
+          path: TestResults/coverage/report
+
+  # The native executor on a real WebGPU adapter: Mesa's lavapipe (Linux, CPU Vulkan), WARP (Windows, Direct3D 12; the
+  # runners have no GPU) and the macOS runner's paravirtual Metal device. SUFFICIT_GRAPHICS_REQUIRE_GPU makes a missing
+  # adapter a failure instead of a skip. DamagedHelmet enables the parity test against the browser golden.
+  gpu:
+    name: GPU (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     permissions:
@@ -26,21 +65,78 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      # DamagedHelmet enables the parity test against the browser golden (not committed; downloaded from Khronos).
+      # Dawn needs libc++ and libunwind.so.1 on Linux (newer libc++1 packages no longer pull libunwind in).
+      - name: Native WebGPU runtime (libc++, libunwind and lavapipe)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libc++1 mesa-vulkan-drivers
+          sudo apt-get install -y -q --no-install-recommends libunwind-18 || sudo apt-get install -y -q --no-install-recommends libunwind-19
       - name: Sample model for the parity test
         shell: bash
         run: |
           tests/visual/fetch-models.sh "$RUNNER_TEMP/parity"
           echo "SUFFICIT_GRAPHICS_MODELS=$RUNNER_TEMP/parity/models" >> "$GITHUB_ENV"
       # Detailed verbosity prints each GPU test's output: the adapter it ran on and the parity numbers.
-      - name: Native GPU tests (Debug)
-        run: dotnet test tests/Sufficit.Graphics.Tests --filter "FullyQualifiedName~Native" --logger "console;verbosity=detailed"
-      - name: All tests (Release)
-        run: dotnet test tests/Sufficit.Graphics.Tests -c Release
+      - name: GPU tests (Debug, with coverage on Linux)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            TEST_ARGS="--logger console;verbosity=detailed" tests/coverage.sh gpu Debug
+          else
+            dotnet test tests/Sufficit.Graphics.Tests --filter "Category=Gpu" --logger "console;verbosity=detailed"
+          fi
+      - name: GPU tests (Release)
+        run: dotnet test tests/Sufficit.Graphics.Tests -c Release --filter "Category=Gpu"
       - name: Build the windowed sample
         run: dotnet build samples/Sufficit.Graphics.Desktop -c Release
 
+  # Downloaded third-party samples (Draco, KTX2/WebP, FBX/USD): cached by the hash of the fetch script. A failed download
+  # leaves the tests skipped; Blender is not installed, so the FBX/USD conversions skip here.
+  samples:
+    name: Samples (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      SUFFICIT_GRAPHICS_REQUIRE_GPU: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Native WebGPU runtime (libc++, libunwind and lavapipe)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libc++1 mesa-vulkan-drivers
+          sudo apt-get install -y -q --no-install-recommends libunwind-18 || sudo apt-get install -y -q --no-install-recommends libunwind-19
+      - name: Restore the samples
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: tests/samples/downloads
+          key: samples-${{ hashFiles('tests/samples/fetch-samples.sh') }}
+      - name: Fetch the samples
+        id: fetch
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: tests/samples/fetch-samples.sh
+      # Only a complete download is cached; the script writes each file atomically.
+      - name: Cache the samples
+        if: steps.fetch.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: tests/samples/downloads
+          key: samples-${{ hashFiles('tests/samples/fetch-samples.sh') }}
+      - name: Sample tests
+        run: dotnet test tests/Sufficit.Graphics.Tests --filter "Category=Samples|Category=Blender" --logger "console;verbosity=normal"
+
+  # Packs and publishes once every test tier is green.
   build:
+    needs: [unit, gpu, samples]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -51,32 +147,6 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      # Dawn (Sufficit.Graphics.WebGpu.Native) needs libc++ on Linux; Mesa's lavapipe gives it a CPU Vulkan adapter, so the
-      # native GPU tests run here. Without them those tests pass without rendering.
-      - name: Native WebGPU runtime (libc++ and lavapipe)
-        continue-on-error: true
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends libc++1 mesa-vulkan-drivers
-          # Dawn also links libunwind.so.1, which newer libc++1 packages no longer pull in.
-          sudo apt-get install -y -q --no-install-recommends libunwind-18 || sudo apt-get install -y -q --no-install-recommends libunwind-19 || true
-      - name: Restore
-        run: dotnet restore Sufficit.Graphics.slnx
-      # When they resolve, the native GPU tests must render (SUFFICIT_GRAPHICS_REQUIRE_GPU); otherwise they are skipped.
-      - name: Check that Dawn's dependencies resolve
-        continue-on-error: true
-        run: |
-          dawn=$(find ~/.nuget/packages/webgpusharp -path '*linux-x64/native/webgpu_dawn.so' | head -1)
-          ldd "$dawn" | grep 'not found' && exit 1
-          echo "Dawn dependencies resolve: the native GPU tests render on lavapipe"
-          echo "SUFFICIT_GRAPHICS_REQUIRE_GPU=1" >> "$GITHUB_ENV"
-      - name: Sample model for the parity test
-        continue-on-error: true
-        run: |
-          tests/visual/fetch-models.sh "$RUNNER_TEMP/parity"
-          echo "SUFFICIT_GRAPHICS_MODELS=$RUNNER_TEMP/parity/models" >> "$GITHUB_ENV"
-      - name: Test (includes the one-class-per-file and 400-line rules)
-        run: dotnet test Sufficit.Graphics.slnx -c Release
       - name: Pack
         run: dotnet pack Sufficit.Graphics.slnx -c Release -o artifacts -p:Version=1.0.${{ github.run_number }}
       - uses: actions/upload-artifact@v4

@@ -1,0 +1,26 @@
+using Sufficit.Graphics.WebGpu;
+using Xunit.Abstractions;
+
+namespace Sufficit.Graphics.Tests;
+
+/// <summary>The frame builder runs every frame on single-threaded WebAssembly: steady frames must not feed the collector.</summary>
+public class FrameAllocationTests(ITestOutputHelper output)
+{
+    internal static long BytesPerFrame(Scene scene, OrbitCamera camera, SceneLighting lighting, int frames = 20)
+    {
+        var builder = new FrameBuilder(scene, new GpuResources(scene, scene.Water));
+        for (var i = 0; i < 5; i++) builder.BuildPacket(camera, 1.5f, lighting);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < frames; i++) builder.BuildPacket(camera, 1.5f, lighting);
+        return (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+    }
+
+    [Fact]
+    public void SteadyForestFramesAllocateAlmostNothing()
+    {
+        var bytes = BytesPerFrame(TestScenes.Forest(2000), new OrbitCamera { Target = new(0, 1, 0), Radius = 25, Beta = 1.2f, Far = 500 },
+            new SceneLighting { Environment = null });
+        output.WriteLine($"2000 trees: {bytes} bytes allocated per frame");
+        Assert.InRange(bytes, 0, 4096);
+    }
+}

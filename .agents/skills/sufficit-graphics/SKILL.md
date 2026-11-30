@@ -60,7 +60,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 | Viewer status line | The same numbers, plus `IBL ready` when the requested HDR is in use | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready` and `[1-9] draws`. |
 | `node tools/bench/gpu-bench.mjs <wwwroot> --gpu real\|swiftshader [--uncapped] [--seconds N] [--shots dir]` | A Markdown table of fps and C#/JS ms per scenario (forest, lake, night, helmet, many lights) | Run `npm ci --prefix tests/visual` first. Check `uptime`, because a load above about 20 (a Render Fidelity run, for example) invalidates the numbers. |
 | `node tools/bench/gpu-capture.mjs <wwwroot> <out> [--gpu real\|swiftshader]` | One PNG per visual scenario, copied from the canvas texture on the GPU, and its difference from the golden | Use it where page screenshots of the canvas are black (servers without a display). |
-| `tests/Sufficit.Graphics.Tests/FrameBenchmarkTests.cs` | C# build time, allocations and packet size per frame, without a GPU | `dotnet test -c Release --filter FrameBenchmark` |
+| `tests/Sufficit.Graphics.Tests/WebGpu/FramePacket/FrameBenchmarkTests.cs` | C# build time, allocations and packet size per frame, without a GPU | `dotnet test -c Release --filter Category=Benchmark` |
 | `PacketReader` (tests) | Decodes a frame packet section by section | Use it to assert what C# sent: counts, header words, globals. |
 
 **What healthy looks like:**
@@ -123,6 +123,11 @@ Work from the outside in.
 6. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
    `dotnet test` in Debug and Release.
+7. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
+   the unit tier with `PacketReader` and `TestScenes`; executor and Dawn problems go in `Native/` with
+   `NativeGpu.Create` and `[Trait(TestCategory.Name, TestCategory.Gpu)]`. A GPU test that skips says what is missing;
+   run it with `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (and on Linux `LD_LIBRARY_PATH` pointing at libc++ and libunwind) so a
+   missing adapter fails instead of passing silently. `tests/coverage.sh gpu` shows which executor paths ran.
 
 ### Bugs this checklist found (2026-11-29), and their tells
 
