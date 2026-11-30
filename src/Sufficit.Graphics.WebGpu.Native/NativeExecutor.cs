@@ -33,6 +33,8 @@ internal sealed partial class NativeExecutor : IDisposable
     private readonly Texture _shadowStandIn;
     private readonly TextureView _white, _flatNormal;
     private readonly DiagnosticLog _log;
+    // The WGSL modules by name (NativeRenderer.ReloadShaders replaces them by creating another executor).
+    private readonly IReadOnlyDictionary<string, string> _shaders;
     private Buffer _globalsBuffer, _morphBuffer;
     private Texture _envCube, _envLut;
     private Texture? _shadowMap, _pointShadowMap, _spotShadowMap;
@@ -46,14 +48,20 @@ internal sealed partial class NativeExecutor : IDisposable
     // A new executor (first load or after a lost device) has no object slots: its first packet must carry all of them.
     private bool _needFull = true;
 
-    internal NativeExecutor(Device device, int sampleCount, int shadowMapSize, DiagnosticLog log)
+    /// <param name="device">The device.</param>
+    /// <param name="sampleCount">MSAA samples (1 or 4).</param>
+    /// <param name="shadowMapSize">Cascade shadow map size.</param>
+    /// <param name="log">Where compiler messages and errors go.</param>
+    /// <param name="shaders">Every WGSL module by name (WgslSources.Resolve); null uses the built-in sources.</param>
+    internal NativeExecutor(Device device, int sampleCount, int shadowMapSize, DiagnosticLog log, IReadOnlyDictionary<string, string>? shaders = null)
     {
+        _shaders = shaders ?? WgslSources.Resolve(null, sampleCount);
         (_device, _queue, _log) = (device, device.GetQueue(), log);
         _samples = sampleCount == 1 ? 1 : 4;
         _shadowSize = (uint)Math.Max(16, shadowMapSize);
         (_depthFormat, _depthCompare) = (GpuEnums.TextureFormatOf(FrameBuilder.DepthFormat), GpuEnums.CompareOf(FrameBuilder.DepthCompare));
-        _module = Compile("scene", WgslShaders.Scene);
-        _mipModule = Compile("mipmap", WgslShaders.Mipmap);
+        _module = Compile("scene", _shaders["scene"]);
+        _mipModule = Compile("mipmap", _shaders["mipmap"]);
         _globalsBuffer = CreateBuffer(4096, BufferUsage.Uniform | BufferUsage.CopyDst);
         _layout0 = device.CreateBindGroupLayout(new BindGroupLayoutDescriptor
         {
@@ -76,7 +84,7 @@ internal sealed partial class NativeExecutor : IDisposable
         _envSampler = CreateSampler(FilterMode.Linear, AddressMode.ClampToEdge, AddressMode.ClampToEdge);
         _envCube = CreateTexture(1, 1, 6, Hdr, TextureUsage.TextureBinding);
         _envLut = CreateTexture(1, 1, 1, Hdr, TextureUsage.TextureBinding);
-        _outputModule = Compile("output", WgslShaders.Output(_samples > 1));
+        _outputModule = Compile("output", _shaders["output"]);
         _outputPipeline = device.CreateRenderPipelineSync(new RenderPipelineDescriptor
         {
             Layout = null,

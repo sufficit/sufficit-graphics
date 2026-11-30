@@ -81,8 +81,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             Depth = new { Format = FrameBuilder.DepthFormat, Compare = FrameBuilder.DepthCompare, Clear = FrameBuilder.DepthClear },
             // And the shadow map formats: 16-bit cascades, 32-bit float for spot and point lights, rgba8 transmissive tint.
             ShadowFormats = new { Cascade = FrameBuilder.CascadeShadowFormat, Local = FrameBuilder.LocalShadowFormat, Tint = FrameBuilder.TintShadowFormat },
-            Shaders = new { WgslShaders.Scene, WgslShaders.Mipmap, Output = WgslShaders.Output(options.SampleCount > 1), WgslShaders.Equirect, WgslShaders.Prefilter,
-                Water = WgslShaders.Water(options.SampleCount > 1), WgslShaders.Rain, WgslShaders.Bloom }
+            // Every WGSL module by name (scene, mipmap, output, equirect, prefilter, water, rain, bloom); ReloadShadersAsync replaces them.
+            Shaders = WgslSources.Resolve(null, options.SampleCount)
         }, callbacks);
         return new WebGpuRenderer(module, handle, callbacks, options, id) { _maxTextureDimension = await handle.InvokeAsync<int>("maxTextureDimension") };
     }

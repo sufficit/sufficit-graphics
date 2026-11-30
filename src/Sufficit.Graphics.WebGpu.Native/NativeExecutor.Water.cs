@@ -22,7 +22,7 @@ internal sealed partial class NativeExecutor
                 TextureEntry(2, TextureSampleType.Depth, TextureViewDimension.D2, _samples > 1), TextureEntry(3, TextureSampleType.Float, TextureViewDimension.D2),
                 SamplerEntry(4, SamplerBindingType.Filtering)]
         });
-        var module = Compile("water", WgslShaders.Water(_samples > 1));
+        var module = Compile("water", _shaders["water"]);
         var readOnlyDepth = new DepthStencilState { Format = _depthFormat, DepthWriteEnabled = OptionalBool.False, DepthCompare = _depthCompare };
         _waterPipeline = _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
         {
@@ -35,7 +35,7 @@ internal sealed partial class NativeExecutor
         });
         _waterSampler = CreateSampler(FilterMode.Linear, AddressMode.ClampToEdge, AddressMode.ClampToEdge, mipmaps: false);
         _reflectionGlobals = CreateBuffer(4096, BufferUsage.Uniform | BufferUsage.CopyDst);
-        var rain = Compile("rain", WgslShaders.Rain);
+        var rain = Compile("rain", _shaders["rain"]);
         _rainPipeline = _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
         {
             Layout = _device.CreatePipelineLayout(new PipelineLayoutDescriptor { BindGroupLayouts = [_layout0] }),

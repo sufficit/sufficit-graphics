@@ -3,10 +3,11 @@
 //          plays the model's animations and follows window resizes.
 // Usage:   dotnet run --project samples/Sufficit.Graphics.Desktop -- <model.glb|model.obj|demo:forest|demo:night|demo:lake>
 //            [--width 1280] [--height 720] [--samples 1|4] [--env file.hdr] [--clip name] [--novsync]
-//            [--spin degrees-per-second] [--frames n] [--capture out.png]
+//            [--spin degrees-per-second] [--frames n] [--capture out.png] [--shaders dir]
 //          Left drag orbits, the wheel zooms, Space pauses the animation, N plays the next clip, Esc quits.
 //          --frames stops after n frames (--capture then also saves an offscreen render of the last frame).
-// Last modified: 2026-11-29
+//          --shaders exports the WGSL modules into dir (keeping existing files), uses them, and reloads them on save.
+// Last modified: 2026-11-30 (WGSL hot reload)
 using System.Diagnostics;
 using System.Globalization;
 using SDL;
@@ -22,7 +23,7 @@ using Sufficit.Graphics.WebGpu.Native;
 if (args.Length < 1 || args[0].StartsWith("--", StringComparison.Ordinal))
 {
     Console.Error.WriteLine("Usage: Sufficit.Graphics.Desktop <model|demo:forest|demo:night|demo:lake> [--width w] [--height h] [--samples 1|4] "
-        + "[--env file.hdr] [--clip name] [--novsync] [--spin deg/s] [--frames n] [--capture out.png]");
+        + "[--env file.hdr] [--clip name] [--novsync] [--spin deg/s] [--frames n] [--capture out.png] [--shaders dir]");
     return 2;
 }
 var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -55,6 +56,10 @@ using var renderer = created!;
 Console.WriteLine($"window: {window.Driver}, adapter: {renderer.Adapter}");
 if (args[0] == "demo:night") renderer.Lighting.EnvironmentIntensity = .03f;
 if (options.GetValueOrDefault("env") is { Length: > 0 } env) renderer.Lighting.Environment = EnvironmentMap.FromRadianceHdr(File.ReadAllBytes(env));
+// --shaders <dir>: WGSL hot reload. Compiler messages print with the other messages below.
+using var shaders = options.GetValueOrDefault("shaders") is { Length: > 0 } shaderDirectory
+    ? new ShaderWatcher(shaderDirectory, (int)(Number("samples") ?? 4)) : null;
+if (shaders is not null) renderer.ReloadShaders(shaders.Current);
 renderer.Load(scene);
 
 var player = new AnimationPlayer();
@@ -105,6 +110,11 @@ while (running && frames < maxFrames)
     last = now;
     player.Update((float)delta);
     renderer.Camera.Alpha += spin * (float)delta;
+    if (shaders?.TakeChanges() is { } edited)
+    {
+        renderer.ReloadShaders(edited);
+        Console.WriteLine($"shaders reloaded: {string.Join(", ", edited.Keys)}");
+    }
     var (width, height) = window.PixelSize;
     if (!renderer.Present(width, height, delta))
     {

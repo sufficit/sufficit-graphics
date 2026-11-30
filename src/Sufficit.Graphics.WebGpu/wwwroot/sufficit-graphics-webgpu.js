@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-11-30 (WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
@@ -34,7 +34,7 @@ export async function probe() {
 
 class Executor {
   constructor(device, adapterInfo, canvas, context, format, options, callbacks) {
-    Object.assign(this, { device, canvas, context, format, options, callbacks });
+    Object.assign(this, { device, adapterInfo, canvas, context, format, options, callbacks });
     this.adapter = [adapterInfo?.vendor, adapterInfo?.architecture, adapterInfo?.description].filter(Boolean).join(" ") || "webgpu";
     this.samples = options.sampleCount === 1 ? 1 : 4;
     this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
@@ -799,19 +799,22 @@ async function start(canvas, options, callbacks) {
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: "opaque" });
   const executor = new Executor(device, adapter.info, canvas, context, format, options, callbacks);
+  // The device's current executor: reloadShaders() replaces it on the same device, and the handlers follow.
+  device.sgExecutor = executor;
   // Errors and device loss arrive as events after this synchronous setup, so nothing is missed. A device destroyed by
   // dispose() is not a failure; any other loss is reported, and C# decides whether to recover (WebGpuRenderer).
   device.lost.then((info) => {
-    if (executor.disposed) return;
+    const current = device.sgExecutor;
+    if (current.disposed) return;
     console.error("WebGPU device lost:", info.message);
-    executor.report("device-lost", info.message, String(info.reason ?? "unknown"));
+    current.report("device-lost", info.message, String(info.reason ?? "unknown"));
   });
   device.addEventListener("uncapturederror", (event) => {
     const error = event.error;
     const kind = typeof GPUOutOfMemoryError !== "undefined" && error instanceof GPUOutOfMemoryError ? "out-of-memory"
       : typeof GPUInternalError !== "undefined" && error instanceof GPUInternalError ? "internal" : "validation";
     console.error(`WebGPU ${kind} error:`, error?.message);
-    executor.report(kind, error?.message);
+    device.sgExecutor.report(kind, error?.message);
   });
   // Keep the adapter reachable: when it is garbage collected the WebGPU instance can go away and the device is lost.
   executor.gpuAdapter = adapter;
@@ -848,6 +851,18 @@ export async function create(canvas, options, callbacks) {
       previous.abandon();
       executor = await start(canvas, options, callbacks);
       executor.frames = previous.frames;
+    },
+    // WGSL hot reload (development): a new executor on the same device compiles the given modules; C# uploads everything
+    // again on the next frame, as after recover().
+    reloadShaders: (shaders) => {
+      const previous = executor;
+      previous.abandon();
+      previous.clear();
+      options.shaders = shaders;
+      executor = new Executor(previous.device, previous.adapterInfo, canvas, previous.context, previous.format, options, callbacks);
+      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter });
+      previous.device.sgExecutor = executor;
+      window.__sufficitGraphicsWebGpu = executor;
     },
     dispose: () => executor.dispose(),
   };

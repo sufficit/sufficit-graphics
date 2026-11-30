@@ -13,7 +13,7 @@ internal sealed partial class NativeExecutor
 
     private void InitBloom()
     {
-        var module = Compile("bloom", WgslShaders.Bloom);
+        var module = Compile("bloom", _shaders["bloom"]);
         RenderPipeline Pipeline(string entryPoint, bool additive) => _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
         {
             Layout = null,

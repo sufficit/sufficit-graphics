@@ -83,7 +83,7 @@ public sealed partial class NativeRenderer
     private NativeExecutor CreateExecutor(IKtx2Transcoder? transcoder)
     {
         NativeExecutor? executor = null;
-        Scoped(() => executor = new NativeExecutor(_device, _options.SampleCount, _options.ShadowMapSize, _log));
+        Scoped(() => executor = new NativeExecutor(_device, _options.SampleCount, _options.ShadowMapSize, _log, _shaders));
         executor!.Ktx2Transcoder = transcoder;
         _maxTextureDimension = (int)WebGPUMarshal.GetHandle(_device).GetLimits().MaxTextureDimension2D;
         executor.Labels = _options.Labels;

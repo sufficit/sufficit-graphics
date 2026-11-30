@@ -232,6 +232,8 @@ Telemetry and debugging, in the browser and natively:
   uploads, glTF reads and decoders (OpenTelemetry or `dotnet-counters`).
 - `Labels = true` names GPU objects and groups passes by kind for validation messages and captures;
   `NativeRenderer.CaptureNextFrame` writes a RenderDoc capture when RenderDoc is loaded.
+- `ReloadShadersAsync` / `NativeRenderer.ReloadShaders` replace the WGSL modules at runtime (`WgslSources` exports and reads
+  them); the desktop sample reloads on save with `--shaders <dir>` and the viewer polls `shaders=<url>`.
 - `<SceneInspector Renderer="r" />` shows the node tree (visibility, transforms), materials, lights, variants and
   annotations, and a click on the canvas selects and highlights a node.
 - `CaptureAsync` records frames into a `.sgcap` file (resources, environment and packets; the overlay has a download

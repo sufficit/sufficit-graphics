@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -193,15 +193,27 @@ Work from the outside in.
    `nativeRenderer.Replay(capture)` (its own executor; the loaded scene is untouched) or `sufficit-graphics replay
    file.sgcap out.png [--compare golden.png]`, so the frame becomes a GPU test on lavapipe. A renderer only holds a
    recorder while a capture is pending. A capture belongs to one library version (the packet layout is not frozen).
-7. **Packet problems.** Symptoms are garbage geometry, flicker or a frame that goes stale after `clear()`.
+7. **Iterate on WGSL without restarting.** `WgslSources` names the modules (`scene`, `mipmap`, `output`, `equirect`,
+   `prefilter`, `water`, `rain`, `bloom`), `Get`s the built-in source, `Export`s them as `<name>.wgsl` files and `Read`s a
+   directory back. `NativeRenderer.ReloadShaders(sources)` and `WebGpuRenderer.ReloadShadersAsync(sources)` recreate the
+   executor on the same device with those modules (missing names keep the built-in source, null restores all) and
+   upload everything again, as after a lost device; compiler errors arrive as `ShaderCompilation` diagnostics with the
+   module, line and column. Overrides must keep the bindings and entry points the executors use: a module whose entry
+   point stops using a binding changes its derived layout and the executor's bind groups fail validation, and `output`
+   and `water` differ with the sample count (export with the renderer's: `--samples 1|4`). Tools:
+   `sufficit-graphics shaders <dir>` exports, `render ... --shaders <dir>` renders with them, the desktop sample's
+   `--shaders <dir>` exports (keeping edits), watches and reloads on save, and the viewer's `shaders=<url>` polls
+   `<url>/<name>.wgsl` every two seconds. Edit the exported files, not `WgslShaders*.cs` under `dotnet watch`: composed
+   sources are cached (`field ??=`), so a Hot Reload of the C# constants does not change what `Get` returns.
+8. **Packet problems.** Symptoms are garbage geometry, flicker or a frame that goes stale after `clear()`.
    - The packet is self-describing: every size is in the header, and JS must never hard-code a layout constant.
    - When a section changes, update `FrameBuilder.Build`'s header documentation, `PacketReader`, and both executors:
      JS and `Sufficit.Graphics.WebGpu.Native` in the same commit.
    - The executor asks for a `full` packet after a dropped frame or a new buffer.
-8. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
+9. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
    `dotnet test` in Debug and Release.
-9. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
+10. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
    the unit tier with `PacketReader` and `TestScenes`; executor and Dawn problems go in `Native/` with
    `NativeGpu.Create` and `[Trait(TestCategory.Name, TestCategory.Gpu)]`. A GPU test that skips says what is missing;
    run it with `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (and on Linux `LD_LIBRARY_PATH` pointing at libc++ and libunwind) so a

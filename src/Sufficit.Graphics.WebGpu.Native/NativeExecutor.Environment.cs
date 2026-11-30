@@ -30,8 +30,8 @@ internal sealed partial class NativeExecutor
                 Fragment = new FragmentState { Module = module, EntryPoint = "fs", Targets = [new() { Format = Hdr }] }
             });
         }
-        var equirect = Pipeline(WgslShaders.Equirect, "equirect");
-        var prefilter = Pipeline(WgslShaders.Prefilter, "prefilter");
+        var equirect = Pipeline(_shaders["equirect"], "equirect");
+        var prefilter = Pipeline(_shaders["prefilter"], "prefilter");
         var buffers = new List<Buffer>();
         void Run(CommandEncoder encoder, RenderPipeline pipeline, TextureView target, float a, float b, float c, float d, TextureView sourceView)
         {

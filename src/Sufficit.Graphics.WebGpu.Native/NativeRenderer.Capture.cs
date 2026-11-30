@@ -36,7 +36,8 @@ public sealed partial class NativeRenderer
             NativeReplayTarget? target = null;
             Scoped(() =>
             {
-                executor = new NativeExecutor(_device, capture.SampleCount, capture.ShadowMapSize, _log) { Ktx2Transcoder = _executor.Ktx2Transcoder };
+                executor = new NativeExecutor(_device, capture.SampleCount, capture.ShadowMapSize, _log,
+                    _shaders is null ? null : WgslSources.Resolve(_shaders, capture.SampleCount)) { Ktx2Transcoder = _executor.Ktx2Transcoder };
                 target = new NativeReplayTarget(executor, capture.Frames);
                 capture.Replay(target);
             });

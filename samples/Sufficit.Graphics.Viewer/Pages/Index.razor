@@ -244,6 +244,8 @@
     private async Task ReadyGpu(WebGpuRenderer renderer)
     {
         _gpu = renderer;
+        // shaders=<url>: WGSL hot reload from <url>/<name>.wgsl (ShaderPoller).
+        if (_query.GetValueOrDefault("shaders") is { Length: > 0 } shaderUrl) _ = ShaderPoller.RunAsync(Http, renderer, shaderUrl, () => !ReferenceEquals(_gpu, renderer));
         if (_query.GetValueOrDefault("preset") == "fidelity") renderer.Lighting.UseFidelityPreset();
         renderer.Lighting.ToneMapping = _query.GetValueOrDefault("tonemap") switch
         {

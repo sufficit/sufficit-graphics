@@ -229,9 +229,9 @@ Published as a separate MIT repository so it can be shared publicly.
   Status 2026-11-30: R1 to R6 done; R7 done except the listing, which waits for the Khronos review of
   [glTF-Render-Fidelity-Generator#6](https://github.com/KhronosGroup/glTF-Render-Fidelity-Generator/pull/6) and then the
   website's `engines.json`.
-- [ ] C18. Telemetry and debugging (opened 2026-11-30; first phase, T1, T4, T5 and the first part of T6, done
-  2026-11-30; second phase, T3, T6, the T5 budget, T2, T12, T8 and T7, done 2026-11-30; T9 to T11 and T13 wait for a
-  consumer, so the checkpoint stays open). Comparison and designs:
+- [x] C18. Telemetry and debugging (opened 2026-11-30; first phase, T1, T4, T5 and the first part of T6, done
+  2026-11-30; second phase, T3, T6, the T5 budget, T2, T12, T8 and T7, done 2026-11-30; third phase, the leftovers
+  (gauges, device texture limit), T13, T9, T10 and T11, done 2026-11-30, which closes the checkpoint). Comparison and designs:
   [RESEARCH-RENDERER-COMPARISON.md, "Improvement opportunities"](RESEARCH-RENDERER-COMPARISON.md#improvement-opportunities)
   (T1 to T13). Passes as data, fidelity registration and the `FrameBuilder` split stay under M4, M9 and M13 in
   [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md).
@@ -502,7 +502,34 @@ Published as a separate MIT repository so it can be shared publicly.
         showed no highlight on this model: its emissive map multiplied the colour away, so the clone drops the map. Unit
         tier 829 and GPU tier 48 (8 skipped) in Debug and Release at a load average of 106; visual regression 12 of 12.
         `NativeTimingTests` was made to wait until late readbacks settle (it failed twice under that load).
-    - [ ] T11 WGSL hot reload.
+    - [x] T11 WGSL hot reload.
+      - Delivered: `WgslSources` (public): the module names (`scene`, `mipmap`, `output`, `equirect`, `prefilter`,
+        `water`, `rain`, `bloom`), `Get` (built-in source for a sample count), `Export` to `<name>.wgsl` files (keeping edited
+        files unless told to overwrite) and `Read` back. Both executors now take every module from one dictionary (the
+        browser's `options.shaders`, the native executor's constructor). `WebGpuRenderer.ReloadShadersAsync(sources)` calls
+        the executor's new `reloadShaders`, which abandons the executor, frees its resources and starts another on the same
+        device (the device-lost and uncaptured-error handlers follow the device's current executor); C# then uploads
+        everything again, as after a lost device. `NativeRenderer.ReloadShaders(sources)` recreates the native executor the
+        same way (replays use the same modules). Missing names keep the built-in source; null restores all. Compiler
+        messages arrive as `ShaderCompilation` diagnostics with module, line and column. Tools: `sufficit-graphics shaders
+        <dir> [--samples] [--overwrite]`, `render ... --shaders <dir>`, the desktop sample's `--shaders <dir>`
+        (`ShaderWatcher`: exports, watches `*.wgsl`, reloads on the render thread once a save settles) and the viewer's
+        `shaders=<url>` (`ShaderPoller`: fetches `<url>/<name>.wgsl` every two seconds and reloads on change). `dotnet watch`
+        on `WgslShaders*.cs` is not the loop: composed sources are cached.
+      - Evidence: `WgslSourcesTests` (names and built-in sources per sample count, export, keep-or-overwrite, read, merge,
+        unknown names), GPU test `NativeShaderReloadTests` on RADV (an output module painting magenta takes effect on the
+        next frame with no diagnostic; a typo in the scene module gives `ShaderCompilation` errors naming `scene` and the
+        typo's line and column, and the frame does not throw; `ReloadShaders()` gives the first image back at mean 0.00).
+        An override whose entry point stopped using its bindings first drew black: the executor's bind groups no longer
+        matched the derived layout, now documented. CLI on RADV: `shaders` wrote eight modules and `render demo:glass
+        --shaders` with the output's green quartered drew the glass scene magenta. Headless Chrome (SwiftShader),
+        `demo=glass&shaders=wgsl` with files swapped during the session: the tinted output reloaded within the poll, a
+        broken one printed `Error ShaderCompilation: WGSL output error 529:12 expected ')'` in the status line and GPU time
+        dropped to 0, and the original brought the normal image back after one late uncaptured error from the last broken
+        frame. Desktop sample under Xvfb on lavapipe with `--shaders`: an edit saved at frame 172 printed `shaders
+        reloaded` and the frames that followed (and the final capture) were tinted; swapping in a module exported for four
+        samples into a one-sample run gave a `Validation` diagnostic about the depth binding's sample count, as expected.
+        Unit tier 840 and GPU tier 49 (8 skipped) in Debug and Release, visual regression 12 of 12 at 0.00.
 - [x] C19. Configurator: material variants and annotations (2026-11-30). Gaps 1 and 2 of
   [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md).
   - `KHR_materials_variants`: `Scene.MaterialVariants` (names), `MeshPrimitive.VariantMappings`

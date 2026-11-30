@@ -397,6 +397,11 @@ The glTF reader reports these as diagnostics:
 4. T7, T8 and T12.
 5. T9, T10 and T11 as consumers ask.
 
+Status 2026-11-30: T1 to T13 are delivered (checkpoint C18 in [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md)). Wireframe uses the
+barycentric option (meshes uploaded without shared vertices while the view is on); overdraw counts in the HDR target
+rather than a separate `r32float` one; hot reload recreates the executor on the same device instead of re-sending only
+the pipelines.
+
 Outside telemetry, the feature gap with the most product value was `KHR_materials_variants` for configurators; C19
 added it with annotations (hotspots) on 2026-11-30.
 

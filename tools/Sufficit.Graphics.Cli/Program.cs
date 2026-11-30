@@ -4,7 +4,8 @@
 //        sufficit-graphics convert <input> [output.glb] [--no-animations] [--blender <path>]
 //        sufficit-graphics render <model> <output.png> [options]   (native WebGPU, offscreen; see RenderCommand.Usage)
 //        sufficit-graphics replay <capture.sgcap> <output.png> [--compare golden.png]   (a recorded frame, headless)
-// Last modified: 2026-11-30 (replay of frame captures; inspect prints load notes)
+//        sufficit-graphics shaders <directory> [--samples 1|4] [--overwrite]   (the WGSL modules as files, to edit)
+// Last modified: 2026-11-30 (WGSL export; replay of frame captures; inspect prints load notes)
 using System.Diagnostics;
 using Sufficit.Graphics;
 using Sufficit.Graphics.Formats.Blender;
@@ -55,6 +56,16 @@ if (options.Count >= 1 && options[0] == "render") return RenderCommand.Run(args,
 
 if (options.Count >= 1 && options[0] == "replay") return ReplayCommand.Run(args);
 
+if (options.Count >= 2 && options[0] == "shaders")
+{
+    // The built-in WGSL as <name>.wgsl files: edit them, then render --shaders <dir>, the desktop sample's --shaders <dir>
+    // (reloaded on save) or ReloadShaders/ReloadShadersAsync.
+    var samples = Option("--samples") is { } count ? int.Parse(count, System.Globalization.CultureInfo.InvariantCulture) : 4;
+    var written = Sufficit.Graphics.WebGpu.WgslSources.Export(options[1], samples, overwrite: options.Contains("--overwrite"));
+    Console.WriteLine($"{written.Count} WGSL module{(written.Count == 1 ? "" : "s")} written to {options[1]}{(written.Count < 8 ? " (existing files kept; --overwrite replaces them)" : "")}");
+    return 0;
+}
+
 if (options.Count >= 2 && options[0] == "inspect")
 {
     var files = options.Skip(1).SelectMany(p => Directory.Exists(p)
@@ -98,7 +109,7 @@ if (options.Count >= 2 && options[0] == "inspect")
 }
 
 Console.Error.WriteLine("Usage: sufficit-graphics inspect <file|directory>... | convert <input> [output.glb] [--no-animations] [--blender <path>] | " +
-    RenderCommand.Usage + " | " + ReplayCommand.Usage);
+    RenderCommand.Usage + " | " + ReplayCommand.Usage + " | shaders <directory> [--samples 1|4] [--overwrite]");
 return 2;
 
 string? Option(string name)

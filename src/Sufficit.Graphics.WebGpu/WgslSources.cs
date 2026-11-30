@@ -1,0 +1,74 @@
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// The WGSL modules both renderers compile, by name, for shader development: read a built-in source, export them to a
+/// directory, edit the files and hand them back to <see cref="WebGpuRenderer.ReloadShadersAsync"/> or
+/// <c>NativeRenderer.ReloadShaders</c> without restarting. Names: <c>scene</c> (vertex, PBR fragment, shadows), <c>output</c>
+/// (tone mapping, fog, SSAO, bloom composite), <c>mipmap</c>, <c>equirect</c> and <c>prefilter</c> (environment),
+/// <c>water</c>, <c>rain</c> and <c>bloom</c>. A development aid: overrides replace C#'s sources as they are, so they must
+/// keep the bindings and entry points the executors use.
+/// </summary>
+public static class WgslSources
+{
+    /// <summary>The module names, in the order the executors create them.</summary>
+    public static IReadOnlyList<string> Names { get; } = ["scene", "mipmap", "output", "equirect", "prefilter", "water", "rain", "bloom"];
+
+    /// <summary>The file extension of exported modules, <c>.wgsl</c>.</summary>
+    public const string FileExtension = ".wgsl";
+
+    /// <summary>The built-in source of module <paramref name="name"/> for a renderer with <paramref name="sampleCount"/> samples.</summary>
+    /// <exception cref="ArgumentException">Not one of <see cref="Names"/>.</exception>
+    public static string Get(string name, int sampleCount = 4) => name switch
+    {
+        "scene" => WgslShaders.Scene,
+        "mipmap" => WgslShaders.Mipmap,
+        "output" => WgslShaders.Output(sampleCount > 1),
+        "equirect" => WgslShaders.Equirect,
+        "prefilter" => WgslShaders.Prefilter,
+        "water" => WgslShaders.Water(sampleCount > 1),
+        "rain" => WgslShaders.Rain,
+        "bloom" => WgslShaders.Bloom,
+        _ => throw new ArgumentException($"Unknown WGSL module '{name}'; the names are {string.Join(", ", Names)}.", nameof(name))
+    };
+
+    /// <summary>
+    /// Writes every built-in module to <paramref name="directory"/> as <c>&lt;name&gt;.wgsl</c> (created if needed), keeping
+    /// files that already exist unless <paramref name="overwrite"/>. Returns the paths written.
+    /// </summary>
+    public static IReadOnlyList<string> Export(string directory, int sampleCount = 4, bool overwrite = false)
+    {
+        Directory.CreateDirectory(directory);
+        var written = new List<string>();
+        foreach (var name in Names)
+        {
+            var path = Path.Combine(directory, name + FileExtension);
+            if (!overwrite && File.Exists(path)) continue;
+            File.WriteAllText(path, Get(name, sampleCount));
+            written.Add(path);
+        }
+        return written;
+    }
+
+    /// <summary>The modules present in <paramref name="directory"/> as <c>&lt;name&gt;.wgsl</c>, by name (other files are ignored).</summary>
+    public static IReadOnlyDictionary<string, string> Read(string directory)
+    {
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in Names)
+        {
+            var path = Path.Combine(directory, name + FileExtension);
+            if (File.Exists(path)) sources[name] = File.ReadAllText(path);
+        }
+        return sources;
+    }
+
+    /// <summary>Every module: the overrides where given, the built-in source otherwise.</summary>
+    internal static Dictionary<string, string> Resolve(IReadOnlyDictionary<string, string>? overrides, int sampleCount)
+    {
+        if (overrides is not null)
+            foreach (var name in overrides.Keys)
+                if (!Names.Contains(name)) throw new ArgumentException($"Unknown WGSL module '{name}'; the names are {string.Join(", ", Names)}.", nameof(overrides));
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var name in Names) sources[name] = overrides?.GetValueOrDefault(name) ?? Get(name, sampleCount);
+        return sources;
+    }
+}

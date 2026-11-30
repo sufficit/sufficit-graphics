@@ -126,7 +126,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   validation errors.
 - Viewer query options: `demo=live|forest|lake|night|lights|glass` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `variant=<name|index>`, `annotations=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
-  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, `wireframe`, `overdraw`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `inspector=1` (the `<SceneInspector>` panel), `gputiming=0` (no timestamp queries), `budget=<MiB>` (memory budget diagnostic), `labels=1` (GPU object labels and pass debug groups), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
+  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, `wireframe`, `overdraw`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `inspector=1` (the `<SceneInspector>` panel), `shaders=<url>` (WGSL hot reload from `<url>/<name>.wgsl`), `gputiming=0` (no timestamp queries), `budget=<MiB>` (memory budget diagnostic), `labels=1` (GPU object labels and pass debug groups), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, resident and released GPU resources, packet size, the C#/JS time per frame and, with
   timestamp queries, `GPU n ms (pass ms, ...)`.
 - Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--shots <dir>]` prints
@@ -158,6 +158,9 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - Frame captures: `sufficit-graphics replay <file.sgcap> out.png [--compare golden.png]` replays a capture recorded in
   the browser (`WebGpuRenderer.CaptureAsync`, the overlay's download button) or natively (`render ... --sgcap`). The
   recorder lives in `FrameRecorder`, the format in `FrameCapture`; a new executor call must be recorded there too.
+- WGSL hot reload: `sufficit-graphics shaders <dir>` exports the modules; `render ... --shaders <dir>`, the desktop
+  sample's `--shaders <dir>` (reloads on save) and `NativeRenderer.ReloadShaders`/`WebGpuRenderer.ReloadShadersAsync` use
+  edited copies. A new module goes into `WgslSources.Names` and both executors read it from the shader dictionary.
 - Windowed: `dotnet run --project samples/Sufficit.Graphics.Desktop -- <model|demo:...> [--frames n] [--spin deg/s]`
   (SDL3; left drag orbits, wheel zooms, Space pauses, N next clip). Without a desktop session, run it in `Xvfb` with
   `SDL_VIDEO_DRIVER=x11` and lavapipe (RADV cannot present without DRI3) and capture with `import -window <id>`.
