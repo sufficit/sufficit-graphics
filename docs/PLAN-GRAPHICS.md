@@ -294,6 +294,54 @@ Published as a separate MIT repository so it can be shared publicly.
   - [ ] T12. Load-time asset diagnostics (ignored or required extensions, derived tangents, missing KTX2 package).
   - Later, as consumers ask: T9 frame capture and replay (`.sgcap`), T10 `<SceneInspector>`, T11 WGSL hot reload,
     T13 overdraw and wireframe views.
+- [x] C19. Configurator: material variants and annotations (2026-11-30). Gaps 1 and 2 of
+  [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md).
+  - `KHR_materials_variants`: `Scene.MaterialVariants` (names), `MeshPrimitive.VariantMappings`
+    (`MaterialVariantMapping`: material, variant indices, name), `Scene.SelectVariant(int | string?)`,
+    `ResetVariant()`, `ActiveVariant`, `MeshPrimitive.DefaultMaterial` and `MaterialFor(variant)`. The reader reads the
+    root variants and the per-primitive mappings (and accepts the extension as required); the writer writes them, stores
+    the default material as `material` while a variant is selected, and merges punctual lights and variants into one root
+    `extensions` object.
+  - Switching is cheap: `GpuResources` registers every variant's materials (and their textures and pipelines) at load
+    and `Collect` keeps them, so a switch uploads nothing. `FrameBuilder.Sync` hashes material assignments apart from the
+    structure: a reassigned material only rebuilds the part table, without flattening the nodes, so no object entry is
+    sent again and later steady frames allocate no more than before the switch.
+  - Annotations: `Scene.Annotations` (`Annotation`: name, node, local position, optional local normal, `Occlude`,
+    `Visible`, `Tag`; `Annotation.FromHit` from a pick), projected by `AnnotationLayout` in the core into
+    `AnnotationPlacement` (x, y from the top left, depth, `AnnotationVisibility`). Facing: a dot product with the normal
+    through the inverse transpose, every frame. Occlusion: `Scene.IsOccluded`, an allocation-free any-hit segment test
+    (bind pose for skinned meshes, blended and transmissive materials see-through, back faces of single-sided materials
+    skipped), run only for annotations whose anchor or camera moved since their last test, `OcclusionTestsPerFrame` (2)
+    in turn, with cached primitive bounds; a still view tests nothing, and geometry that moves alone needs
+    `Invalidate()`. Trade-off chosen over a GPU depth read-back: no extra pass or asynchronous latency, exact for the C#
+    scene, but a verdict can lag by a few frames while orbiting with many annotations.
+  - Browser: `<WebGpuView AnnotationTemplate OnAnnotationClick>` renders the HTML once in an overlay next to the canvas;
+    each drawn frame the executor (`sufficit-graphics-webgpu-annotations.js`) reads the placements (synchronous
+    `FrameExports.Annotations` on WebAssembly, `OnAnnotations` otherwise) and writes only the elements that moved:
+    `translate`, `data-visible`, `data-state`, opacity `--sg-annotation-hidden-opacity`. Without a template or
+    annotations the overlay does not exist and nothing is asked or computed. The packet is unchanged; the native executor
+    has no DOM, so desktop applications call `AnnotationLayout` themselves.
+  - Viewer: `variant=<name|index>` and a Variant selector when the model has variants; `annotations=1` places five
+    hotspots by casting rays at the model (`ConfiguratorDemo`), numbered dots that open their label when clicked.
+  - Evidence:
+    - Headless Chrome (SwiftShader), MaterialsVariantsShoe: the default variant renders the blue "midnight" shoe,
+      `variant=beach` a pink knit with dark laces, `variant=street` a black shoe with red stripes, no console errors.
+      With `annotations=1`, three numbered hotspots sit on the visible side and the far ones report `facing-away`;
+      clicking the first opened "Front left" and the status line showed it. DamagedHelmet: three hotspots on the visor
+      and dome, two hidden; after a 100° drag the hidden set changed accordingly.
+    - Native (lavapipe): `NativeVariantTests` turns a box red, green, blue and back with no validation message; the
+      three shoe variants differ by a mean of 7.2 to 12.2 levels.
+    - Render Fidelity, the four variant models at their default variant: MaterialsVariantsShoe -19.86, GlamVelvetSofa
+      -16.17, SheenChair -18.15, DragonAttenuation -12.31 dB, identical to the previous run.
+    - Visual regression: all ten scenarios (with the C18 debug views) at a mean difference of 0.00.
+    - Tests: `MaterialVariantTests`, `GltfVariantTests`, `GltfVariantSampleTests` (the four Khronos models: every
+      variant switches, read, write and read keeps variants, mappings and defaults; samples added to
+      `fetch-samples.sh`), `WebGpuVariantTests` (no upload, no object resent, no extra allocation), `AnnotationTests`
+      (projection, facing, node transforms, occlusion spread over frames, no allocation over 100 orbiting frames with
+      12 annotations), `SceneOcclusionTests`, `NativeVariantTests` (Gpu, Samples). After rebasing on C18: unit tier 668 in Debug and Release;
+      Gpu and Samples 73 passed (8 Blender skipped) in Debug and Release on lavapipe.
+  - Limitations: occlusion ignores morph targets and skinning poses; annotations added or removed need a re-render of
+    the view; variant materials stay resident (GPU memory for every variant's textures, by design for instant switches).
 
 ## Evidence (2026-11-28)
 

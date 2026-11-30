@@ -102,9 +102,9 @@ public sealed partial class GltfWriter
         w.WriteEndArray();
     }
 
+    // Inside the root "extensions" object (see WriteRootExtensions).
     private void WriteLights(Utf8JsonWriter w)
     {
-        w.WriteStartObject("extensions");
         w.WriteStartObject(GltfExtensions.LightsPunctual);
         w.WriteStartArray("lights");
         foreach (var l in _lights)
@@ -125,7 +125,6 @@ public sealed partial class GltfWriter
             w.WriteEndObject();
         }
         w.WriteEndArray();
-        w.WriteEndObject();
         w.WriteEndObject();
     }
 }

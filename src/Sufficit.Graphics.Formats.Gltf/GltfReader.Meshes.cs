@@ -44,6 +44,7 @@ public sealed partial class GltfReader
                 if (material < 0 || material >= _materials.Length) throw new GltfException($"Reference materials[{material}] does not exist.");
                 primitive.Material = _materials[material];
             }
+            ReadVariantMappings(item, primitive);
             if (item.TryGetProperty("targets", out var targets))
             {
                 var t = 0;

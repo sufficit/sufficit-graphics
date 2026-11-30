@@ -20,4 +20,12 @@ internal static partial class FrameExports
     [JSExport]
     [return: JSMarshalAs<JSType.MemoryView>]
     internal static ArraySegment<byte> Packet(int renderer) => WebGpuRenderer.Find(renderer)?.LastPacket ?? default;
+
+    /// <summary>
+    /// Annotation placements for the camera of the last frame (see <see cref="WebGpuRenderer.LayoutAnnotations"/>). The
+    /// executor calls it only while the view has an annotation overlay.
+    /// </summary>
+    [JSExport]
+    [return: JSMarshalAs<JSType.MemoryView>]
+    internal static ArraySegment<double> Annotations(int renderer) => WebGpuRenderer.Find(renderer)?.LayoutAnnotations() ?? default;
 }

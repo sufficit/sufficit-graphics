@@ -3,6 +3,7 @@
 // Usage: imported by WebGpuRenderer (C#).
 // Last modified: 2026-11-30
 
+import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
 
 const HDR = "rgba16float";
@@ -212,6 +213,14 @@ class Executor {
           const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height, full);
           received = performance.now();
           if (packet && packet.byteLength) draw(bytes(packet));
+        }
+        // Annotation overlay: placements for this frame's camera, asked for only while the view has annotation elements.
+        const layer = annotationLayer(this.canvas);
+        if (layer && generation === this.generation) {
+          if (size >= 0 && this.frames.Annotations) {
+            const view = this.frames.Annotations(this.options.renderer);
+            try { placeAnnotations(this.canvas, layer, view._unsafe_create_view()); } finally { view.dispose(); }
+          } else placeAnnotations(this.canvas, layer, await this.callbacks.invokeMethodAsync("OnAnnotations"));
         }
         // Smoothed timings: C# frame (update + packet) and JS encoding/submission.
         this.stats.csharpMs = (this.stats.csharpMs ?? 0) * 0.9 + (received - started) * 0.1;

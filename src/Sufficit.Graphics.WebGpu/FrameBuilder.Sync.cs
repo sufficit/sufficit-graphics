@@ -6,7 +6,7 @@ internal sealed partial class FrameBuilder
 {
     // Source roots mirrored at the start of the drawn scene; helper roots (the ground) follow them.
     private int _mirroredRoots;
-    private ulong _signature;
+    private ulong _signature, _materialSignature;
     private bool _flattened, _synced, _sweepSlots;
 
     /// <summary>
@@ -21,16 +21,20 @@ internal sealed partial class FrameBuilder
         if (_synced) return;
         _synced = true;
         MirrorRoots();
-        var signature = 14695981039346656037UL;
-        foreach (var root in _scene.Nodes) Hash(root, ref signature);
+        var (signature, materials) = (14695981039346656037UL, 14695981039346656037UL);
+        foreach (var root in _scene.Nodes) Hash(root, ref signature, ref materials);
         var structure = !_flattened || signature != _signature;
         if (structure)
         {
             Flatten();
             (_signature, _flattened, _sweepSlots) = (signature, true, true);
         }
+        // A reassigned material (a material variant, for example) keeps the flattened nodes, their slots and their
+        // object entries: only the part table is rebuilt with the new material ids.
+        var reassigned = materials != _materialSignature;
+        _materialSignature = materials;
         // An edited material can need another pipeline (alpha mode, double sided) or new textures.
-        if (_resources.RefreshMaterials() || structure)
+        if (_resources.RefreshMaterials() || structure || reassigned)
         {
             foreach (var node in _meshNodes)
                 foreach (var primitive in node.Mesh!.Primitives) _resources.Include(primitive);
@@ -54,8 +58,9 @@ internal sealed partial class FrameBuilder
         _mirroredRoots = roots.Count;
     }
 
-    // Identity of everything that decides the flattened order, the draw items and their resources (FNV-1a).
-    private static void Hash(Node node, ref ulong hash)
+    // Identity of everything that decides the flattened order and the draw items (FNV-1a), and separately of the
+    // material assigned to each primitive.
+    private static void Hash(Node node, ref ulong hash, ref ulong materials)
     {
         Mix(ref hash, node);
         Mix(ref hash, node.Skin);
@@ -66,13 +71,14 @@ internal sealed partial class FrameBuilder
             foreach (var primitive in mesh.Primitives)
             {
                 Mix(ref hash, primitive);
-                Mix(ref hash, primitive.Material);
+                Mix(ref materials, primitive);
+                Mix(ref materials, primitive.Material);
                 hash = (hash ^ (uint)primitive.VertexCount) * 1099511628211UL;
             }
         }
         var children = node.Children;
         hash = (hash ^ (uint)children.Count) * 1099511628211UL;
-        for (var i = 0; i < children.Count; i++) Hash(children[i], ref hash);
+        for (var i = 0; i < children.Count; i++) Hash(children[i], ref hash, ref materials);
     }
 
     private static void Mix(ref ulong hash, object? value) =>

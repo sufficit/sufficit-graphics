@@ -22,12 +22,17 @@ internal sealed partial class GpuResources
     internal bool IsMaterialReleased(int id) => _releasedMaterials.Contains(id);
     internal bool IsTextureReleased(int id) => _releasedTextures.Contains(id);
 
+    private void MarkUsed(Material? material)
+    {
+        if (material is not null && _materialIds.TryGetValue(material, out var id)) _usedMaterials.Add(id);
+    }
+
     /// <summary>
     /// Releases every mesh, material and texture that no node of <paramref name="meshNodes"/> references any more (water
     /// grids and the default material stay). The lists keep a placeholder at each released id so the C# copies of the
     /// geometry and images can be collected; the ids go to the pending lists for the executor to destroy. Hidden nodes
-    /// still count as references: hide a node to keep its resources, remove it to free them. Morph deltas are not
-    /// compacted. Runs on structure changes and material edits only.
+    /// and the materials of unselected variants still count as references: hide a node to keep its resources, remove
+    /// it to free them. Morph deltas are not compacted. Runs on structure changes and material edits only.
     /// </summary>
     internal void Collect(IEnumerable<Node> meshNodes)
     {
@@ -39,7 +44,10 @@ internal sealed partial class GpuResources
             foreach (var primitive in node.Mesh!.Primitives)
             {
                 if (_meshIds.TryGetValue(primitive, out var mesh)) _usedMeshes.Add(mesh);
-                if (primitive.Material is { } material && _materialIds.TryGetValue(material, out var id)) _usedMaterials.Add(id);
+                MarkUsed(primitive.Material);
+                if (primitive.VariantMappings.Count == 0) continue;
+                MarkUsed(primitive.DefaultMaterial);
+                foreach (var mapping in primitive.VariantMappings) MarkUsed(mapping.Material);
             }
         foreach (var id in _usedMaterials)
             foreach (var texture in Materials[id].Textures)

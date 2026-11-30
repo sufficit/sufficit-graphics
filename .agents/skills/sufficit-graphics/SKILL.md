@@ -52,6 +52,33 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 - **FBX and USD.** Use `Sufficit.Graphics.Formats.Blender` or `sufficit-graphics convert`; it needs Blender 4.2 or
   later on the machine.
 
+### Configurators: material variants and annotations
+
+```razor
+<WebGpuView Scene="_scene" OnAnnotationClick="a => _open = a">
+    <AnnotationTemplate Context="note"><button class="hotspot">@note.Name</button></AnnotationTemplate>
+</WebGpuView>
+@code {
+    // KHR_materials_variants from the glTF (or MeshPrimitive.VariantMappings built in code).
+    void Colour(string name) => _scene!.SelectVariant(name);        // or SelectVariant(index), ResetVariant()
+    void AddHotspot(RayHit hit) { _scene!.Annotations.Add(Annotation.FromHit("Sole", hit)); StateHasChanged(); }
+}
+```
+
+- **Variants.** `Scene.MaterialVariants` lists the names; `SelectVariant` only reassigns `MeshPrimitive.Material`
+  (`DefaultMaterial` remembers the asset's own; `GltfWriter` writes it and the mappings). The renderer keeps every
+  variant's materials and textures resident from the load, so a switch uploads nothing, resends no object and the
+  frames after it allocate nothing (`WebGpuVariantTests`). Viewer: `variant=<name|index>`.
+- **Annotations.** `new Annotation(name, localPosition, node, localNormal)` or `Annotation.FromHit(name, hit)` (from
+  `renderer.Pick` or `scene.Raycast`), added to `Scene.Annotations`. `AnnotationLayout` (core) projects them every
+  frame: a normal hides an anchor that faces away (a dot product), and `Occlude` runs `Scene.IsOccluded` (an
+  allocation-free segment test, bind pose for skinned meshes, blended and transmissive materials do not occlude) only
+  when the camera or the anchor moved, `OcclusionTestsPerFrame` (2) at a time; `Invalidate()` after other geometry
+  moves. `<WebGpuView AnnotationTemplate>` renders the HTML once; the executor moves it (`translate`, `data-visible`,
+  `data-state`, opacity `--sg-annotation-hidden-opacity`). Nothing is rendered or computed without a template and
+  annotations. Re-render the view after changing the list. Desktop: call `AnnotationLayout.Update(scene,
+  camera.View, camera.Projection(aspect))` and draw the placements yourself. Viewer: `annotations=1`.
+
 ## 2. Telemetry
 
 | Source | What it gives | How |

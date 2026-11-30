@@ -5,6 +5,17 @@
 @if (_unavailable is null)
 {
     <canvas @ref="_canvas" class="@Class" style="@Style" tabindex="0"></canvas>
+    @if (AnnotationTemplate is not null && Scene is { Annotations.Count: > 0 } annotated)
+    {
+        @* Positioned by the executor every frame from the placements C# computes (AnnotationLayout). *@
+        <div data-sg-annotations style="position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;pointer-events:none">
+            @foreach (var annotation in annotated.Annotations)
+            {
+                <div @key="annotation" style="position:absolute;left:0;top:0;visibility:hidden;transition:opacity .2s"
+                     @onclick="() => OnAnnotationClick.InvokeAsync(annotation)">@AnnotationTemplate(annotation)</div>
+            }
+        </div>
+    }
 }
 else if (Unavailable is not null)
 {
@@ -51,6 +62,16 @@ else
     /// hint of <see cref="WebGpuAvailability"/> in a plain panel. There is no fallback renderer.
     /// </summary>
     [Parameter] public RenderFragment<WebGpuAvailability>? Unavailable { get; set; }
+    /// <summary>
+    /// Content shown over the canvas at each of <see cref="Graphics.Scene.Annotations"/> (hotspots). C# projects the
+    /// anchors every frame and the executor moves the elements; an element is hidden while its anchor is off screen and
+    /// faded out (<c>--sg-annotation-hidden-opacity</c>, default 0) while it faces away or is occluded. Elements carry
+    /// <c>data-visible</c> and <c>data-state</c> for styling. Without a template, or without annotations, nothing is
+    /// rendered or computed. Re-render the view (StateHasChanged on its parent) after adding or removing annotations.
+    /// </summary>
+    [Parameter] public RenderFragment<Annotation>? AnnotationTemplate { get; set; }
+    /// <summary>Raised when an annotation element is clicked.</summary>
+    [Parameter] public EventCallback<Annotation> OnAnnotationClick { get; set; }
     /// <summary>CSS class of the canvas (and of the panel shown when WebGPU is unavailable).</summary>
     [Parameter] public string? Class { get; set; }
     /// <summary>Inline style of the canvas.</summary>

@@ -71,6 +71,8 @@ The reader supports:
 - `EXT_meshopt_compression`, decoded in C#: attribute, triangle and index streams with the
   octahedral, quaternion and exponential filters (the output of `gltfpack -c` and `-cc`).
 - `KHR_draco_mesh_compression` with the `Sufficit.Graphics.Formats.Gltf.Draco` package (`options.UseDraco()`).
+- `KHR_materials_variants`, read and written: `scene.MaterialVariants` lists the variants and
+  `scene.SelectVariant("beach")` (or an index; `ResetVariant()` for the defaults) switches the materials.
 
 Draco files read without that package fail with a message that names it. Other unsupported required extensions fail
 with a clear message.
@@ -202,8 +204,9 @@ Viewer query options: `demo=live` (a scene edited four times a second; click a s
 a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
 `skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), `bg=r,g,b` (background, 0..1),
 `embed=1` (canvas only), `still=1` (rest pose), `debug=<DebugView>` (for example `basecolor`, `roughness`,
-`shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`), `stats=1` or `stats=open` (the diagnostics overlay), and
-`radius=` with `fov=` for a fixed (0, 0, radius) camera.
+`shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`), `stats=1` or `stats=open` (the diagnostics overlay), `variant=<name or index>`
+(material variant; a selector appears when the model has variants), `annotations=1` (demo hotspots anchored on the
+model; click one to open its label), and `radius=` with `fov=` for a fixed (0, 0, radius) camera.
 
 Telemetry and debugging, in the browser and natively:
 
@@ -233,6 +236,7 @@ Telemetry and debugging, in the browser and natively:
 | Light effects | Cascaded sun shadows (up to 4, texel-snapped), shadows for the strongest spot (up to 8) and point lights (up to 4, cube maps) with Poisson filtering, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
 | Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
 | Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume`, `iridescence`, `anisotropy`, `dispersion`, `unlit`, `emissive_strength`, with their textures; `pbrSpecularGlossiness` converted on load; `texCoord` and `KHR_texture_transform` on every slot, two UV sets |
+| Configurators | `KHR_materials_variants`: every variant's materials stay resident and switching only changes material ids (no geometry upload, no object resent, nothing allocated on later frames). Annotations (hotspots): `scene.Annotations` anchored to nodes, projected in C# each frame, hidden by a facing test and an occlusion test against the C# scene spread over frames, rendered as HTML over the canvas through `<WebGpuView AnnotationTemplate>` with click events |
 | Missing | Shadows from transmissive objects, cube and array KTX2, render bundles, GPU culling |
 
 Third-party code: the WebGPU package ships the Basis Universal transcoder (Apache-2.0), unmodified;

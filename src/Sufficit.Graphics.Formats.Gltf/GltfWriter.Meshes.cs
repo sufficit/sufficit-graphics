@@ -84,7 +84,8 @@ public sealed partial class GltfWriter
                         ? Accessor(indices.Select(i => (ushort)i).ToArray(), 5123, "SCALAR", 34963)
                         : Accessor(indices, 5125, "SCALAR", 34963));
                 }
-                if (p.Material is { } material) w.WriteNumber("material", _ids[material]);
+                if (p.DefaultMaterial is { } material) w.WriteNumber("material", _ids[material]);
+                WriteVariantMappings(w, p);
                 if (p.Topology != PrimitiveTopology.Triangles) w.WriteNumber("mode", (int)p.Topology);
                 if (p.Targets.Count > 0)
                 {

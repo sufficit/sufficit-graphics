@@ -31,6 +31,8 @@ public sealed partial class Scene
     public Effects.Weather Weather { get; } = new();
     /// <summary>Water surfaces drawn by renderers that support them.</summary>
     public List<Effects.WaterSurface> Water { get; } = [];
+    /// <summary>Points of interest anchored to the model (hotspots), projected by <see cref="AnnotationLayout"/>.</summary>
+    public List<Annotation> Annotations { get; } = [];
     /// <summary>Metadata such as the generator or copyright.</summary>
     public Dictionary<string, string> Metadata { get; } = new(StringComparer.Ordinal);
 

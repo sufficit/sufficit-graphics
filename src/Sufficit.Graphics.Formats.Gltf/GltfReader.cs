@@ -118,6 +118,7 @@ public sealed partial class GltfReader
         for (var i = 0; i < _images.Length; i++) _images[i] = ReadImage(Item("images", i), i);
         for (var i = 0; i < _textures.Length; i++) _textures[i] = ReadTexture(Item("textures", i));
         for (var i = 0; i < _materials.Length; i++) _materials[i] = ReadMaterial(Item("materials", i));
+        ReadVariants();
         for (var i = 0; i < _meshes.Length; i++) _meshes[i] = ReadMesh(Item("meshes", i));
         for (var i = 0; i < _cameras.Length; i++) _cameras[i] = ReadCamera(Item("cameras", i));
         if (_lights.Length > 0)

@@ -54,7 +54,7 @@ That weakness is the focus of the opportunities below.
 | IBL from HDR, neutral studio default | yes (C# SH9, GPU GGX prefilter) | yes (PMREM) | yes | yes | yes | yes | yes |
 | HDR target, tone mappers | yes: PBR Neutral, AgX, ACES | yes | yes | yes | yes | yes | Neutral, ACES, more |
 | KHR material extensions | ior, specular, clearcoat, sheen, transmission, volume, iridescence, anisotropy, dispersion, emissive_strength, unlit, pbrSpecularGlossiness | most | most | most | most, incl. diffuse_transmission | as three.js | all, incl. diffuse_transmission |
-| `KHR_materials_variants` | **no** | addon | yes | ? | ? | yes | yes |
+| `KHR_materials_variants` | yes (C19: read, write, `SelectVariant`, all variants resident) | addon | yes | ? | ? | yes | yes |
 | `EXT_mesh_gpu_instancing` | **no** (automatic instancing of equal draws instead) | yes | yes | ? | ? | as three.js | yes |
 | Texture and mesh compression | KTX2/Basis (BC7, ASTC, ETC2), meshopt (EXT), Draco (pure C#), WebP | all | all | all | all | all | all |
 | Other formats | OBJ; FBX and USD through Blender | many loaders | many | many | glTF | glTF | glTF |
@@ -66,7 +66,7 @@ That weakness is the focus of the opportunities below.
 | Picking | CPU ray cast (triangles, skinned pose), `OnPick` | CPU raycaster | CPU and GPU picker | yes | yes | hotspots, `positionAndNormalFromPoint` | yes (callbacks) |
 | Skinning, morphs, clips | yes (GPU morphs) | yes | yes | yes | yes | yes | yes, plus `animation_pointer` |
 | Gaussian splats | no | third party | yes | yes, leading | no | no | `KHR_gaussian_splatting` |
-| Viewer features (AR, hotspots, poster) | none | build your own | partial | partial | sample apps | **all** | n/a |
+| Viewer features (AR, hotspots, poster) | hotspots (C19: `Scene.Annotations`, HTML overlay, facing and occlusion tests) | build your own | partial | partial | sample apps | **all** | n/a |
 | Render Fidelity mean vs Cycles (dB, lower is closer) | **-17.61** (86) | -17.55 (84, model-viewer) | -17.50 (84) | not listed | -18.24 (85) | -17.55 (84) | -17.60 (85) |
 
 Sources:
@@ -89,8 +89,8 @@ project.
 
 Our verified feature gaps for the visualiser scope, in order of value:
 
-1. `KHR_materials_variants`, which is the core of a configurator.
-2. Hotspots and annotations: picking exists, but there is no screen-anchored marker component.
+1. `KHR_materials_variants`, which is the core of a configurator (done in C19, 2026-11-30).
+2. Hotspots and annotations (done in C19: `Scene.Annotations` and `<WebGpuView AnnotationTemplate>`).
 3. `EXT_mesh_gpu_instancing`.
 4. `KHR_materials_diffuse_transmission`.
 5. TAA, for thin geometry in digital twins.
@@ -397,7 +397,8 @@ The glTF reader reports these as diagnostics:
 4. T7, T8 and T12.
 5. T9, T10 and T11 as consumers ask.
 
-Outside telemetry, the feature gap with the most product value is `KHR_materials_variants` for configurators.
+Outside telemetry, the feature gap with the most product value was `KHR_materials_variants` for configurators; C19
+added it with annotations (hotspots) on 2026-11-30.
 
 ## History: roadmap of 2026-11-28 (R1 to R7)
 
@@ -407,7 +408,7 @@ Status on 2026-11-30, checked in code. The original text follows, unchanged exce
 |---|---|---|
 | R1 IBL and neutral environment | **done** | C15a: `EnvironmentMap`, SH9, GGX prefilter, BRDF LUT, multiple scattering |
 | R2 HDR pipeline and output transform | **done** | C15a: `rgba16float`, PBR Neutral, AgX, ACES, exact sRGB |
-| R3 KHR material extensions | **done** (variants, diffuse transmission and gpu_instancing not started) | C15d, C15e |
+| R3 KHR material extensions | **done** (variants in C19; diffuse transmission and gpu_instancing not started) | C15d, C15e, C19 |
 | R4 image quality | **done except TAA** (FXAA dropped) | C15h |
 | R5 shadows for large worlds | **done** | C15f, C15g, C15k, C15l |
 | R6 throughput | **done**: instancing, culling, delta packets, clustered lighting, KTX2, meshopt, Draco. Render bundles and GPU culling deferred on measurements | C15b, C15c, C15k, C17, M10 |
@@ -440,7 +441,7 @@ Status: done (C15a).
 
 ### R3. Material coverage (KHR extensions)
 
-Status: done (C15d, C15e). Not started: `KHR_materials_variants`, `KHR_materials_diffuse_transmission`,
+Status: done (C15d, C15e; `KHR_materials_variants` in C19). Not started: `KHR_materials_diffuse_transmission`,
 `EXT_mesh_gpu_instancing`.
 
 Planned order: specular and ior, clearcoat, transmission and volume, sheen, emissive_strength, then iridescence,

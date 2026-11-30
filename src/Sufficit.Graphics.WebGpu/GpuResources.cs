@@ -40,12 +40,23 @@ internal sealed partial class GpuResources
     internal void Include(MeshPrimitive primitive)
     {
         if (primitive.VertexCount == 0) return;
-        PipelineId(primitive.Material, primitive.Topology);
-        if (primitive.Material is { } material && !_materialIds.ContainsKey(material)) _materialIds[material] = AddMaterial(material);
+        IncludeMaterial(primitive.Material, primitive.Topology);
+        // Material variants stay resident: selecting one only changes material ids in the draws, nothing is uploaded.
+        if (primitive.VariantMappings.Count > 0)
+        {
+            IncludeMaterial(primitive.DefaultMaterial, primitive.Topology);
+            foreach (var mapping in primitive.VariantMappings) IncludeMaterial(mapping.Material, primitive.Topology);
+        }
         if (_meshIds.ContainsKey(primitive)) return;
         _meshIds[primitive] = Meshes.Count;
         Meshes.Add(primitive);
         AddMorphTargets(primitive);
+    }
+
+    private void IncludeMaterial(Material? material, PrimitiveTopology topology)
+    {
+        PipelineId(material, topology);
+        if (material is not null && !_materialIds.ContainsKey(material)) _materialIds[material] = AddMaterial(material);
     }
 
     /// <summary>Grid mesh id of each water surface.</summary>

@@ -3,11 +3,12 @@
 #   - Khronos glTF-Sample-Assets: the glTF-Draco and plain glTF variants of every model that has a Draco variant
 #     (each model's own licence, listed in its README; mostly CC-BY 4.0 and CC0).
 #   - Khronos ChronographWatch (CC-BY 4.0) in its glTF, glTF-KTX-BasisU and glTF-WEBP variants: native KTX2 and WebP textures.
+#   - Khronos KHR_materials_variants models as GLB: MaterialsVariantsShoe, GlamVelvetSofa, SheenChair, DragonAttenuation.
 #   - assimp test models (BSD-3-Clause, test/models only, not models-nonbsd): FBX files.
 #   - usd-wg/assets (Apache-2.0): USD, USDA and USDZ files.
 # Usage: tests/samples/fetch-samples.sh [destination]   (default: tests/samples/downloads; the tests also read SUFFICIT_GRAPHICS_SAMPLES)
 #   GITHUB_TOKEN, when set, authenticates the GitHub contents API calls (unauthenticated calls are limited to 60 an hour).
-# Last modified: 2026-11-29
+# Last modified: 2026-11-30
 set -euo pipefail
 dest="${1:-$(dirname "$0")/downloads}"
 mkdir -p "$dest"
@@ -35,6 +36,11 @@ for variant in glTF glTF-KTX-BasisU glTF-WEBP; do
     grep -o '"name": *"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/' | while read -r file; do
       fetch "$khronos/ChronographWatch/$variant/$file" "$dest/khronos/ChronographWatch/$variant/$file"
     done
+done
+
+# Material variants (configurators): one GLB each.
+for model in MaterialsVariantsShoe GlamVelvetSofa SheenChair DragonAttenuation; do
+  fetch "$khronos/$model/glTF-Binary/$model.glb" "$dest/khronos/$model/glTF-Binary/$model.glb"
 done
 
 assimp=https://raw.githubusercontent.com/assimp/assimp/master/test/models/FBX

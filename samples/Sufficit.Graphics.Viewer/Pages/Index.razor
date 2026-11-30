@@ -38,9 +38,27 @@
             <button @onclick="() => _player.Paused = !_player.Paused">@(_player.Paused ? "Play" : "Pause")</button>
             <label>Speed <select @bind="_player.Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label>
         }
+        @if (_demo is null && _scene is { MaterialVariants.Count: > 0 })
+        {
+            @* KHR_materials_variants: switching reassigns materials only; nothing is uploaded again. *@
+            <label>Variant
+                <select @bind="VariantIndex">
+                    <option value="-1">(default)</option>
+                    @for (var i = 0; i < _scene.MaterialVariants.Count; i++) { var index = i; <option value="@index">@_scene.MaterialVariants[index]</option> }
+                </select>
+            </label>
+        }
     </header>
     <main class="view">
-        <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" OnDiagnostic="Diagnosed" />
+        <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" OnDiagnostic="Diagnosed"
+                    OnAnnotationClick="AnnotationClicked">
+            <AnnotationTemplate Context="note">
+                <button class="hotspot @(ReferenceEquals(note, _note) ? "open" : null)" title="@note.Name">
+                    <span class="dot">@(_scene!.Annotations.IndexOf(note) + 1)</span>
+                    @if (ReferenceEquals(note, _note)) { <span class="label">@note.Name</span> }
+                </button>
+            </AnnotationTemplate>
+        </WebGpuView>
         @if (_query.ContainsKey("stats"))
         {
             @* stats=1: the overlay (fps, timings, memory, diagnostics, debug-view picker); stats=open starts it expanded. *@
@@ -71,6 +89,20 @@
     {
         _picked = pick.Hit is { } hit ? FormattableString.Invariant($"picked {hit.Node.Name ?? "(node)"} at {hit.Distance:0.00} m") : null;
         if (_live is not null && pick.Hit is { } shape) LiveDemo.Highlight(shape.Node);
+    }
+
+    // annotations=1: hotspots anchored on the model; a click opens its label.
+    private Annotation? _note;
+    private void AnnotationClicked(Annotation note)
+    {
+        _note = ReferenceEquals(note, _note) ? null : note;
+        _picked = _note is null ? null : $"annotation {_note.Name}";
+    }
+
+    private int VariantIndex
+    {
+        get => _scene?.ActiveVariant ?? -1;
+        set { if (_scene is null) return; if (value < 0) _scene.ResetVariant(); else _scene.SelectVariant(value); }
     }
 
     // Renderer diagnostics (WGSL messages, validation errors, texture and frame failures): the console gets every one, the
@@ -321,6 +353,10 @@
             ? ObjReader.Read(new StringReader(System.Text.Encoding.UTF8.GetString(files[name])), new ObjReadOptions { ResolveFile = Resolve })
             : GltfReader.Read(files[name], new GltfReadOptions { ResolveUri = Resolve }.UseDraco());
         scene.Name ??= Path.GetFileNameWithoutExtension(name);
+        // variant=<name|index>: a material variant; annotations=1: demo hotspots.
+        if (_query.GetValueOrDefault("variant") is { Length: > 0 } variant && !ConfiguratorDemo.SelectVariant(scene, variant))
+            _error = $"No material variant '{variant}' (the model has {scene.MaterialVariants.Count}).";
+        if (_query.GetValueOrDefault("annotations") == "1") ConfiguratorDemo.Annotate(scene);
         _demo = null;
         _scene = scene;
         _clipIndex = 0;
@@ -331,7 +367,9 @@
             // still=1: keep the rest pose, like the Render Fidelity goldens.
             if (!_query.ContainsKey("still")) _player.Play(scene.Animations[index]);
         }
-        _status = $"{name}: parsed in C# in {clock.ElapsedMilliseconds} ms · {scene.CountTriangles():N0} triangles · {scene.Animations.Count} clips";
+        _status = $"{name}: parsed in C# in {clock.ElapsedMilliseconds} ms · {scene.CountTriangles():N0} triangles · {scene.Animations.Count} clips"
+            + (scene.MaterialVariants.Count > 0 ? $" · {scene.MaterialVariants.Count} variants" : "")
+            + (scene.Annotations.Count > 0 ? $" · {scene.Annotations.Count} annotations" : "");
     }
 
     private async Task<(double, string)> GpuStats(WebGpuRenderer gpu)

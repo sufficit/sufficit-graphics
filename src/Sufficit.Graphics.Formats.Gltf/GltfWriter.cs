@@ -66,7 +66,10 @@ public sealed partial class GltfWriter
             {
                 Register(_ids, _meshes, mesh);
                 foreach (var p in mesh.Primitives)
-                    if (p.Material is { } m) CollectMaterial(m);
+                {
+                    if (p.DefaultMaterial is { } m) CollectMaterial(m);
+                    foreach (var mapping in p.VariantMappings) CollectMaterial(mapping.Material);
+                }
             }
             if (node.Skin is { } skin) Register(_ids, _skins, skin);
             if (node.Camera is { } camera) Register(_ids, _cameras, camera);
@@ -155,6 +158,7 @@ public sealed partial class GltfWriter
             if (_materials.Any(m => Slots(m).Any(r => r?.Transform is not null))) used.Add(GltfExtensions.TextureTransform);
             used.AddRange(_materials.SelectMany(PbrExtensions).Distinct());
             if (_materials.Any(NeedsSpecularGlossiness)) used.Add(GltfExtensions.MaterialsPbrSpecularGlossiness);
+            if (WritesVariants) used.Add(GltfExtensions.MaterialsVariants);
             if (used.Count > 0)
             {
                 w.WriteStartArray("extensionsUsed");
@@ -179,7 +183,7 @@ public sealed partial class GltfWriter
             WriteSkins(w);
             WriteAnimations(w);
             WriteCameras(w);
-            if (_lights.Count > 0) WriteLights(w);
+            WriteRootExtensions(w);
 
             if (_accessors.Count > 0)
             {

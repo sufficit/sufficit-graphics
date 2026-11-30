@@ -5,7 +5,7 @@ using Sufficit.Graphics.Geometry;
 namespace Sufficit.Graphics;
 
 /// <summary>Geometry drawn with one material. Attribute arrays share the same vertex count.</summary>
-public sealed class MeshPrimitive
+public sealed partial class MeshPrimitive
 {
     /// <summary>Topology of <see cref="Indices"/> (or of the vertex order when not indexed).</summary>
     public PrimitiveTopology Topology { get; set; } = PrimitiveTopology.Triangles;

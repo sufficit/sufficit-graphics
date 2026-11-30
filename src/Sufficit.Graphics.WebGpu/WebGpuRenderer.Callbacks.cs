@@ -65,6 +65,10 @@ public sealed partial class WebGpuRenderer
         public void OnDiagnostic(string kind, string? message, string? detail = null, int resource = -1, int line = 0, int column = 0, int count = 1) =>
             Log.Report(BrowserDiagnosticFacts.From(kind, message, detail, resource, line, column), count);
 
+        /// <summary>Annotation placements for the last frame (asynchronous path; see <see cref="FrameExports"/>).</summary>
+        [JSInvokable]
+        public double[] OnAnnotations() => Owner?.LayoutAnnotations().ToArray() ?? [0];
+
         /// <summary>Wheel delta.</summary>
         [JSInvokable]
         public void OnWheel(double delta) => Owner?.Camera.Zoom((float)delta);
