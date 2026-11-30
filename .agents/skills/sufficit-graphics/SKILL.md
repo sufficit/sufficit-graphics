@@ -38,8 +38,9 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   `EnvironmentMap.FromRadianceHdr(bytes)`), `ToneMapping`, `Exposure`, `Shadows`, `SpotShadows`, `PointShadows`,
   `Bloom`, `AmbientOcclusion`, `Background`. Transmissive materials cast coloured shadows
   (`TransmissiveShadows`, `TransmissiveShadowMapSize`).
-- **Fidelity preset.** `UseFidelityPreset()` reproduces the Khronos Render Fidelity scene: ACES at exposure 1/0.6,
-  no bloom, no SSAO, environment only.
+- **Fidelity preset.** `UseFidelityPreset()` reproduces the Khronos Render Fidelity scene: the harness's own encode
+  (`ToneMapping.AcesGamma22` at exposure 1/0.6, as `test/renderers/blender-cycles/render.py` applies to the linear
+  render), no bloom, no SSAO, environment only.
 - **Changing the environment later.** Assigning a new environment after the load is fine; the frame loop uploads it.
   `renderer.EnvironmentReady` turns true once its irradiance and prefiltered cube are in use.
 - **Desktop, server and tests.** `Sufficit.Graphics.WebGpu.Native` runs the same frame packet and WGSL on Dawn:
@@ -229,6 +230,9 @@ Work from the outside in.
 | Big bright blobs on glossy curved surfaces that warp while orbiting | The default neutral studio used huge circular softboxes; it now uses compact rectangles with a smooth horizon (2026-11-30). |
 | The image breaks after the window is resized, with `Destroyed texture ... used in a submit` every frame | `resize()` in the JS executor replaced the opaque scene copy but kept group 0, which binds it (2026-11-30). The visual tests now resize every scenario and fail on validation warnings. |
 | A black frame in tiny canvases | Bloom asked for 6 mips below 64 px. |
-| Saturated colours off against Cycles | The tone curve: Cycles is not linear. The fidelity preset uses ACES at 1/0.6. |
+| Saturated colours off against Cycles | The tone curve. The Cycles goldens are not a Blender view transform: the generator's `render.py` applies ACES (three.js fit) at 1/0.6, a 2.2 power and truncation to the linear EXR. The preset uses exactly that (`AcesGamma22`). Read the reference renderer's script before fitting curves. |
+| DamagedHelmet 2 dB behind the other renderers, worst on the visor | No TANGENT attribute: the screen-derivative frame differs from MikkTSpace. The glTF reader now computes tangents (2026-11-30). |
+| Rough dielectrics 15% brighter than Cycles in the lightroom | SH9 irradiance rings on contrasty studios. Diffuse now reads the roughness-1 prefiltered mip, kept at 16x16 texels with roughness-scaled samples. Found with a quad facing the camera and the exact irradiance integrated from the HDR in Python (2026-11-30). |
+| MetalRoughSpheresNoTextures framed 10% small | The zero-radius scenario: the viewer kept the eye 1 mm from the target, 10% of that scene's distance (now 1e-6). |
 | A "real GPU" benchmark on NVIDIA reported `google swiftshader` | Chrome needs `--use-vulkan=native` to give WebGPU the Vulkan adapter; ANGLE alone only moves compositing to the GPU. |
 | A black canvas in every screenshot on the GPU server, with correct numbers | No DRM render node for the NVIDIA driver: the compositor cannot read the canvas. A clear to red read back red on the GPU. Capture with `gpu-capture.mjs`. |

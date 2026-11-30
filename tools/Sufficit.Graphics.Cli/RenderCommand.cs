@@ -15,7 +15,7 @@ using Sufficit.Graphics.WebGpu.Native.Ktx2;
 internal static class RenderCommand
 {
     internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
-        + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
+        + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces|acesgamma22] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
         + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--debug <DebugView>] [--compare golden.png] "
         + "[--timing] [--capture <path prefix> [--renderdoc librenderdoc.so]] [--sgcap <file.sgcap>] [--shaders <dir of name.wgsl>]";
 
@@ -58,6 +58,7 @@ internal static class RenderCommand
             "none" => ToneMapping.None,
             "agx" => ToneMapping.AgX,
             "aces" => ToneMapping.Aces,
+            "acesgamma22" => ToneMapping.AcesGamma22,
             _ => lighting.ToneMapping
         };
         lighting.ShowEnvironment = options.ContainsKey("skybox");
@@ -128,7 +129,7 @@ internal static class RenderCommand
     // Fidelity-style camera, as in the viewer: (0, 0, radius) around (tx, ty, tz), optional elevation and azimuth in degrees.
     private static void PlaceCamera(OrbitCamera camera, float radius, Func<string, float?> number)
     {
-        radius = Math.Max(radius, .001f);
+        radius = Math.Max(radius, 1e-6f); // as the viewer: a zero radius puts the eye on the target
         (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (new Vector3(number("tx") ?? 0, number("ty") ?? 0, number("tz") ?? 0), radius, MathF.PI / 2, MathF.PI / 2);
         (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, Math.Max(radius * 100, 100), radius * .05f, radius * 40);
         if (number("fov") is { } fov) camera.FieldOfView = fov * MathF.PI / 180;

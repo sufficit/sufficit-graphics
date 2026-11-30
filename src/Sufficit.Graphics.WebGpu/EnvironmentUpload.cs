@@ -11,7 +11,9 @@ namespace Sufficit.Graphics.WebGpu;
 internal sealed record EnvironmentUpload(int Width, int Height, byte[] Equirect, int BaseSize, int SpecularSize, float[] Roughness,
     int Samples, int LutSize, byte[] Lut, Vector3[] Irradiance)
 {
-    internal const int BaseCubeSize = 512, SpecularCubeSize = 256, SpecularMipLevels = 7, PrefilterSamples = 96, LutTexels = 32;
+    // The roughness-1 mip also gives the diffuse irradiance (WgslShaders irradianceIbl), so it keeps 16x16 texels per
+    // face: at 4x4 (7 levels) bilinear interpolation of a contrasty studio lit a camera-facing surface 16% too bright.
+    internal const int BaseCubeSize = 512, SpecularCubeSize = 256, SpecularMipLevels = 5, PrefilterSamples = 96, LutTexels = 32;
     private static readonly Lazy<byte[]> SharedLut = new(() => BrdfLut.ToHalf(BrdfLut.Generate(LutTexels, 256), 2, 4, 0));
 
     /// <summary>Downsamples large maps to 1024 texels wide, projects the irradiance and lists the specular roughness levels.</summary>

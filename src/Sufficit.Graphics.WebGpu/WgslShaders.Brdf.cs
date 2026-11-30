@@ -64,7 +64,7 @@ internal static partial class WgslShaders
           let r = rotateY(reflect(-v, reflectionNormal), -g.ibl.w);
           // Mip from perceptual roughness; below the shading clamp (0.04) mirrors stay on the sharpest mip.
           let specular = textureSampleLevel(specularEnv, envSampler, r, max(roughness - 0.04, 0.0) / 0.96 * g.ibl.y).rgb;
-          let irradiance = irradianceSH(rotateY(n, -g.ibl.w));
+          let irradiance = irradianceIbl(rotateY(n, -g.ibl.w));
           return (fssEss * specular + (fmsEms + kd) * irradiance) * g.ibl.x;
         }
 

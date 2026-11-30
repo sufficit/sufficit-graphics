@@ -122,6 +122,14 @@ internal static partial class WgslShaders
             + c[7].rgb * (1.092548 * n.x * n.z) + c[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y)), vec3f(0.0));
         }
 
+        // Diffuse irradiance / π along n (already rotated into the environment's frame): the roughness-1 mip of the
+        // specular cube. GGX at roughness 1 has a constant D, so with N = V = R its prefilter is exactly the cosine-weighted
+        // mean of the radiance. SH9 (irradianceSH) rings on high-contrast maps: 15% too bright facing the camera in the
+        // Render Fidelity lightroom.
+        fn irradianceIbl(n: vec3f) -> vec3f {
+          return textureSampleLevel(specularEnv, envSampler, n, g.ibl.y).rgb;
+        }
+
         // Cascaded lookup: the cascade is picked by distance to the camera; inside the band before its split it cross-fades
         // into the next cascade (the last one fades out), so no seam shows where the resolution changes.
         fn shadow(world: vec3f, n: vec3f) -> f32 {

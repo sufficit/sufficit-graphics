@@ -4,7 +4,7 @@ namespace Sufficit.Graphics.Formats.Gltf;
 
 public sealed partial class GltfReader
 {
-    private int _derivedNormals, _dracoPrimitives;
+    private int _derivedNormals, _derivedTangents, _dracoPrimitives;
 
     // Load-time facts for Scene.LoadNotes: what the reader ignored, required, derived or decoded. C# words them here;
     // renderers report them as diagnostics.
@@ -29,6 +29,9 @@ public sealed partial class GltfReader
         foreach (var mesh in _meshes)
             foreach (var primitive in mesh.Primitives)
                 if (primitive.Material?.NormalTexture is not null && primitive.Tangents is null) tangents++;
+        if (_derivedTangents > 0)
+            notes.Add(new AssetNote(AssetNoteKind.DerivedTangents,
+                $"{Primitives(_derivedTangents)} with a normal map had no TANGENT; tangents were computed from the UVs (MikkTSpace weighting).", Count: _derivedTangents));
         if (tangents > 0)
             notes.Add(new AssetNote(AssetNoteKind.DerivedTangents,
                 $"{Primitives(tangents)} with a normal map had no TANGENT; the shader derives a tangent frame from screen derivatives.", Count: tangents));

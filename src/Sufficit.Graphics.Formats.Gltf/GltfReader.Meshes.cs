@@ -67,6 +67,12 @@ public sealed partial class GltfReader
                 primitive.ComputeNormals();
                 _derivedNormals++;
             }
+            // The specification asks for MikkTSpace tangents when a normal-mapped primitive has none; a frame from screen
+            // derivatives differs per pixel and cost DamagedHelmet 1.9 dB against the Cycles reference.
+            if (primitive.Tangents is null && _options.GenerateMissingTangents && primitive.Material?.NormalTexture is { } normalMap &&
+                primitive.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan &&
+                primitive.ComputeTangents(normalMap.TexCoord))
+                _derivedTangents++;
             mesh.Primitives.Add(primitive);
         }
         ClearDecoded();

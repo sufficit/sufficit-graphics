@@ -252,6 +252,7 @@
             "none" => ToneMapping.None,
             "agx" => ToneMapping.AgX,
             "aces" => ToneMapping.Aces,
+            "acesgamma22" => ToneMapping.AcesGamma22,
             _ => renderer.Lighting.ToneMapping
         };
         renderer.Lighting.ShowEnvironment = _query.GetValueOrDefault("skybox") == "1";
@@ -285,8 +286,9 @@
             var camera = renderer.Camera;
             float Axis(string key) => float.TryParse(_query.GetValueOrDefault(key), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
             // A zero radius puts the eye on the target (MetalRoughSpheresNoTextures): keep a tiny radius so the view
-            // direction stays defined, and a far plane that still reaches the scene around the eye.
-            radius = Math.Max(radius, .001f);
+            // direction stays defined, and a far plane that still reaches the scene around the eye. 1 mm was 10% of that
+            // millimetre-scale scene's distance and framed it smaller than every other renderer.
+            radius = Math.Max(radius, 1e-6f);
             (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (new System.Numerics.Vector3(Axis("tx"), Axis("ty"), Axis("tz")), radius, MathF.PI / 2, MathF.PI / 2);
             (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, Math.Max(radius * 100, 100), radius * .05f, radius * 40);
             if (float.TryParse(_query.GetValueOrDefault("fov"), System.Globalization.CultureInfo.InvariantCulture, out var fov)) camera.FieldOfView = fov * MathF.PI / 180;

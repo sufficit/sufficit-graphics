@@ -58,7 +58,10 @@ internal static partial class WgslShaders
           let tx = normalize(cross(up, n));
           let ty = cross(n, tx);
           let a = env.roughness * env.roughness;
-          let count = u32(env.samples);
+          // Rough mips have few texels but wide lobes: with the base count, filtered importance sampling reads 2x2 mips of
+          // the source and smears bright areas across the lobe (a 45-degree cap at roughness 1 came out 16% dim). Scale
+          // the count with roughness^4 (64x at roughness 1); the extra work stays below the sharp mips' cost.
+          let count = u32(env.samples * max(1.0, 64.0 * env.roughness * env.roughness * env.roughness * env.roughness));
           let texelSolidAngle = 4.0 * PI / (6.0 * env.sourceSize * env.sourceSize);
           var sum = vec3f(0.0);
           var weight = 0.0;
@@ -202,7 +205,12 @@ internal static partial class WgslShaders
         fn display(linear: vec3f) -> vec3f {
           var c = max(linear * g.params.x, vec3f(0.0));
           let mode = i32(g.skyColor.w);
-          if (mode == 1) { c = neutral(c); } else if (mode == 2) { c = agx(c); } else if (mode == 3) { c = aces(c); }
+          if (mode == 1) { c = neutral(c); } else if (mode == 2) { c = agx(c); } else if (mode >= 3) { c = aces(c); }
+          if (mode == 4) {
+            // Render Fidelity harness: pow(clip(c, 0, 0.9999), 1 / 2.2), then truncation to 8 bits (half a step down,
+            // since the 8-bit target rounds).
+            return max(pow(clamp(c, vec3f(0.0), vec3f(0.9999)), vec3f(1.0 / 2.2)) - 0.5 / 255.0, vec3f(0.0));
+          }
           return srgb(clamp(c, vec3f(0.0), vec3f(1.0)));
         }
         """;

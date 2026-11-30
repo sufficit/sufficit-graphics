@@ -70,7 +70,7 @@ internal static partial class WgslShaders
         }
 
         fn ambientLight(n: vec3f) -> vec3f {
-          if (g.ibl.z > 0.5) { return irradianceSH(rotateY(n, -g.ibl.w)) * g.ibl.x; }
+          if (g.ibl.z > 0.5) { return irradianceIbl(rotateY(n, -g.ibl.w)) * g.ibl.x; }
           return mix(g.groundColor.rgb, g.skyColor.rgb, n.y * 0.5 + 0.5);
         }
 

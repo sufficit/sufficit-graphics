@@ -204,9 +204,9 @@ internal static partial class WgslShaders
             var ambient: vec3f;
             if (g.ibl.z > 0.5) {
               ambient = ambientIbl(n, v, diffuseColor, f0, f90, roughness, lobe) * sheenScale;
-              let irradiance = irradianceSH(rotateY(n, -g.ibl.w)) * g.ibl.x;
+              let irradiance = irradianceIbl(rotateY(n, -g.ibl.w)) * g.ibl.x;
               ambient += sheenColor * irradiance * 0.3;
-              if (translucent) { ambient += through * irradianceSH(rotateY(-n, -g.ibl.w)) * g.ibl.x * sheenScale; }
+              if (translucent) { ambient += through * irradianceIbl(rotateY(-n, -g.ibl.w)) * g.ibl.x * sheenScale; }
               let coatReflection = textureSampleLevel(specularEnv, envSampler, rotateY(reflect(-v, coatN), -g.ibl.w), coatRoughness * g.ibl.y).rgb;
               ambient = ambient * (1.0 - coatFresnel) + coatReflection * coatFresnel * g.ibl.x;
             } else {

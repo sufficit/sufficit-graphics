@@ -19,6 +19,13 @@ public sealed class GltfReadOptions
     public bool GenerateMissingNormals { get; set; } = true;
 
     /// <summary>
+    /// Compute tangents (MikkTSpace weighting, <see cref="MeshPrimitive.ComputeTangents"/>) for normal-mapped triangle
+    /// primitives that have none, as the glTF specification asks. When false, the shader derives a tangent frame from
+    /// screen derivatives instead.
+    /// </summary>
+    public bool GenerateMissingTangents { get; set; } = true;
+
+    /// <summary>
     /// Decoder for <c>KHR_draco_mesh_compression</c> primitives. Null rejects Draco assets with a message naming the
     /// <c>Sufficit.Graphics.Formats.Gltf.Draco</c> package, which provides a pure C# decoder.
     /// </summary>

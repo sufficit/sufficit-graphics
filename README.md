@@ -254,7 +254,7 @@ Telemetry and debugging, in the browser and natively:
 | Shaders and lighting | WGSL in C#, glTF reference BRDF |
 | Skinning | Joint matrices computed in C#, applied on the GPU |
 | Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) |
-| Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, SH9 diffuse, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox |
+| Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, diffuse from the roughness-1 prefiltered mip, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox |
 | Output | Linear HDR target (MSAA), specular anti-aliasing, alpha-to-coverage, SSAO, bloom, output pass with PBR Neutral, AgX or ACES and the exact sRGB curve |
 | Lights | glTF punctual lights (candela/lux per spec): up to 8 directional lights, and up to 4,096 point and spot lights with clustered forward shading (16x9x24 clusters built in C#) |
 | Morph targets | Yes (GPU, weights per frame from C#) |

@@ -9,7 +9,7 @@ public enum AssetNoteKind
     RequiredExtension = 1,
     /// <summary>Primitives without normals got smooth normals computed on load.</summary>
     DerivedNormals = 2,
-    /// <summary>Primitives with a normal map but no tangents: the shader derives a tangent frame from screen derivatives.</summary>
+    /// <summary>Primitives with a normal map but no tangents: tangents were computed on load, or (when that is off or impossible) the shader derives a tangent frame from screen derivatives.</summary>
     DerivedTangents = 3,
     /// <summary>KTX2 (Basis Universal) textures: they need a transcoder (the browser loads one on demand; natively <c>UseKtx2()</c>).</summary>
     Ktx2Textures = 4,

@@ -195,7 +195,12 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
     - Limits: transcoding runs on the main thread during loading; cube and array KTX2 files are not handled.
   - Not covered: `KHR_meshopt_compression` (codec version 1) and Draco.
 - [ ] M9. Close the DamagedHelmet gap, then register as a renderer in the Khronos glTF Render Fidelity project.
-  In progress in another work stream: the full run is in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md).
+  - [x] DamagedHelmet gap closed (2026-11-30): -13.37 to -15.54 dB, inside the band of Babylon.js, model-viewer, the
+    Sample Viewer and Filament (-15.14 to -16.26). Root causes: tangents derived from screen derivatives (the reader
+    now computes them), SH9 diffuse irradiance (now the roughness-1 prefiltered mip) and the sRGB encode where the
+    harness uses ACES with a 2.2 power (`ToneMapping.AcesGamma22`). Suite mean -17.56 to -18.45 dB over 86 scenarios,
+    ahead of every other renderer's mean (Filament -18.22). Details in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md).
+  - [ ] Registration: Khronos glTF-Render-Fidelity-Generator PR #6 is open, with these goldens.
 - [x] M7. Babylon.js backend removed (2026-11-29, `e3d3072`; the maintainer chose removal now). The bar was reach,
   not features: the WebGPU renderer already drew more, and no consumer referenced the package (Ultima does not use
   `Sufficit.Graphics` yet). `Sufficit.Graphics.Babylon`, the viewer fallback and `renderer=babylon` are gone.

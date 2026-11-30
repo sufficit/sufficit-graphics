@@ -38,8 +38,21 @@ public class WebGpuEnvironmentTests
         var w = MemoryMarshal.Cast<byte, float>(new FrameBuilder(scene, new GpuResources(scene)).Build(new OrbitCamera(), 1, lighting)).ToArray();
         Assert.Equal(0, w[G + 30]);  // no punctual light
         Assert.Equal(0, w[G + 51]);  // no shadows
-        Assert.Equal((float)ToneMapping.Aces, w[G + 23]);
+        Assert.Equal((float)ToneMapping.AcesGamma22, w[G + 23]); // the harness's own encode
         Assert.Equal(1 / .6f, w[G + 28], 4); // exposure, like Babylon.js's fidelity harness
         Assert.Equal(0, w[G + 180]); // black background
+    }
+
+    // M9: diffuse irradiance comes from the roughness-1 prefiltered mip, not SH9 (15% too bright facing the camera in the
+    // Render Fidelity lightroom); that mip keeps enough texels and samples to be exact.
+    [Fact]
+    public void DiffuseUsesTheRoughestPrefilteredMip()
+    {
+        Assert.True(EnvironmentUpload.SpecularCubeSize >> (EnvironmentUpload.SpecularMipLevels - 1) >= 16);
+        var roughness = EnvironmentUpload.Prepare(Assets.EnvironmentMap.Neutral()).Roughness;
+        Assert.Equal(1, roughness[^1]);
+        Assert.Contains("irradianceIbl(rotateY(n, -g.ibl.w))", WgslShaders.Scene);
+        Assert.Contains("textureSampleLevel(specularEnv, envSampler, n, g.ibl.y)", WgslShaders.Scene);
+        Assert.Contains("64.0 * env.roughness", WgslShaders.Prefilter);
     }
 }

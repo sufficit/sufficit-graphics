@@ -51,7 +51,7 @@ That weakness is the focus of the opportunities below.
 | API surface | C# scene + `<WebGpuView>` | JS | JS | JS + editor | C++, Java, JS | HTML element | JS |
 | Backend | WebGPU; Dawn native (Vulkan, D3D12, Metal) | WebGPU, WebGL2 fallback | WebGPU, WebGL2; Native | WebGPU, WebGL2 | GL, Vulkan, Metal; WebGL2 on the web; WebGPU in progress | WebGL2 (three.js r182) | WebGL2 |
 | Metal-roughness PBR, multiple scattering | yes (Fdez-Agüera) | yes | yes | yes | yes | yes | yes |
-| IBL from HDR, neutral studio default | yes (C# SH9, GPU GGX prefilter) | yes (PMREM) | yes | yes | yes | yes | yes |
+| IBL from HDR, neutral studio default | yes (GPU GGX prefilter; diffuse from its roughness-1 mip since M9) | yes (PMREM) | yes | yes | yes | yes | yes |
 | HDR target, tone mappers | yes: PBR Neutral, AgX, ACES | yes | yes | yes | yes | yes | Neutral, ACES, more |
 | KHR material extensions | ior, specular, clearcoat, sheen, transmission, volume, iridescence, anisotropy, dispersion, diffuse_transmission, emissive_strength, unlit, pbrSpecularGlossiness | most | most | most | most, incl. diffuse_transmission | as three.js | all, incl. diffuse_transmission |
 | `KHR_materials_variants` | yes (C19: read, write, `SelectVariant`, all variants resident) | addon | yes | ? | ? | yes | yes |
