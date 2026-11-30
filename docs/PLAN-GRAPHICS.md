@@ -613,7 +613,8 @@ Published as a separate MIT repository so it can be shared publicly.
   - macOS: `apple | Apple Paravirtual device | Metal driver on macOS 26.7.2 | Metal`; DamagedHelmet 0.18 and 0.13%.
   - Ubuntu: lavapipe, all native tests required and passing (locally 0.27 and 0.17%).
   - 466 tests pass and 40 skip on Linux and macOS (Release); Windows skips one more, the pre-existing Blender stand-in
-    test.
+    test. On main, `3f2d8a4` passed the same three jobs in
+    [46328851929](https://github.com/sufficit/sufficit-graphics/actions/runs/46328851929) and published.
 - C13c9 (2026-11-29, integer canvas): the viewer's line height is now 20 px instead of 1.4, so the bar is 47 px, the
   status line 33 px and the canvas exactly 640x440 at y = 47 in the 640x520 test viewport (measured in headless
   Chrome). The goldens were regenerated (all six inspected: forest, night fog, many lights, helmet, car paint, cutouts;
