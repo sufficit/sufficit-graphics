@@ -1,14 +1,18 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (passes from the packet's pass graph; WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-11-30 (ambient occlusion pass; scene pipeline variants compiled asynchronously and ahead of time; passes from the packet's pass graph; WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
-import { initWater, createReflectionPipeline, resizeWater, sceneMips, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
+import { initWater, createReflectionPipeline, resizeWater, sceneMips, drawWater, drawRain, initBloom, resizeBloom, bloomPasses, initOcclusion, occlusionPass }
+  from "./sufficit-graphics-webgpu-water.js";
 
 const HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
 const bytes = (u8) => (u8.byteOffset % 4 === 0 ? u8 : u8.slice());
+
+// Set bits of a 32-bit word.
+function bits(word) { let n = 0; for (let w = word >>> 0; w; w &= w - 1) n++; return n; }
 
 export function isSupported() { return !!navigator.gpu; }
 
@@ -38,7 +42,8 @@ class Executor {
     this.adapter = [adapterInfo?.vendor, adapterInfo?.architecture, adapterInfo?.description].filter(Boolean).join(" ") || "webgpu";
     this.samples = options.sampleCount === 1 ? 1 : 4;
     this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
-    this.pipelineArgs = []; this.sceneFeatures = null;
+    // Scene pipelines per variant of the scene's shader features (see sceneShaderFeatures); this.pipelines is the table in use.
+    this.pipelineArgs = []; this.variants = new Map(); this.sceneFeatures = null; this.activeFeatures = null; this.warmFeatures = null;
     this.module = device.createShaderModule({ code: options.shaders.scene });
     this.mipModule = device.createShaderModule({ code: options.shaders.mipmap });
     this.watchShader(this.module, "scene");
@@ -100,6 +105,7 @@ class Executor {
     this.objectBuffer = null; this.jointBuffer = null; this.weightBuffer = null; this.bindGroup0 = null;
     initWater(this, options);
     initBloom(this, options);
+    initOcclusion(this, options);
     this.frameBuffers = [];
     // Shadow map formats decided by C#: cascades and local (spot and point) lights; one solid and one masked pipeline each.
     this.shadowFormats = options.shadowFormats;
@@ -268,6 +274,8 @@ class Executor {
     this.depth = this.device.createTexture({ size: [w, h], format: this.depthState.format, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     resizeWater(this, w, h);
     resizeBloom(this, w, h);
+    // The occlusion target follows the canvas size; the next occlusion pass allocates it again.
+    this.occlusion?.destroy(); this.occlusion = null; this.occlusionGroup = null;
     // Scene renders linear HDR; the output pass tone maps into the canvas.
     this.msaa = this.samples > 1 ? this.device.createTexture({ size: [w, h], format: HDR, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
     this.hdr = this.device.createTexture({ size: [w, h], format: HDR, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
@@ -418,28 +426,117 @@ class Executor {
   }
 
   // overdraw: the Overdraw debug view (C# recreates every pipeline with it): add one per shaded fragment, no depth test.
-  // features: the material's shader features (ShaderFeatures in C#); the main pipeline is compiled once the first packet
-  // gives the scene's (header word 41), and again whenever they change. Mirror pipelines keep every feature.
+  // features: the material's shader features (ShaderFeatures in C#), or-ed with the scene's (header word 41). Before
+  // the first packet of a load nothing is compiled; afterwards a new pipeline is compiled at once for the features in
+  // use (it is drawn this frame) and in the background for the other prepared variants. Mirror pipelines keep every
+  // feature.
   createPipeline(id, blend, cull, topology, mask, label, overdraw = false, features = 0xFFFFFFFF) {
     createReflectionPipeline(this, id, blend, cull, topology);
-    this.pipelineArgs[id] = [blend, cull, topology, mask, label, overdraw, features];
-    if (this.sceneFeatures !== null) this.buildPipeline(id, this.sceneFeatures);
+    const args = this.pipelineArgs[id] = [blend, cull, topology, mask, label, overdraw, features];
+    for (const variant of this.variants.values()) {
+      if (variant.table === this.pipelines) variant.table[id] = this.buildPipeline(args, variant.features);
+      else { variant.table[id] = undefined; this.compileVariant(variant); }
+    }
   }
 
-  // Compiles every scene pipeline again when the scene's shader features change (lights added, shadows or a debug view
-  // turned on): rare, and never per frame.
-  sceneShaderFeatures(scene) {
-    if (scene === this.sceneFeatures) return;
+  // Scene pipelines are kept per variant of the scene's shader features (header word 41): one table per value, indexed by
+  // pipeline id. When the word changes, the variant is compiled with createRenderPipelineAsync while the frame keeps
+  // drawing with the pipelines in use, and swapped in once every pipeline is ready; a ready variant with more features
+  // (prepared ahead of time, or the one in use when features turn off) is used meanwhile, since a set bit only adds code
+  // that has no effect. likely (header word 42) names bits that may turn on soon: their variant is prepared in the
+  // background. Only the first packet after a load compiles synchronously (nothing was drawn yet).
+  sceneShaderFeatures(scene, likely) {
+    if (this.activeFeatures === null) {
+      const variant = this.variant(scene);
+      const started = performance.now();
+      this.pipelineArgs.forEach((args, id) => { if (args) variant.table[id] = this.buildPipeline(args, scene); });
+      this.reportCompile(variant, performance.now() - started, false);
+      this.activate(variant);
+    } else if (scene !== this.sceneFeatures) {
+      this.sceneFeatures = scene;
+      this.compileVariant(this.variant(scene));
+      this.choose();
+    }
     this.sceneFeatures = scene;
-    this.pipelineArgs.forEach((args, id) => { if (args) this.buildPipeline(id, scene); });
+    const warm = (scene | likely) >>> 0;
+    if (warm !== this.warmFeatures) {
+      this.warmFeatures = warm;
+      if (warm !== scene) this.compileVariant(this.variant(warm));
+    }
   }
 
-  buildPipeline(id, scene) {
-    const [blend, cull, topology, mask, label, overdraw, features] = this.pipelineArgs[id];
+  variant(features) {
+    let variant = this.variants.get(features);
+    if (!variant) this.variants.set(features, variant = { features, table: [], pending: 0, started: 0 });
+    variant.used = performance.now();
+    return variant;
+  }
+
+  // A variant is ready when every pipeline id has its compiled pipeline.
+  ready(variant) { return variant.pending === 0 && this.pipelineArgs.every((args, id) => !args || variant.table[id]); }
+
+  // Starts the asynchronous compilation of the pipelines a variant lacks.
+  compileVariant(variant) {
+    this.pipelineArgs.forEach((args, id) => {
+      if (!args || variant.table[id] || variant.compiling?.[id] === args) return;
+      (variant.compiling ??= [])[id] = args;
+      if (variant.pending++ === 0) variant.started = performance.now();
+      const done = (pipeline) => {
+        variant.pending--;
+        const current = this.variants.get(variant.features) === variant;
+        // A pipeline replaced (createPipeline) or a cleared scene meanwhile: the stale result is dropped.
+        if (variant.compiling[id] === args) {
+          variant.compiling[id] = undefined;
+          if (current && this.pipelineArgs[id] === args) variant.table[id] = pipeline;
+        }
+        if (current && variant.pending === 0 && this.ready(variant)) { this.reportCompile(variant, performance.now() - variant.started, true); this.choose(); }
+      };
+      this.device.createRenderPipelineAsync(this.pipelineDescriptor(args, variant.features)).then(done,
+        // An invalid descriptor: compile synchronously so the validation error is reported as usual.
+        () => done(this.buildPipeline(args, variant.features)));
+    });
+  }
+
+  // Draws with the exact variant of the scene's features when it is ready, otherwise with the smallest ready variant
+  // that includes them, otherwise with the pipelines in use. Unused variants beyond four are released.
+  choose() {
+    if (this.disposed || this.sceneFeatures === null) return;
+    const scene = this.sceneFeatures;
+    let best = null;
+    for (const variant of this.variants.values()) {
+      if ((variant.features & scene) >>> 0 !== scene || !this.ready(variant)) continue;
+      if (!best || bits(variant.features) < bits(best.features)) best = variant;
+    }
+    if (best && best.table !== this.pipelines) this.activate(best);
+    if (this.variants.size > 4) {
+      const keep = new Set([this.activeFeatures, scene, this.warmFeatures]);
+      [...this.variants.values()].filter((v) => !keep.has(v.features) && v.pending === 0).sort((a, b) => a.used - b.used)
+        .slice(0, this.variants.size - 4).forEach((v) => this.variants.delete(v.features));
+    }
+  }
+
+  activate(variant) {
+    this.activeFeatures = variant.features;
+    this.pipelines = variant.table;
+    variant.used = performance.now();
+  }
+
+  // Compile time per variant, as a fact for C# (WebGpuDiagnosticCode.PipelinesCompiled and the graphics.pipelines.compile
+  // histogram): pipelines, features, milliseconds and whether it was compiled in the background.
+  reportCompile(variant, ms, background) {
+    const count = this.pipelineArgs.filter(Boolean).length;
+    if (!count || this.disposed) return;
+    this.callbacks.invokeMethodAsync("OnDiagnostic", "pipelines", String(count), `0x${variant.features.toString(16)}`, -1, Math.round(ms), background ? 1 : 0, 1)
+      .catch(() => {});
+  }
+
+  buildPipeline(args, scene) { return this.device.createRenderPipeline(this.pipelineDescriptor(args, scene)); }
+
+  pipelineDescriptor([blend, cull, topology, mask, label, overdraw, features], scene) {
     // Alpha-to-coverage needs MSAA: the executor knows its sample count, C# only flags masked materials.
     const coverage = !!mask && this.samples > 1;
     const add = { srcFactor: "one", dstFactor: "one" };
-    this.pipelines[id] = this.device.createRenderPipeline({
+    return {
       label: label ?? undefined,
       layout: this.pipelineLayout,
       vertex: { module: this.module, entryPoint: "vs", buffers: this.vertexLayout() },
@@ -450,14 +547,14 @@ class Executor {
         stripIndexFormat: topology === "line-strip" ? "uint32" : undefined },
       depthStencil: { format: this.depthState.format, depthWriteEnabled: !blend && !overdraw, depthCompare: overdraw ? "always" : this.depthState.compare },
       multisample: { count: this.samples, alphaToCoverageEnabled: coverage },
-    });
+    };
   }
 
   ensureGlobals(size) {
     if (this.globalsBuffer.size >= size) return;
     this.globalsBuffer.destroy();
     this.globalsBuffer = this.device.createBuffer({ size, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.bindGroup0 = null; this.outputGroup = null;
+    this.bindGroup0 = null; this.outputGroup = null; this.occlusionGroup = null;
   }
 
   // Shadow arrays sized from the header: cascade layers at the configured size, point-light faces at their own size. C#
@@ -539,7 +636,7 @@ class Executor {
   }
 
   // Replays the pass graph (C# PassGraph, last in the packet): draw passes generically, the named operations (scene copy,
-  // tint copy, bloom, output) through their own code. L holds the section offsets in words and the entry sizes.
+  // tint copy, bloom, ambient occlusion, output) through their own code. L holds the section offsets in words and the entry sizes.
   runGraph(encoder, packet, words, L) {
     const hdrView = this.hdr.createView();
     for (let e = 0, o = L.graph; e < L.passes; e++, o += L.PASS) {
@@ -555,6 +652,7 @@ class Executor {
           break;
         case 3: bloomPasses(this, encoder, words[o + 17]); break;
         case 4: this.outputPass(encoder, hdrView); break;
+        case 5: occlusionPass(this, encoder, words[o + 17]); break;
       }
     }
   }
@@ -593,7 +691,7 @@ class Executor {
     pass.end();
   }
 
-  // The output pass: fog, ambient occlusion, bloom composite and tone mapping into the canvas.
+  // The output pass: fog, ambient occlusion (from the occlusion target), bloom composite and tone mapping into the canvas.
   outputPass(encoder, hdrView) {
     const device = this.device;
     this.outputGroup ??= [
@@ -604,7 +702,8 @@ class Executor {
         { binding: 13, resource: this.shadowView(this.spotShadowMap) },
         { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
-        { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];
+        { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) },
+        { binding: 3, resource: (this.occlusion ?? this.occlusionStandIn).createView() }] })];
     const output = this.beginPass(encoder, this.kinds.output, { colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
     output.setPipeline(this.outputPipeline);
     output.setBindGroup(0, this.outputGroup[0]);
@@ -657,7 +756,8 @@ class Executor {
     const tintDrawOffset = tintTableOffset + TINT_TABLE * 4;
     const device = this.device;
     // Header word 41 (when the header has it): the scene's shader features; without it, every feature.
-    this.sceneShaderFeatures(HEADER > 41 ? words[41] : 0xFFFFFFFF);
+    // Header word 42: features that may turn on soon, prepared in the background.
+    this.sceneShaderFeatures(HEADER > 41 ? words[41] : 0xFFFFFFFF, HEADER > 42 ? words[42] : 0);
     // Header word 38 (when the header has it): C# asks for GPU timing this frame.
     this.timing = HEADER > 38 && words[38] && this.readbacks ? this.readbacks.find((r) => !r.busy) ?? null : null;
     if (this.timing) this.timing.kinds.length = 0;
@@ -798,7 +898,9 @@ class Executor {
     for (const m of this.meshes) { m?.vertex.forEach((b) => b.destroy()); m?.index.destroy(); }
     for (const t of this.textures) t?.texture?.destroy();
     for (const b of this.materialBuffers ?? []) b?.destroy();
-    this.textures = []; this.materials = []; this.meshes = []; this.pipelines = []; this.pipelineArgs = []; this.materialBuffers = [];
+    this.textures = []; this.materials = []; this.meshes = []; this.pipelineArgs = []; this.materialBuffers = [];
+    // Every variant goes with the pipelines: the next packet compiles the new scene's pipelines as the first one did.
+    this.pipelines = []; this.variants = new Map(); this.sceneFeatures = null; this.activeFeatures = null; this.warmFeatures = null;
   }
 
   // Resources the live scene no longer references (C# decides; ids are never reused). Work already submitted keeps

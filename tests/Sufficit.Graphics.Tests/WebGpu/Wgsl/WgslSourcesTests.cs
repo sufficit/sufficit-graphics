@@ -8,7 +8,7 @@ public class WgslSourcesTests
     [Fact]
     public void EveryModuleHasItsBuiltInSource()
     {
-        Assert.Equal(["scene", "mipmap", "output", "equirect", "prefilter", "water", "rain", "bloom"], WgslSources.Names);
+        Assert.Equal(["scene", "mipmap", "output", "equirect", "prefilter", "water", "rain", "bloom", "occlusion"], WgslSources.Names);
         Assert.Equal(WgslShaders.Scene, WgslSources.Get("scene"));
         Assert.Equal(WgslShaders.Output(true), WgslSources.Get("output", 4));
         Assert.Equal(WgslShaders.Output(false), WgslSources.Get("output", 1));
@@ -23,17 +23,17 @@ public class WgslSourcesTests
         var directory = Path.Combine(Path.GetTempPath(), "sg-wgsl-" + Guid.NewGuid().ToString("N"));
         try
         {
-            Assert.Equal(8, WgslSources.Export(directory, sampleCount: 1).Count);
+            Assert.Equal(9, WgslSources.Export(directory, sampleCount: 1).Count);
             File.WriteAllText(Path.Combine(directory, "output.wgsl"), "// edited");
             // A second export keeps the edits unless asked to overwrite.
             Assert.Empty(WgslSources.Export(directory, sampleCount: 1));
             File.Delete(Path.Combine(directory, "rain.wgsl"));
             File.WriteAllText(Path.Combine(directory, "notes.txt"), "ignored");
             var read = WgslSources.Read(directory);
-            Assert.Equal(7, read.Count);
+            Assert.Equal(8, read.Count);
             Assert.Equal("// edited", read["output"]);
             var resolved = WgslSources.Resolve(new Dictionary<string, string> { ["output"] = "// edited" }, 1);
-            Assert.Equal(8, resolved.Count);
+            Assert.Equal(9, resolved.Count);
             Assert.Equal("// edited", resolved["output"]);
             Assert.Equal(WgslShaders.Rain, resolved["rain"]);
             Assert.Throws<ArgumentException>(() => WgslSources.Resolve(new Dictionary<string, string> { ["sky"] = "" }, 1));

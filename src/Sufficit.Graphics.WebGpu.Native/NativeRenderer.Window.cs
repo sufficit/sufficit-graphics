@@ -60,6 +60,8 @@ public sealed partial class NativeRenderer
             _configured = default;
             return false;
         }
+        // A window keeps drawing while new pipeline variants compile in the background.
+        _executor.ExactPipelines = false;
         Frame(width, height, seconds, () => _executor.Present(texture.CreateView(), _surfaceFormat));
         surface.Present();
         if (current.Status == SurfaceGetCurrentTextureStatus.SuccessSuboptimal) _configured = default;

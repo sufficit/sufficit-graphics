@@ -87,12 +87,13 @@ internal static partial class WgslShaders
         """;
 
     /// <summary>
-    /// Output pass: volumetric in-scattering (fog, light cones, halos), exposure, tone mapping and the exact sRGB transfer
-    /// function from the HDR target.
+    /// Output pass: volumetric in-scattering (fog, light cones, halos), the ambient occlusion of the occlusion pass
+    /// (upsampled when it ran at a reduced resolution), exposure, tone mapping and the exact sRGB transfer function from
+    /// the HDR target.
     /// </summary>
     internal static string Output(bool multisampled) => Common + (multisampled
         ? "@group(1) @binding(1) var sceneDepth: texture_depth_multisampled_2d;\n"
-        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + Occlusion + OutputBody;
+        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + DepthWorld + OcclusionUpsample + OutputBody;
 
     private const string OutputBody = """
         @group(1) @binding(0) var hdr: texture_2d<f32>;
@@ -171,7 +172,7 @@ internal static partial class WgslShaders
           }
           // Fog and light shafts: march the view ray to the scene (or 150 m for the sky).
           var scene = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);
-          if (texel.a > 0.0) { scene *= ambientOcclusion(vec2i(in.pos.xy), vec2f(textureDimensions(hdr))); }
+          if (texel.a > 0.0) { scene *= occlusionAt(vec2i(in.pos.xy), vec2f(textureDimensions(hdr))); }
           if (g.fog.w > 0.0) {
             let pixel = vec2i(in.pos.xy);
             let z = textureLoad(sceneDepth, pixel, 0);

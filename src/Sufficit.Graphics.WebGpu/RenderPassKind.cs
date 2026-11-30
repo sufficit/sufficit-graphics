@@ -25,6 +25,8 @@ public enum RenderPassKind
     Transparent = 7,
     /// <summary>Bloom down- and up-sampling.</summary>
     Bloom = 8,
-    /// <summary>The output pass: fog, ambient occlusion, bloom composite, tone mapping, debug views.</summary>
+    /// <summary>The output pass: fog, ambient occlusion (upsampled), bloom composite, tone mapping, debug views.</summary>
     Output = 9,
+    /// <summary>Screen-space ambient occlusion from the depth buffer, at full or reduced resolution (<see cref="AmbientOcclusionQuality"/>).</summary>
+    AmbientOcclusion = 10,
 }

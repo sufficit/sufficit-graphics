@@ -37,6 +37,24 @@ internal static class ShaderFeatureSet
         return features;
     }
 
+    /// <summary>
+    /// Scene features that may turn on without a new load (header word 42), so the executors can compile their pipelines
+    /// ahead of time: local lights when the scene has a point or spot light (visible or not), and local shadows when such a
+    /// light could get a shadow budget. Debug views and transmissive tint are not anticipated.
+    /// </summary>
+    internal static ShaderFeatures Likely(List<Node> lights, SceneLighting lighting)
+    {
+        var features = ShaderFeatures.None;
+        foreach (var node in lights)
+        {
+            var kind = node.Light!.Kind;
+            if (kind == LightKind.Directional) continue;
+            features |= ShaderFeatures.LocalLights;
+            if (lighting.Shadows && (kind == LightKind.Spot ? lighting.SpotShadows : lighting.PointShadows) > 0) return features | ShaderFeatures.LocalShadows;
+        }
+        return features;
+    }
+
     private static bool HasExtensionTexture(Material material)
     {
         for (var slot = MaterialBlock.CoreSlots; slot < MaterialBlock.SlotCount; slot++)

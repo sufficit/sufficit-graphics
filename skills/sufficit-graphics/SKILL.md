@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.5.0"
+  version: "1.6.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -36,7 +36,8 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   Draco files fail with a message naming the package.
 - **Lighting.** Set it on `renderer.Lighting` (`SceneLighting`): `Environment` (an `EnvironmentMap`, e.g.
   `EnvironmentMap.FromRadianceHdr(bytes)`), `ToneMapping`, `Exposure`, `Shadows`, `SpotShadows`, `PointShadows`,
-  `Bloom`, `AmbientOcclusion`, `Background`. Transmissive materials cast coloured shadows
+  `Bloom`, `AmbientOcclusion` (and `AmbientOcclusionQuality`: `Automatic` is half resolution on mobile GPUs, full
+  elsewhere), `Background`. Transmissive materials cast coloured shadows
   (`TransmissiveShadows`, `TransmissiveShadowMapSize`).
 - **Fidelity preset.** `UseFidelityPreset()` reproduces the Khronos Render Fidelity scene: the harness's own encode
   (`ToneMapping.AcesGamma22` at exposure 1/0.6, as `test/renderers/blender-cycles/render.py` applies to the linear
@@ -94,7 +95,8 @@ Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/example
 | `await renderer.StatsAsync()` → `WebGpuStats` | `Adapter`, `Fps`, `Draws`, `Instances` (after culling), `FrameBytes` (packet size), `UpdatedObjects` (slots re-sent), `CSharpMs` (C# frame build), `EncodeMs` (JS upload and encode), `Resident` and `Released` (GPU meshes, materials and textures held, and freed since the load), `Memory` | Poll about once a second, not every frame. |
 | `WebGpuStats.GpuMs`, `Passes` (also `NativeRenderer.GpuMs`, `Passes`, `GpuTimingSupported`) | GPU time of the last measured frame, summed per `RenderPassKind` (`PassTiming`: kind, count, ms) | Set `WebGpuViewOptions.GpuTiming` / `NativeRendererOptions.GpuTiming`; null without `timestamp-query`. Results come a few frames late and never stall. Chrome rounds to 100 µs without `--enable-webgpu-developer-features`; Dawn natively quantises to 65.5 µs. |
 | `renderer.Memory` → `GpuMemory` (also `NativeRenderer.Memory`) | Estimated bytes of `Textures` (RGBA8 with mips; KTX2 as 16-byte blocks), `Meshes` (104 B per vertex plus 32-bit indices), `Buffers`, `RenderTargets` (at the last frame size), `ShadowMaps` (only the arrays in use: allocated on first use, released when turned off or idle for 120 frames), `Environment`, and `Total` | Computed in C# from headers and sizes, no JS call; a lower bound (drivers pad). DamagedHelmet at 640×440: 107 MiB of textures, 164 MiB in total with the default sun (32 MiB of cascades), 132 MiB with the fidelity preset. |
-| `<WebGpuDiagnostics Renderer="r" />` | One line (fps, draws, C#/JS/GPU ms, KiB/frame, MiB, error count); expanded: adapter, resources, GPU ms per pass, memory per category, the last diagnostics, a debug-view picker and cost toggles (shadows, SSAO, bloom, fog) | Opt-in Blazor component, polls `StatsAsync` at `Interval` (1 s); nothing runs without it. Viewer: `stats=1` (collapsed) or `stats=open`. |
+| `renderer.PipelineCompilations` (also `NativeRenderer`) → `PipelineCompilation` | The last scene pipeline compilations: shader-feature variant, pipeline count, ms, and whether it compiled in the background while frames kept drawing; histogram `graphics.pipelines.compile` | Read after turning on a light or a debug view. The first frame of a load compiles before drawing; later variants never block a frame in the browser or a window. |
+| `<WebGpuDiagnostics Renderer="r" />` | One line (fps, draws, C#/JS/GPU ms, KiB/frame, MiB, error count); expanded: adapter, resources, GPU ms per pass, memory per category, the last pipeline compilation, the last diagnostics, a debug-view picker and cost toggles (shadows, SSAO, bloom, fog) | Opt-in Blazor component, polls `StatsAsync` at `Interval` (1 s); nothing runs without it. Viewer: `stats=1` (collapsed) or `stats=open`. |
 | `<SceneInspector Renderer="r" />` | The scene as a tree (visibility toggles, local transform as translation, XYZ Euler degrees and scale, world position, instances, lights, primitives with triangles and attributes), materials (factors, editable metallic and roughness, texture slots with size and format), lights, variant buttons and annotations | Opt-in Blazor component; a click on the canvas selects through `Picked` and highlights the parts with an emissive `Material.Clone()` (put back on clear or dispose, and never over a variant chosen meanwhile). It never polls: `↻` reads the scene again. Viewer: `inspector=1`. |
 | Viewer status line | The same numbers (with `GPU n ms (pass ms, ...)`), plus `IBL ready` when the requested HDR is in use and the latest diagnostic | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready`, `[1-9] draws` and `fps`. |
 | `node tools/bench/gpu-bench.mjs <wwwroot> --gpu real\|swiftshader [--uncapped] [--precise] [--seconds N] [--shots dir]` | A Markdown table of fps, C#/JS ms, GPU ms and GPU ms per pass per scenario (forest, lake, night, helmet, many lights) | Run `npm ci --prefix tests/visual` first. Check `uptime`, because a load above about 20 (a Render Fidelity run, for example) invalidates the numbers. |
@@ -115,9 +117,10 @@ Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/example
   frame limit: forest 163, night 164, 260 lights 499, DamagedHelmet 289. The forest is bound by C# (5.9 ms), not the
   GPU. Details in `docs/PLAN-MARKET-EVALUATION.md`.
 - **Throughput on a phone (Galaxy A51, Mali-G72 MP3, Chrome 158, full-screen canvas at the default pixel ratio cap of 2,
-  822x1300).** DamagedHelmet 9 fps (GPU 117 ms: opaque 35, SSAO and output 61), forest of 20 trees 10 fps, the
-  8-light demo 4 fps (opaque 150). Before C21 the opaque pass alone took 1 to 2 s on the same phone. SSAO is the
-  largest cost left (`ao=0` gives the helmet 16 fps).
+  822x1300, a warm phone).** DamagedHelmet 13 fps (GPU 71 ms: opaque 36, ambient occlusion 14 at half resolution,
+  output 9), forest of 20 trees 15 fps, the 8-light demo 9 fps (opaque 78). Before C21 the opaque pass alone took 1 to
+  2 s; before C22 full-resolution SSAO cost 55 to 60 ms in the output pass (helmet 10 fps). `ao=0` gives the helmet
+  16 fps, `aoq=low` 14. A cool phone runs the same scenes about 1.5 times faster: compare builds interleaved.
 
 ## 3. Debugging
 
@@ -232,7 +235,12 @@ Work from the outside in.
    that never runs counts: Mali sizes registers for the largest path, so remove a path (`for (...; k < 0u; ...)`) rather
    than trusting a runtime branch, and check that every optional path sits behind a `ShaderFeatures` bit. A `discard`
    anywhere in a pipeline turns off early depth testing there. `dpr=` caps the pixel ratio (`MaxPixelRatio`, default 2).
-   C21 in `docs/PLAN-GRAPHICS.md` has the measured table.
+   C21 in `docs/PLAN-GRAPHICS.md` has the measured table. Ambient occlusion has its own pass (`ambient occlusion` in
+   the timings): `aoq=` picks `AmbientOcclusionQuality` (`Automatic` halves it on mobile adapters, recognised from the
+   adapter description by `OcclusionSettings.IsMobileAdapter`). A hitch when a light or a debug view turns on is a
+   pipeline compile: `PipelineCompilations` (overlay row "Pipelines") says how long and whether it ran in the background.
+   Shader edits through `shaders=` change the WGSL, so Chrome's pipeline cache misses: use a unique comment in the
+   module to measure a cold compile (C22).
 10. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
    `dotnet test` in Debug and Release.

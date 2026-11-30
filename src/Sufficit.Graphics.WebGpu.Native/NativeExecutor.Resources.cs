@@ -8,10 +8,6 @@ internal sealed partial class NativeExecutor
     private readonly List<GpuTexture?> _textures = [];
     private readonly List<BindGroup?> _materials = [];
     private readonly List<GpuMesh?> _meshes = [];
-    private readonly List<RenderPipeline?> _pipelines = [];
-    // The arguments of each scene pipeline, kept to compile it again when the scene's shader features change.
-    private readonly List<(bool Blend, bool Cull, string Topology, bool Mask, string? Label, bool Overdraw, uint Features)?> _pipelineArgs = [];
-    private uint? _sceneFeatures;
     private readonly Dictionary<TextureFormat, RenderPipeline> _mipPipelines = [];
     private Sampler? _mipSampler;
 
@@ -143,55 +139,6 @@ internal sealed partial class NativeExecutor
         _bindGroup0 = null;
     }
 
-    /// <summary>Main and mirror pipelines for one C# pipeline key.</summary>
-    /// <remarks><paramref name="overdraw"/>: the Overdraw debug view (C# recreates every pipeline with it): add one per shaded fragment, no depth test.
-    /// <paramref name="features"/>: the material's shader features (ShaderFeatures); the main pipeline is compiled once the
-    /// first packet gives the scene's (header word 41), and again whenever they change. Mirror pipelines keep every feature.</remarks>
-    internal void CreatePipeline(int id, bool blend, bool cull, string topology, bool mask, string? label = null, bool overdraw = false,
-        uint features = uint.MaxValue)
-    {
-        CreateReflectionPipeline(id, blend, cull, topology);
-        while (_pipelineArgs.Count <= id) _pipelineArgs.Add(null);
-        _pipelineArgs[id] = (blend, cull, topology, mask, label, overdraw, features);
-        if (_sceneFeatures is { } scene) BuildPipeline(id, scene);
-    }
-
-    // Compiles every scene pipeline again when the scene's shader features change (lights added, shadows or a debug view
-    // turned on): rare, and never per frame.
-    private void SceneFeatures(uint scene)
-    {
-        if (_sceneFeatures == scene) return;
-        _sceneFeatures = scene;
-        for (var id = 0; id < _pipelineArgs.Count; id++)
-            if (_pipelineArgs[id] is not null) BuildPipeline(id, scene);
-    }
-
-    private void BuildPipeline(int id, uint scene)
-    {
-        var (blend, cull, topology, mask, label, overdraw, features) = _pipelineArgs[id]!.Value;
-        // Alpha-to-coverage needs MSAA: the executor knows its sample count, C# only flags masked materials.
-        var coverage = mask && _samples > 1;
-        Put(_pipelines, id, _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
-        {
-            Label = label ?? default(WGPURefText),
-            Layout = _pipelineLayout,
-            Vertex = new() { Module = _module, EntryPoint = "vs", Buffers = VertexLayout() },
-            Fragment = new FragmentState
-            {
-                Module = _module, EntryPoint = "fs",
-                Constants = [new ConstantEntry("alphaToCoverage", coverage ? 1 : 0), new ConstantEntry("features", features | scene)],
-                Targets = [new() { Format = Hdr, Blend = overdraw ? AddBlend : blend ? AlphaBlend : null }]
-            },
-            Primitive = Primitive(topology, cull, FrontFace.CCW),
-            DepthStencil = new DepthStencilState
-            {
-                Format = _depthFormat, DepthWriteEnabled = blend || overdraw ? OptionalBool.False : OptionalBool.True,
-                DepthCompare = overdraw ? CompareFunction.Always : _depthCompare
-            },
-            Multisample = new() { Count = (uint)_samples, AlphaToCoverageEnabled = coverage }
-        }));
-    }
-
     private static BlendState AlphaBlend => new()
     {
         Color = new() { SrcFactor = BlendFactor.SrcAlpha, DstFactor = BlendFactor.OneMinusSrcAlpha },
@@ -225,6 +172,7 @@ internal sealed partial class NativeExecutor
             mesh.Index.Destroy();
         }
         foreach (var texture in _textures) texture?.Texture.Destroy();
-        _textures.Clear(); _materials.Clear(); _meshes.Clear(); _pipelines.Clear(); _pipelineArgs.Clear(); _reflectionPipelines.Clear();
+        _textures.Clear(); _materials.Clear(); _meshes.Clear(); _reflectionPipelines.Clear();
+        ClearPipelines();
     }
 }

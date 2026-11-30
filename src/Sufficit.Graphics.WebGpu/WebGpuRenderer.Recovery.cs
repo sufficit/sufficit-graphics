@@ -38,6 +38,8 @@ public sealed partial class WebGpuRenderer
                 {
                     await _executor.RecoverAsync();
                     _maxTextureDimension = await _executor.MaxTextureDimensionAsync();
+                    _mobileGpu = await IsMobileAsync(_executor);
+                    if (_frame is { } frame) frame.MobileGpu = _mobileGpu;
                     // Everything is uploaded again by the next frame: resources from the first id, the environment, every slot.
                     (_uploaded, _uploadedEnvironment, _appliedEnvironment) = (default, null, null);
                     Report(DeviceRecovery.Restored(WebGpuDiagnosticSource.Browser, loss, attempt));

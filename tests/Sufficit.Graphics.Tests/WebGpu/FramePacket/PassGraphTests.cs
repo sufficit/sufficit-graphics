@@ -21,15 +21,17 @@ public class PassGraphTests
         var passes = p.Passes;
         var kinds = passes.Select(e => (RenderPassKind)e[1]).ToArray();
         var shadows = p.ShadowPasses;
-        // Cascades, spot, point faces; then the tint passes and their copy; the mirror; opaque; copy; transparent; bloom; output.
+        // Cascades, spot, point faces; then the tint passes and their copy; the mirror; opaque; copy; transparent; bloom;
+        // ambient occlusion; output.
         Assert.All(kinds[..p.Header(21)], k => Assert.Equal(RenderPassKind.CascadeShadow, k));
         Assert.Equal(RenderPassKind.SpotShadow, kinds[p.Header(21)]);
         Assert.All(kinds[(p.Header(21) + p.Header(27))..shadows], k => Assert.Equal(RenderPassKind.PointShadow, k));
         var tint = passes.Count(e => e[1] == (uint)RenderPassKind.TransmissiveShadow && e[0] == PassGraph.DrawPass);
         Assert.Equal(p.Header(33), tint);
         Assert.Equal([RenderPassKind.TransmissiveShadow, RenderPassKind.Reflection, RenderPassKind.Opaque, RenderPassKind.SceneCopy,
-            RenderPassKind.Transparent, RenderPassKind.Bloom, RenderPassKind.Output], kinds[(shadows + tint)..]);
-        Assert.Equal([PassGraph.CopyTint, PassGraph.DrawPass, PassGraph.DrawPass, PassGraph.CopyScene, PassGraph.DrawPass, PassGraph.Bloom, PassGraph.Output],
+            RenderPassKind.Transparent, RenderPassKind.Bloom, RenderPassKind.AmbientOcclusion, RenderPassKind.Output], kinds[(shadows + tint)..]);
+        Assert.Equal([PassGraph.CopyTint, PassGraph.DrawPass, PassGraph.DrawPass, PassGraph.CopyScene, PassGraph.DrawPass, PassGraph.Bloom, PassGraph.Occlusion,
+            PassGraph.Output],
             passes[(shadows + tint)..].Select(e => e[0]).ToArray());
 
         // Draw slices cover each list exactly once, in order.
@@ -50,7 +52,7 @@ public class PassGraphTests
     [Fact]
     public void AnOpaqueSceneWithoutBloomIsShadowsOpaqueAndOutput()
     {
-        var p = Frame(TestScenes.Box(), new SceneLighting { Environment = null, Bloom = 0 });
+        var p = Frame(TestScenes.Box(), new SceneLighting { Environment = null, Bloom = 0, AmbientOcclusion = 0 });
         var passes = p.Passes;
         Assert.Equal([PassGraph.DrawPass, PassGraph.DrawPass, PassGraph.DrawPass, PassGraph.DrawPass, PassGraph.Output], passes.Select(e => e[0]).ToArray());
         var opaque = passes[^2];

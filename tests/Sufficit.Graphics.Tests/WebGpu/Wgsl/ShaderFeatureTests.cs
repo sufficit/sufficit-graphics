@@ -59,6 +59,20 @@ public class ShaderFeatureTests
     }
 
     [Fact]
+    public void HiddenLocalLightsAreLikelyFeatures()
+    {
+        // C22: header word 42 names the scene bits that may turn on, so the executors compile them ahead of time.
+        var box = TestScenes.Box();
+        Assert.Equal(0u, LikelyWord(box, new SceneLighting()));
+        box.Nodes[0].AddChild(new Node("lamp") { Visible = false, Light = new Light { Kind = LightKind.Point, Intensity = 20, Range = 8 } });
+        Assert.Equal(0u, SceneWord(box, new SceneLighting()));
+        Assert.Equal((uint)(ShaderFeatures.LocalLights | ShaderFeatures.LocalShadows), LikelyWord(box, new SceneLighting()));
+        Assert.Equal((uint)ShaderFeatures.LocalLights, LikelyWord(box, new SceneLighting { Shadows = false }));
+        Assert.Equal((uint)ShaderFeatures.LocalLights, LikelyWord(box, new SceneLighting { PointShadows = 0 }));
+        Assert.Equal(43, FrameBuilder.HeaderWords);
+    }
+
+    [Fact]
     public void EveryBitHasItsWgslConstantAndIsUsed()
     {
         var scene = WgslShaders.Scene;
@@ -72,9 +86,13 @@ public class ShaderFeatureTests
         }
     }
 
-    private static uint SceneWord(Scene scene, SceneLighting lighting)
+    private static uint SceneWord(Scene scene, SceneLighting lighting) => Word(scene, lighting, 41);
+
+    private static uint LikelyWord(Scene scene, SceneLighting lighting) => Word(scene, lighting, 42);
+
+    private static uint Word(Scene scene, SceneLighting lighting, int word)
     {
         var frame = new FrameBuilder(scene, new GpuResources(scene, scene.Water), scene);
-        return (uint)new PacketReader(frame.Build(new OrbitCamera { Radius = 9, Beta = 1.15f }, 1.4f, lighting)).Header(41);
+        return (uint)new PacketReader(frame.Build(new OrbitCamera { Radius = 9, Beta = 1.15f }, 1.4f, lighting)).Header(word);
     }
 }

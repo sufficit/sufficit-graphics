@@ -8,7 +8,8 @@ namespace Sufficit.Graphics.WebGpu;
 /// the severity and the wording. Kinds: <c>shader-error</c>, <c>shader-warning</c>, <c>shader-info</c> (message, module
 /// in detail, line and column), <c>validation</c>, <c>out-of-memory</c>, <c>internal</c> (uncaptured errors),
 /// <c>device-lost</c> (reason in detail), <c>texture</c> (texture id, MIME type in detail), <c>frame</c> and
-/// <c>sync-frames</c>.
+/// <c>sync-frames</c>. The <c>pipelines</c> fact (a compile time, not a problem) goes to
+/// <see cref="WebGpuRenderer.PipelineCompilations"/> instead.
 /// </summary>
 internal static class BrowserDiagnosticFacts
 {

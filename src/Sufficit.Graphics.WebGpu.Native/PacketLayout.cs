@@ -45,11 +45,16 @@ internal readonly record struct PacketLayout
         (GraphEntries, GraphEntrySize) = Header > 40 ? ((int)words[39], (int)words[40]) : (0, 0);
         // Header word 41 (when the header has it): the scene's shader features; without it, every feature.
         SceneFeatures = Header > 41 ? words[41] : uint.MaxValue;
+        // Header word 42: scene features that may turn on soon; their pipelines are compiled in the background.
+        LikelyFeatures = Header > 42 ? words[42] : 0;
         Length = GraphOffset + GraphEntries * GraphEntrySize * 4;
     }
 
     /// <summary>Shader features of the scene (header word 41), or-ed into every scene pipeline's <c>features</c> constant.</summary>
     internal uint SceneFeatures { get; }
+
+    /// <summary>Scene features that may turn on (header word 42): the executor prepares those pipelines ahead of time.</summary>
+    internal uint LikelyFeatures { get; }
 
     /// <summary>Pass graph entries and words per entry (header words 39 and 40).</summary>
     internal int GraphEntries { get; }

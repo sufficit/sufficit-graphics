@@ -13,7 +13,7 @@ internal sealed partial class NativeExecutor
     {
         var words = MemoryMarshal.Cast<byte, uint>(packet);
         var p = new PacketLayout(words);
-        SceneFeatures(p.SceneFeatures);
+        SceneFeatures(p.SceneFeatures, p.LikelyFeatures);
         ShadowTargets(p.CascadeLayers, p.PointFaceSize, p.PointLayers, p.SpotSize, p.SpotLayers);
         EnsureGlobals((ulong)p.Globals * 4);
         _queue.WriteBuffer(_globalsBuffer, 0, packet.Slice(p.Header * 4, p.Globals * 4));
@@ -81,7 +81,7 @@ internal sealed partial class NativeExecutor
         Draws = p.Draws + p.ShadowDraws + p.ReflectionDraws + p.Waters + (p.TintLayers > 0 ? p.TintDraws : 0);
     }
 
-    // The output pass: fog, ambient occlusion, bloom composite and tone mapping into the output texture.
+    // The output pass: fog, ambient occlusion (from the occlusion target), bloom composite and tone mapping into the output texture.
     private void OutputPass(CommandEncoder encoder, TextureView hdrView)
     {
         var target2 = _target!;
@@ -96,7 +96,7 @@ internal sealed partial class NativeExecutor
             _device.CreateBindGroup(new BindGroupDescriptor
             {
                 Layout = _outputPipeline.GetBindGroupLayout(1),
-                Entries = [Entry(0, hdrView), Entry(1, target2.Depth.CreateView()), Entry(2, Level(target2.Bloom, 0, 0))]
+                Entries = [Entry(0, hdrView), Entry(1, target2.Depth.CreateView()), Entry(2, Level(target2.Bloom, 0, 0)), Entry(3, (_occlusion ?? _occlusionStandIn).CreateView())]
             })];
         var output = BeginPass(encoder, RenderPassKind.Output, new RenderPassDescriptor
         {
@@ -135,6 +135,6 @@ internal sealed partial class NativeExecutor
         if (_globalsBuffer.GetSize() >= size) return;
         _globalsBuffer.Destroy();
         _globalsBuffer = CreateBuffer(size, BufferUsage.Uniform | BufferUsage.CopyDst);
-        (_bindGroup0, _outputGroup) = (null, null);
+        (_bindGroup0, _outputGroup, _occlusionGroup) = (null, null, null);
     }
 }

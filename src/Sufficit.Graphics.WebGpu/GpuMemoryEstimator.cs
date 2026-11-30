@@ -34,7 +34,7 @@ internal sealed class GpuMemoryEstimator
             buffers += Math.Max(16, resources.MorphDeltas.Count * 4L);
         }
         if (frame is not null) buffers += (long)frame.SlotCapacity * FrameBuilder.ObjectWords * 4;
-        return new GpuMemory(textures, meshes, buffers, RenderTargets(width, height, samples), ShadowMaps(frame, cascadeSize), environment);
+        return new GpuMemory(textures, meshes, buffers, RenderTargets(width, height, samples, (int)(frame?.OcclusionScale ?? 0)), ShadowMaps(frame, cascadeSize), environment);
     }
 
     /// <summary>The specular cube with its roughness mips and the BRDF LUT, both half-float RGBA.</summary>
@@ -45,8 +45,9 @@ internal sealed class GpuMemoryEstimator
     internal const long NoEnvironmentBytes = 6 * 8 + 8;
 
     // Port of the executors' resize: depth, MSAA colour, HDR, the opaque copy with every mip, the half-size reflection and
-    // its depth, and the half-size bloom chain (six levels at most).
-    internal static long RenderTargets(int width, int height, int samples)
+    // its depth, the half-size bloom chain (six levels at most) and, when the last frame had ambient occlusion, its rg16float
+    // target at the frame's resolution divisor.
+    internal static long RenderTargets(int width, int height, int samples, int occlusionScale = 0)
     {
         if (width <= 0 || height <= 0) return 0;
         long w = width, h = height, s = samples > 1 ? 4 : 1;
@@ -54,7 +55,8 @@ internal sealed class GpuMemoryEstimator
         var (bw, bh) = (Math.Max(1, w >> 1), Math.Max(1, h >> 1));
         var bloomLevels = Math.Min(6, (int)Math.Floor(Math.Log2(Math.Max(bw, bh))) + 1);
         return w * h * 4 * s + (s > 1 ? w * h * 8 * s : 0) + w * h * 8 + TextureFootprint.MipChain(w, h, 0, 8) + rw * rh * (8 + 4)
-            + TextureFootprint.MipChain(bw, bh, bloomLevels, 8);
+            + TextureFootprint.MipChain(bw, bh, bloomLevels, 8)
+            + (occlusionScale > 0 ? (w + occlusionScale - 1) / occlusionScale * ((h + occlusionScale - 1) / occlusionScale) * 4 : 0);
     }
 
     // The arrays the executors hold (shadowTargets and tintTargets, sized from the packet header): cascade layers at the

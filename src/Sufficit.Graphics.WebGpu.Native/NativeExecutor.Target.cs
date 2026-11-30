@@ -13,6 +13,8 @@ internal sealed partial class NativeExecutor
         var (w, h) = ((uint)Math.Max(1, width), (uint)Math.Max(1, height));
         if (_target is { } current && current.Width == w && current.Height == h) return;
         _target?.Destroy();
+        // The occlusion target follows the output size; the next occlusion pass allocates it again.
+        ReleaseOcclusion();
         var samples = (uint)_samples;
         // Sampled by the water shader (thickness behind the surface) through a read-only depth attachment.
         var depth = CreateTexture(w, h, 1, _depthFormat, TextureUsage.RenderAttachment | TextureUsage.TextureBinding, samples: samples);

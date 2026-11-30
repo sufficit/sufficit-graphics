@@ -5,7 +5,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// the packet. The executors walk this list instead of hard-coding each pass: a draw step names its attachments (target
 /// and layer, load and store), the bind group roles, the pipeline table and the slice of a draw list it replays, so a new
 /// pass that draws with existing targets and pipelines needs no executor code. Steps that are not draw lists (the
-/// opaque-scene copy, the tint copy, the bloom chain and the output composite) are named operations.
+/// opaque-scene copy, the tint copy, the bloom chain, the ambient occlusion and the output composite) are named operations.
 /// </summary>
 internal sealed class PassGraph
 {
@@ -18,7 +18,7 @@ internal sealed class PassGraph
     internal const int EntryWords = 18;
 
     /// <summary>Operations (word 0).</summary>
-    internal const uint DrawPass = 0, CopyScene = 1, CopyTint = 2, Bloom = 3, Output = 4;
+    internal const uint DrawPass = 0, CopyScene = 1, CopyTint = 2, Bloom = 3, Output = 4, Occlusion = 5;
 
     /// <summary>Colour targets (word 2): none, the scene HDR (through MSAA when the executor multisamples), the mirror, a tint layer.</summary>
     internal const uint NoTarget = 0, SceneColor = 1, MirrorColor = 2, TintLayer = 3;
@@ -57,10 +57,11 @@ internal sealed class PassGraph
 
     /// <summary>
     /// Describes the frame: every shadow pass, the tint passes and their copy, the mirror, the opaque pass, the copy and the
-    /// pass after it when something refracts, bloom and the output, in the order the executors submit them.
+    /// pass after it when something refracts, bloom, the ambient occlusion and the output, in the order the executors submit
+    /// them. <paramref name="occlusionScale"/> is the occlusion target's resolution divisor (the argument; 0: no pass).
     /// </summary>
     internal void Build(ShadowPasses shadows, TintPasses tint, bool mirror, int mirrorDraws, int opaqueDraws, int draws, bool split,
-        bool water, bool rain, uint bloomMips)
+        bool water, bool rain, uint bloomMips, uint occlusionScale = 0)
     {
         _words.Clear();
         var first = 0u;
@@ -98,6 +99,7 @@ internal sealed class PassGraph
                 ScenePipelines, MainDraws, (uint)opaqueDraws, (uint)(draws - opaqueDraws), (water ? Water : 0) | (rain ? Rain : 0), 0);
         }
         if (bloomMips > 0) Add(Bloom, RenderPassKind.Bloom, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, bloomMips);
+        if (occlusionScale > 0) Add(Occlusion, RenderPassKind.AmbientOcclusion, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, occlusionScale);
         Add(Output, RenderPassKind.Output, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 

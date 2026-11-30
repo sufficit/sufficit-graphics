@@ -17,7 +17,7 @@ public class GpuTimingTests
     [Fact]
     public void TheHeaderAsksForTimingOnlyWhenTheBuilderDoes()
     {
-        Assert.Equal(42, FrameBuilder.HeaderWords);
+        Assert.Equal(43, FrameBuilder.HeaderWords);
         var on = Packet(timing: true);
         var off = Packet(timing: false);
         Assert.Equal(1, new PacketReader(on).Header(38));

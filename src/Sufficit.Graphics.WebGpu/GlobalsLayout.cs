@@ -36,7 +36,7 @@ internal static class GlobalsLayout
         ("cascades", $"array<mat4x4f, {FrameBuilder.MaxCascades}>", Mat4 * FrameBuilder.MaxCascades, "light projection per shadow cascade"),
         ("cascadeInfo", $"array<vec4f, {FrameBuilder.MaxCascades}>", Vec4 * FrameBuilder.MaxCascades,
             "x far split (distance from the camera), y normal offset (m), z blend band (m)"),
-        ("ao", "vec4f", Vec4, "ambient occlusion: x strength, y radius (m)"),
+        ("ao", "vec4f", Vec4, "ambient occlusion: x strength, y radius (m), z resolution divisor of the occlusion target, w samples per pixel (0: no occlusion pass)"),
         ("bloom", "vec4f", Vec4, "x intensity, y threshold (linear luminance), z knee (fraction of the threshold), w scatter"),
         ("pointShadowParams", "vec4f", Vec4, "x shadowed point lights, z texel (1 / face size), w texel width per metre from the light"),
         ("pointShadows", $"array<mat4x4f, {FrameBuilder.MaxPointShadows * 6}>", Mat4 * FrameBuilder.MaxPointShadows * 6,

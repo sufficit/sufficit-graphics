@@ -11,7 +11,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
 {
     /// <summary>Writes one globals block for a view.</summary>
     internal void Write(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, ShadowSetup shadow,
-        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows)
+        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows, (uint Scale, uint Samples) occlusion)
     {
         var lights = frameLights.Directional;
         PacketWords.Write(g.Slice(GlobalsLayout.ViewProj, 16), viewProj);
@@ -54,7 +54,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
         var cascades = enabled ? shadow.Matrices.Length : 0;
         if (enabled) PacketWords.Write(g.Slice(GlobalsLayout.ShadowViewProj, 16), shadow.Matrices[0]);
         Set(g, GlobalsLayout.ShadowParams, new Vector4(lighting.ShadowBias, cascades, 1f / lighting.ShadowMapSize, enabled ? 1 : 0));
-        Set(g, GlobalsLayout.Ao, new Vector4(lighting.AmbientOcclusion, lighting.AmbientOcclusionRadius, 0, 0));
+        Set(g, GlobalsLayout.Ao, new Vector4(lighting.AmbientOcclusion, lighting.AmbientOcclusionRadius, occlusion.Scale, occlusion.Samples));
         Set(g, GlobalsLayout.Bloom, new Vector4(lighting.Bloom, lighting.BloomThreshold, .5f, lighting.BloomScatter));
         for (var i = 0; i < cascades; i++)
         {

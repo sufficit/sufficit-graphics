@@ -107,7 +107,10 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   registers for the largest path whether it runs or not, and a loop that never ran made every pixel 3x slower on a
   Mali-G72 (C21). Material bits come from `ShaderFeatureSet.Of` (pipeline key), scene bits from header word 41. A
   clear bit must only remove code that would have had no effect; never use `discard` outside the `F_MASK` and
-  `F_CLIP_PLANE` paths (it turns off early depth testing on tile-based GPUs).
+  `F_CLIP_PLANE` paths (it turns off early depth testing on tile-based GPUs). Scene pipelines are compiled per value of
+  the scene bits (a variant); after the first frame of a load, new variants compile asynchronously while frames keep
+  drawing, and header word 42 names likely bits to prepare ahead of time (C22). Never compile a scene pipeline
+  synchronously in a frame outside that first one (offscreen native `Render` excepted: it must return the exact frame).
 
 ## .NET pitfalls
 
@@ -142,7 +145,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   validation errors.
 - Viewer query options: `demo=live|forest|lake|night|lights|glass` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `variant=<name|index>`, `annotations=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
-  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, `wireframe`, `overdraw`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `inspector=1` (the `<SceneInspector>` panel), `shaders=<url>` (WGSL hot reload from `<url>/<name>.wgsl`), `gputiming=0` (no timestamp queries), `budget=<MiB>` (memory budget diagnostic), `labels=1` (GPU object labels and pass debug groups), `dpr=<n>` (largest pixel ratio, 0 for the screen's; default 2), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
+  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, `wireframe`, `overdraw`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `inspector=1` (the `<SceneInspector>` panel), `shaders=<url>` (WGSL hot reload from `<url>/<name>.wgsl`), `gputiming=0` (no timestamp queries), `budget=<MiB>` (memory budget diagnostic), `labels=1` (GPU object labels and pass debug groups), `dpr=<n>` (largest pixel ratio, 0 for the screen's; default 2), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `aoq=automatic|high|medium|low`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, resident and released GPU resources, packet size, the C#/JS time per frame and, with
   timestamp queries, `GPU n ms (pass ms, ...)`.
 - Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--shots <dir>]` prints

@@ -1,8 +1,10 @@
-// Purpose: water and planar-reflection resources for the Sufficit.Graphics WebGPU executor (C# decides; this only builds GPU objects).
+// Purpose: water, planar-reflection, bloom and ambient-occlusion resources for the Sufficit.Graphics WebGPU executor (C# decides; this only builds GPU objects).
 // Usage: imported by sufficit-graphics-webgpu.js.
-// Last modified: 2026-11-30 (the mirror pass is a generic pass of the pass graph)
+// Last modified: 2026-11-30 (ambient occlusion pass at a resolution decided in C#)
 
 const HDR = "rgba16float";
+// Ambient occlusion target: occlusion in red, the distance from the camera to the surface in green.
+const OCCLUSION = "rg16float";
 
 export function initWater(x, options) {
   const device = x.device;
@@ -151,4 +153,40 @@ export function bloomPasses(x, encoder, mips) {
   run(x.bloomDown, x.hdr.createView(), x.hdr.width, x.hdr.height, level(0), true, false);
   for (let i = 1; i < levels; i++) run(x.bloomDown, level(i - 1), ...size(i - 1), level(i), false, false);
   for (let i = levels - 1; i > 0; i--) run(x.bloomUp, level(i), ...size(i), level(i - 1), false, true);
+}
+
+// Ambient occlusion: C# decides whether it runs, its resolution divisor (pass graph argument) and its samples (globals);
+// the executor keeps an rg16float target of that size (occlusion, surface distance) that the output pass reads.
+export function initOcclusion(x, options) {
+  const device = x.device;
+  const module = device.createShaderModule({ code: options.shaders.occlusion });
+  x.watchShader(module, "occlusion");
+  x.occlusionPipeline = device.createRenderPipeline({ layout: "auto", vertex: { module, entryPoint: "vsOcclusion" },
+    fragment: { module, entryPoint: "fsOcclusion", targets: [{ format: OCCLUSION }] } });
+  x.occlusionStandIn = device.createTexture({ size: [1, 1], format: OCCLUSION, usage: GPUTextureUsage.TEXTURE_BINDING });
+  x.occlusion = null;
+}
+
+// The target is sized from the canvas and the divisor; a new one rebuilds the output group, which binds it.
+export function occlusionTarget(x, scale) {
+  const [w, h] = [Math.max(1, Math.ceil(x.hdr.width / scale)), Math.max(1, Math.ceil(x.hdr.height / scale))];
+  if (x.occlusion && x.occlusion.width === w && x.occlusion.height === h) return x.occlusion;
+  x.occlusion?.destroy();
+  x.occlusion = x.device.createTexture({ size: [w, h], format: OCCLUSION, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+  x.occlusionGroup = null; x.outputGroup = null;
+  return x.occlusion;
+}
+
+export function occlusionPass(x, encoder, scale) {
+  const target = occlusionTarget(x, Math.max(1, scale));
+  x.occlusionGroup ??= [
+    x.device.createBindGroup({ layout: x.occlusionPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: x.globalsBuffer } }] }),
+    x.device.createBindGroup({ layout: x.occlusionPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: x.depth.createView() }] })];
+  const pass = x.beginPass(encoder, x.kinds.ambientOcclusion, { colorAttachments: [{ view: target.createView(), clearValue: { r: 1, g: 0, b: 0, a: 0 },
+    loadOp: "clear", storeOp: "store" }] });
+  pass.setPipeline(x.occlusionPipeline);
+  pass.setBindGroup(0, x.occlusionGroup[0]);
+  pass.setBindGroup(1, x.occlusionGroup[1]);
+  pass.draw(3);
+  pass.end();
 }

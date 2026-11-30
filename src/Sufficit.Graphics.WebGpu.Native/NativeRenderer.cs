@@ -62,6 +62,19 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     /// browser renderer (<see cref="WebGpuDiagnosticCode"/>) and <see cref="WebGpuDiagnosticSource.Native"/>.
     /// </summary>
     public IReadOnlyList<WebGpuDiagnostic> Diagnostics => _log.Recent;
+
+    /// <summary>
+    /// The last scene pipeline compilations (at most eight, oldest first): one per shader-feature variant, with its time.
+    /// A window (<see cref="Present"/>) compiles new variants in the background and keeps drawing, and prepares the
+    /// variants the scene is likely to need; an offscreen <see cref="Render"/> compiles a missing variant before drawing.
+    /// </summary>
+    public IReadOnlyList<PipelineCompilation> PipelineCompilations => _compilations.Recent;
+
+    // Compile times outlive executors replaced by device recovery or a shader reload.
+    private readonly PipelineCompileLog _compilations = new();
+
+    // Tests: offscreen frames that behave like a window's (background compilation, likely variants prepared).
+    internal bool AsyncPipelines { get; set; }
     /// <summary>
     /// Raised on the first occurrence of each distinct diagnostic, on the thread that rendered (device loss may arrive on
     /// another thread).
@@ -138,7 +151,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
         var resources = new GpuResources(drawn, scene.Water, WebGpuRenderer.DebugGeometryOf(Lighting.DebugView));
-        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming };
+        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming, MobileGpu = OcclusionSettings.IsMobileAdapter(Adapter) };
         frame.Sync();
         _uploaded = default;
         Scoped(() => UploadPending(resources));
@@ -196,6 +209,8 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     {
         using var activity = WebGpuTelemetry.Source.StartActivity("graphics.render");
         byte[] pixels = [];
+        // An offscreen frame is exactly the one asked for: a pipeline variant that is not ready compiles before drawing.
+        _executor.ExactPipelines = !AsyncPipelines;
         Frame(width, height, seconds, () => pixels = _executor.ReadOutput());
         return new RenderedImage(Math.Max(1, width), Math.Max(1, height), pixels);
     }

@@ -86,7 +86,10 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             Shaders = WgslSources.Resolve(null, options.SampleCount)
         }, callbacks);
         var executor = new BlazorExecutorChannel(module, handle);
-        return new WebGpuRenderer(executor, callbacks, options, id) { _maxTextureDimension = await executor.MaxTextureDimensionAsync() };
+        return new WebGpuRenderer(executor, callbacks, options, id)
+        {
+            _maxTextureDimension = await executor.MaxTextureDimensionAsync(), _mobileGpu = await IsMobileAsync(executor)
+        };
     }
 
     /// <summary>
@@ -120,7 +123,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
         var resources = new GpuResources(drawn, scene.Water, DebugGeometryOf(Lighting.DebugView));
-        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming };
+        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming, MobileGpu = _mobileGpu };
         frame.Sync();
         _uploaded = default;
         await UploadPendingAsync(resources);
@@ -150,6 +153,12 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
 
     /// <summary>The most recent distinct diagnostics, oldest first, with their repeat counts (at most 64).</summary>
     public IReadOnlyList<WebGpuDiagnostic> Diagnostics => _callbacks.Value.Log.Recent;
+
+    /// <summary>
+    /// The last scene pipeline compilations (at most eight, oldest first): one per shader-feature variant, with its time and
+    /// whether it compiled in the background while frames kept drawing. Also the <c>graphics.pipelines.compile</c> histogram.
+    /// </summary>
+    public IReadOnlyList<PipelineCompilation> PipelineCompilations => _callbacks.Value.Compilations.Recent;
 
     internal void Report(WebGpuDiagnostic diagnostic) => _callbacks.Value.Log.Report(diagnostic);
 

@@ -24,6 +24,10 @@ internal static class WebGpuTelemetry
     /// <summary>Bytes of textures (encoded), vertex streams and indices uploaded.</summary>
     internal static Counter<long> UploadBytes { get; } = Meter.CreateCounter<long>("graphics.uploads.bytes", "By", "Texture, vertex and index bytes uploaded.");
 
+    /// <summary>Time to compile the scene pipelines of a shader-feature variant, tagged <c>background</c> (see <see cref="PipelineCompilation"/>).</summary>
+    internal static Histogram<double> PipelineCompile { get; } = Meter.CreateHistogram<double>("graphics.pipelines.compile", "ms",
+        "Time to compile the scene pipelines of a shader-feature variant.");
+
     /// <summary>Diagnostics reported, repeats included, tagged with their code.</summary>
     internal static Counter<long> Diagnostics { get; } = Meter.CreateCounter<long>("graphics.diagnostics", null, "Renderer diagnostics, by code.");
 

@@ -30,6 +30,7 @@ internal sealed partial class NativeExecutor
                     break;
                 case G.Bloom: BloomPasses(encoder, (int)words[o + 17]); break;
                 case G.Output: OutputPass(encoder, hdrView); break;
+                case G.Occlusion: OcclusionPass(encoder, words[o + 17]); break;
             }
         }
     }

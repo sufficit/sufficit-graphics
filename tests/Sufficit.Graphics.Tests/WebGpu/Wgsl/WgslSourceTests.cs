@@ -26,7 +26,7 @@ public partial class WgslSourceTests
         "where", "with", "writeonly", "yield",
     ];
 
-    public static TheoryData<string> Shaders => new() { "scene", "water", "water-ms", "rain", "output", "output-ms", "equirect", "prefilter", "mipmap", "bloom", "present" };
+    public static TheoryData<string> Shaders => new() { "scene", "water", "water-ms", "rain", "output", "output-ms", "equirect", "prefilter", "mipmap", "bloom", "occlusion", "occlusion-ms", "present" };
 
     private static string Source(string name) => name switch
     {
@@ -39,6 +39,8 @@ public partial class WgslSourceTests
         "equirect" => WgslShaders.Equirect,
         "prefilter" => WgslShaders.Prefilter,
         "bloom" => WgslShaders.Bloom,
+        "occlusion" => WgslShaders.OcclusionPass(false),
+        "occlusion-ms" => WgslShaders.OcclusionPass(true),
         "present" => Sufficit.Graphics.WebGpu.Native.NativeExecutor.PresentWgsl,
         _ => WgslShaders.Mipmap
     };

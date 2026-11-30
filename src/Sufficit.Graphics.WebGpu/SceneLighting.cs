@@ -52,6 +52,12 @@ public sealed class SceneLighting
     public float AmbientOcclusion { get; set; } = .6f;
     /// <summary>World radius sampled by the ambient occlusion, in metres.</summary>
     public float AmbientOcclusionRadius { get; set; } = .6f;
+    /// <summary>
+    /// Resolution and sample count of the ambient occlusion pass. <see cref="AmbientOcclusionQuality.Automatic"/> (the
+    /// default) renders it at half resolution on mobile GPUs, where it cost more than the whole opaque pass, and at full
+    /// resolution elsewhere.
+    /// </summary>
+    public AmbientOcclusionQuality AmbientOcclusionQuality { get; set; }
     /// <summary>Cascades for directional-light shadows (1 to 4).</summary>
     public int ShadowCascades { get; set; } = 3;
     /// <summary>

@@ -141,6 +141,7 @@ internal sealed partial class NativeExecutor : IDisposable
         _defaultSampler = CreateSampler(FilterMode.Linear, AddressMode.Repeat, AddressMode.Repeat);
         InitWater();
         InitBloom();
+        InitOcclusion();
         // Shadow map formats decided by C#: cascades and local (spot and point) lights; one solid and one masked pipeline each.
         (_cascadeFormat, _localFormat) = (GpuEnums.TextureFormatOf(FrameBuilder.CascadeShadowFormat), GpuEnums.TextureFormatOf(FrameBuilder.LocalShadowFormat));
         _cascadePipelines = [ShadowPipeline("vsShadow", null, _cascadeFormat), ShadowPipeline("vsShadowMasked", "fsShadowMasked", _cascadeFormat)];
@@ -187,6 +188,8 @@ internal sealed partial class NativeExecutor : IDisposable
         Clear();
         _target?.Destroy();
         _target = null;
+        ReleaseOcclusion();
+        _occlusionStandIn.Destroy();
         foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _spotShadowMap, _shadowStandIn, _tintMap }) texture?.Destroy();
         foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals,
             _localLightBuffer, _clusterBuffer, _tintBuffer, _resolveBuffer })

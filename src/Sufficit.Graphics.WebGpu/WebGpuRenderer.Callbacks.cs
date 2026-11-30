@@ -12,6 +12,9 @@ public sealed partial class WebGpuRenderer
         // Lives with the callbacks so that reports arriving before the renderer object exists are kept.
         internal DiagnosticLog Log { get; } = new();
 
+        // Pipeline compile times reported by the executor (the "pipelines" fact): not diagnostics, nothing went wrong.
+        internal PipelineCompileLog Compilations { get; } = new();
+
         /// <summary>Advances the application and returns the frame packet.</summary>
         /// <param name="seconds">Elapsed time.</param>
         /// <param name="width">Canvas width in pixels.</param>
@@ -66,6 +69,11 @@ public sealed partial class WebGpuRenderer
         [JSInvokable]
         public void OnDiagnostic(string kind, string? message, string? detail = null, int resource = -1, int line = 0, int column = 0, int count = 1)
         {
+            if (kind == "pipelines")
+            {
+                Compilations.Record(message, detail, line, column);
+                return;
+            }
             Log.Report(BrowserDiagnosticFacts.From(kind, message, detail, resource, line, column), count);
             if (kind == "device-lost") Owner?.DeviceLost();
         }

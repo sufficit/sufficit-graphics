@@ -33,6 +33,10 @@
                         <span></span><span>textures @Mib(m.Textures) · meshes @Mib(m.Meshes) · buffers @Mib(m.Buffers)</span>
                         <span></span><span>targets @Mib(m.RenderTargets) · shadows @Mib(m.ShadowMaps) · environment @Mib(m.Environment)</span>
                     }
+                    @if (Renderer.PipelineCompilations is [.., var compiled])
+                    {
+                        <span>Pipelines</span><span>@compiled</span>
+                    }
                 }
                 @if (ShowControls)
                 {

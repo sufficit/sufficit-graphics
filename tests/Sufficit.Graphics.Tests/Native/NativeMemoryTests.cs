@@ -17,7 +17,8 @@ public class NativeMemoryTests(ITestOutputHelper output)
         renderer.Render(96, 64, .1);
         var memory = renderer.Memory;
         output.WriteLine(memory.ToString());
-        Assert.Equal(GpuMemoryEstimator.RenderTargets(96, 64, 1), memory.RenderTargets);
+        // The default ambient occlusion runs at full resolution on a desktop adapter (lavapipe, WARP, Metal).
+        Assert.Equal(GpuMemoryEstimator.RenderTargets(96, 64, 1, occlusionScale: 1), memory.RenderTargets);
         Assert.Equal(GpuMemoryEstimator.EnvironmentBytes(EnvironmentUpload.Prepare(renderer.Lighting.Environment!)), memory.Environment);
         Assert.True(memory.Meshes > 0 && memory.Buffers > 0 && memory.ShadowMaps > 1024L * 1024 * 4 * 2);
         renderer.Render(192, 128, .1);

@@ -57,8 +57,10 @@ public class GpuMemoryTests
         var box = scene.Nodes[0].Mesh!.Primitives[0];
         Assert.Equal(box.VertexCount * 104L + box.Indices!.Length * 4L, memory.Meshes);
         Assert.True(memory.Buffers > (long)frame.SlotCapacity * FrameBuilder.ObjectWords * 4);
-        // Depth and colour at 4 samples, the resolved HDR target, the opaque copy, the half-size mirror and bloom.
-        var targets = 100 * 50 * (4 * 4 + 8 * 4 + 8) + TextureFootprint.MipChain(100, 50, 0, 8) + 50 * 25 * 12 + TextureFootprint.MipChain(50, 25, 6, 8);
+        // Depth and colour at 4 samples, the resolved HDR target, the opaque copy, the half-size mirror, bloom and the
+        // full-resolution ambient occlusion target (rg16float).
+        var targets = 100 * 50 * (4 * 4 + 8 * 4 + 8) + TextureFootprint.MipChain(100, 50, 0, 8) + 50 * 25 * 12 + TextureFootprint.MipChain(50, 25, 6, 8)
+            + 100 * 50 * 4;
         Assert.Equal(targets, memory.RenderTargets);
         // The default sun casts into four 2048 cascade layers in 16 bits; without spot or point lights their arrays are
         // never allocated.

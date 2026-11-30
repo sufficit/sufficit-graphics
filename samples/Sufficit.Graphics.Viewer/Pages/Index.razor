@@ -266,6 +266,9 @@
         }
         if (float.TryParse(_query.GetValueOrDefault("ao"), System.Globalization.CultureInfo.InvariantCulture, out var occlusion))
             renderer.Lighting.AmbientOcclusion = occlusion;
+        // aoq=automatic|high|medium|low (AmbientOcclusionQuality).
+        if (Enum.TryParse<AmbientOcclusionQuality>(_query.GetValueOrDefault("aoq"), true, out var occlusionQuality))
+            renderer.Lighting.AmbientOcclusionQuality = occlusionQuality;
         // Cost experiments: shadows=0, tshadows=0 (transmissive), pshadows=, sshadows=, cascades=, smap=, bloom=.
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         if (_query.GetValueOrDefault("shadows") == "0") renderer.Lighting.Shadows = false;

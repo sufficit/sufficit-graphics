@@ -33,7 +33,10 @@ public sealed partial class WebGpuRenderer
         // The executor may report diagnostics while it starts: the renderer must be findable before create() returns.
         var api = await WorkerExecutorInterop.Create(canvas, ExecutorOptionsJson.Write(options, id), id);
         var executor = new WorkerExecutorChannel(api);
-        return new WebGpuRenderer(executor, callbacks, options, id) { _maxTextureDimension = await executor.MaxTextureDimensionAsync() };
+        return new WebGpuRenderer(executor, callbacks, options, id)
+        {
+            _maxTextureDimension = await executor.MaxTextureDimensionAsync(), _mobileGpu = await IsMobileAsync(executor)
+        };
     }
 
     /// <summary>Reports the drawing size of a canvas without layout, in CSS pixels, and its pixel ratio.</summary>

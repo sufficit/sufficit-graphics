@@ -18,7 +18,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed class FrameBuilder
 {
-    internal const int HeaderWords = 42, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
+    internal const int HeaderWords = 43, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
 
     /// <inheritdoc cref="FrameLights.MaxLights" />
     internal const int MaxLights = FrameLights.MaxLights;
@@ -124,6 +124,12 @@ internal sealed class FrameBuilder
 
     /// <summary>Ask the executor to time every render pass (header word 38); it does so only when its device has timestamp queries.</summary>
     internal bool GpuTiming { get; set; }
+
+    /// <summary>The adapter is a mobile, tile-based GPU (<see cref="OcclusionSettings.IsMobileAdapter"/>): automatic qualities step down.</summary>
+    internal bool MobileGpu { get; set; }
+
+    /// <summary>Resolution divisor of the last frame's ambient occlusion target (0: the frame had no occlusion pass).</summary>
+    internal uint OcclusionScale { get; private set; }
 
     /// <summary>Clusters of the last frame (for tests and diagnostics).</summary>
     internal LightClusters Clusters => _lights.Clusters;
@@ -237,8 +243,10 @@ internal sealed class FrameBuilder
         var (shadowDraws, shadowCounts, passMatrices, tint, residency) = (shadows.Draws, shadows.Counts, shadows.Matrices, _tint, _residency);
         var split = water.Count > 0 || transmissive;
         var bloomMips = lighting.Bloom > 0 ? 6u : 0u;
+        var occlusion = OcclusionSettings.Of(lighting, MobileGpu);
+        OcclusionScale = occlusion.Scale;
         _graph.Build(shadows, tint, reflection.Enabled, reflection.Draws.Count / DrawWords, opaqueDraws, draws.Count / DrawWords, split, water.Count > 0,
-            RainDrops(_scene.Source.Weather.Rain) > 0, bloomMips);
+            RainDrops(_scene.Source.Weather.Rain) > 0, bloomMips, occlusion.Scale);
         var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;
         var words = Packet(HeaderWords + GlobalWords + reflectionGlobals + passMatrices.Count * 16 + shadowCounts.Count + runs.Count * 2 + objectCount * ObjectWords + joints.Count * 16
             + weights.Count + instances.Count + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words
@@ -256,7 +264,9 @@ internal sealed class FrameBuilder
         // size, 37 tint table size, 38 GPU timing requested (1: time every render pass with timestamp queries when the device
         // has them; see GpuTimings), 39 pass graph entries, 40 pass graph entry size (see PassGraph), 41 scene shader features
         // (ShaderFeatures bits or-ed into the features constant of every scene pipeline; the executor compiles its scene
-        // pipelines again when the word changes). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
+        // pipelines again when the word changes), 42 likely scene shader features (bits that may turn on soon, such as local
+        // lights that are hidden now: the executor compiles the pipelines of [41] | [42] in the background, so turning
+        // them on swaps pipelines instead of compiling them in that frame). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
         // draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the next [27] render spot layer
         // i - [21], the others point-shadow layer i - [21] - [27]. The local lights and the clusters follow the water; each is
         // sent only when it changed (0: keep the copy). The tint section comes last, only when [33] > 0: one [36]-word entry
@@ -275,15 +285,15 @@ internal sealed class FrameBuilder
             (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)tint.Layers, (uint)residency.Tint.Size,
             (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u, (uint)_graph.Count, PassGraph.EntryWords,
             (uint)ShaderFeatureSet.OfScene(_lights.Local.Count, residency.Points.Layers > 0 || residency.Spots.Layers > 0, residency.Tint.Size > 0,
-                lighting.DebugView));
+                lighting.DebugView), (uint)ShaderFeatureSet.Likely(_scene.Lights, lighting));
         LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count + tint.Draws;
         var shadowsDrawn = shadows.CascadesDrawn;
-        _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows);
+        _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion);
         var offset = HeaderWords + GlobalWords;
         if (reflection.Enabled)
         {
             var mirrored = words.Slice(offset, GlobalWords);
-            _globals.Write(mirrored, reflection.ViewProj, reflection.Eye, lighting, shadow, shadowsDrawn, pointShadows, spotShadows);
+            _globals.Write(mirrored, reflection.ViewProj, reflection.Eye, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion);
             // Keep only what is above the water (a few centimetres of overlap hide the seam at the shore).
             Set(mirrored, GlobalsLayout.ClipPlane, new Vector4(0, 1, 0, -reflection.Level + .05f));
             _lights.WriteClusterGlobals(mirrored, clustered: false);

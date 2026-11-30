@@ -748,7 +748,82 @@ Published as a separate MIT repository so it can be shared publicly.
   - Limitations: turning on a scene feature (the first local light, local shadows, transmissive shadows, a debug view)
     compiles the scene pipelines again on that frame, a visible hitch on a phone; scenes with many distinct feature
     sets compile more pipelines at load. `MaxPixelRatio` is browser-only (the native renderer renders at the size it is
-    given).
+    given). C22 removes the compile hitch.
+- [x] C22. Mobile ambient occlusion and pipeline compile hitches (2026-11-30), the two items C21 left open. Same phone
+  and method as C21 (Galaxy A51, Mali-G72 MP3, Chrome 158, CDP over `adb`, full-screen canvas 822x1300 at the default
+  pixel ratio cap of 2); builds compared interleaved, because the phone runs about 1.5 times slower once warm.
+  - Ambient occlusion is a pass of its own (`RenderPassKind.AmbientOcclusion`, pass graph operation `Occlusion` whose
+    argument is the resolution divisor) into an `rg16float` target: occlusion in red, the surface's view depth in green.
+    The `occlusion` WGSL module (new in `WgslSources`) is the former output-pass code with a sample count from the
+    globals (`ao.z` divisor, `ao.w` samples; 0 means no pass). The output pass reads the target: a load at full
+    resolution; below it the four nearest texels bilinearly, and only where their view depths differ by more than 5%
+    (an edge in the footprint) also weighted by the distance to this pixel's depth, so contact shadows do not leak across
+    silhouettes. View depth comes from the last row of the inverse matrix (four products). C# decides everything:
+    `SceneLighting.AmbientOcclusionQuality` (`High`: full resolution, 12 samples; `Medium`: half, 12; `Low`: half, 6;
+    `Automatic`, the default: `Medium` on mobile adapters, `High` elsewhere). `OcclusionSettings.IsMobileAdapter` reads
+    the adapter description the executor reports (ARM, Mali, Qualcomm, Adreno, Imagination, PowerVR), asked once at
+    creation and after device recovery. A raw debug view or a strength of 0 sends no pass. The memory estimate counts the
+    target. Viewer: `aoq=`. Both executors and the worker host (which builds the same executor) run it.
+  - Upsampling variants on the phone (DamagedHelmet, output pass ms through `shaders=` hot reload, same session): nearest
+    texel 7.6, plain bilinear 8.9, depth-weighted with world positions 11.0, depth-weighted with the view depth 10.4,
+    edge-only depth weighting (kept) 9.0. The occlusion pass at half resolution: 13.6 ms with 12 samples, 7.7 with 6;
+    at full resolution 46 ms.
+  - Phone, `main` (`008e905`) against C22, default options, GPU ms per frame and fps (warm phone):
+
+    | Scene | Before | After |
+    |---|---|---|
+    | DamagedHelmet | 115 ms (opaque 34, output with SSAO 58.5), 10 fps | 71 ms (opaque 36, occlusion 13.6, output 8.8), 13 fps |
+    | forest, 20 trees | 93 ms (output 54), 10 fps | 64 ms (occlusion 11.7, output 8.9), 15 fps |
+    | lights (8 lights, spot and point shadows) | 146 ms (output 53), 6 fps | 113 ms (occlusion 10.2, output 8.7), 9 fps |
+    | DamagedHelmet, `aoq=low` | | 69 ms (occlusion 7.7, output 9.3), 14 fps |
+    | DamagedHelmet, `ao=0` | | 62 ms (output 6.9), 16 fps |
+
+    On a cool phone (start of the session) `main` ran the helmet at 15 to 16 fps (output 37 ms) and at 29 to 31 fps with
+    `ao=0`.
+  - Desktop, `tools/bench/gpu-bench.mjs --gpu real --uncapped` on the AMD RDNA 2 integrated GPU at 1280x720 (default
+    `High`, so desktop quality is unchanged): DamagedHelmet output 3.61 ms before, occlusion 2.82 plus output 0.65 after
+    (155 fps both); `aoq=medium` 1.14 plus 0.71 (210 fps), `aoq=low` 0.66 plus 0.70 (233 fps), `ao=0` 282 fps. Night: output
+    13.65 ms before, 11.01 plus occlusion 2.99 after (the output shader lost the occlusion code). Other scenes within noise.
+  - Quality: the twelve visual regression scenarios stay at a mean difference of 0.00 (SwiftShader is not a mobile adapter,
+    so `Automatic` is `High`; full-resolution occlusion through the target is identical to 8 bits). Against `High` on five
+    scenes with occlusion (forest, glass, alpha cutout, helmet, lights at 640x520): `Medium` 0.12 to 0.88 mean (alpha
+    cutout 0.88, helmet 0.38), `Low` 0.18 to 1.29. Zoomed crops of the cutout panels and the helmet show the same contact
+    shadows, slightly smoother noise and no halo at silhouettes; the goldens were not updated.
+  - Pipeline compile hitch. Scene pipelines are kept per variant of the scene's shader features (header word 41). The
+    first packet of a load compiles its variant before drawing, as before; afterwards a new value compiles with
+    `createRenderPipelineAsync` (natively `Device.CreateRenderPipelineAsync`, collected after Dawn's events each frame)
+    while frames keep drawing with the pipelines in use, or with the smallest ready variant that includes the new bits
+    (a set bit only adds code without effect), and swaps in when every pipeline is ready. Up to four variants stay, so
+    switching back is immediate. New header word 42 (`HeaderWords` 43) has the likely bits, decided in C#
+    (`ShaderFeatureSet.Likely`): local lights when the scene has a point or spot light, visible or not, and local shadows
+    when such a light can get a shadow budget; the executors compile `[41] | [42]` in the background after the load, so
+    turning such a light on swaps pipelines. A native offscreen `Render` compiles a missing variant synchronously (it must
+    return exactly the frame asked for); a window (`Present`) behaves like the browser. Compile times:
+    `WebGpuRenderer.PipelineCompilations`, `NativeRenderer.PipelineCompilations` (`PipelineCompilation`: features,
+    pipelines, ms, background), the `graphics.pipelines.compile` histogram and a "Pipelines" row in the expanded
+    `<WebGpuDiagnostics>`; the JS executor sends them as the `pipelines` fact, which is not a diagnostic.
+  - Hitch on the phone: DamagedHelmet, the overlay's debug-view picker switched between `BaseColor` and `None`, worst
+    `requestAnimationFrame` interval in the 4 s after the switch. Chrome caches compiled pipelines across sessions, so
+    each run loads a scene module with a unique comment (`shaders=`) to measure a cold compile. `main`: 433, 217 and
+    600 ms on the first switch to `BaseColor` (steady frame 117 ms), 216 to 233 ms on every switch back. C22: 167, 150
+    and 117 ms on the first switch (steady frame 83 ms, never more than two frames), 150 ms back; the background compile
+    of the debug variant took 861 ms. A later switch without any compilation once took 366 ms, as `main` did (350 ms):
+    that is not a pipeline compile. Natively on lavapipe a hidden point light's variant compiled in the background in
+    15 ms, and the frame that turned it on compiled nothing and matched an exact render byte for byte.
+  - Evidence: `OcclusionPassTests` (divisor and samples per quality and adapter, no pass for raw views, the fidelity preset
+    or strength 0, adapter recognition, memory), `ShaderFeatureTests.HiddenLocalLightsAreLikelyFeatures`,
+    `NativePipelineVariantTests` (offscreen exactness, background preparation), `PassGraphTests`, `GpuMemoryTests`,
+    `NativeMemoryTests`, `WgslSourceTests` (the `occlusion` module, single and multisampled), `PacketGoldenTests`
+    regenerated (every packet 76 bytes longer, header word 42 and the occlusion entry, or 4 where the frame has no
+    occlusion; nothing else changed). Unit tier
+    921 passed in Debug and Release (`FrameAllocationTests` included); Gpu and Samples 100 passed, 9 skipped (8 Blender
+    and the RenderDoc test) in Debug and Release on lavapipe, with the DamagedHelmet parity test; visual regression
+    twelve of twelve at 0.00.
+  - Limitations: switching a debug view on draws the shaded scene for the frames its variant compiles (under a second on
+    the phone); debug views and transmissive tint are not prepared ahead of time. In the browser the time reported for the
+    first variant of a load only covers the `createRenderPipeline` calls (Chrome compiles in the GPU process). `Automatic` decides from the adapter
+    name only; a fast mobile GPU or a 4K desktop canvas keep the default of their class. The half-resolution pass still
+    reads 17 depth texels per pixel; a depth mip or view-space samples would cut it further on the phone.
 
 ## Evidence (2026-11-28)
 
