@@ -196,11 +196,12 @@ dotnet run --project tools/Sufficit.Graphics.Cli -- convert character.fbx charac
 The [viewer](https://sufficit.github.io/sufficit-graphics/) uses the native WebGPU renderer; a
 browser without a WebGPU adapter gets an explanation instead of an image.
 
-Fidelity is measured, not claimed. Over the 85 scenarios of the Khronos glTF Render Fidelity suite,
+Fidelity is measured, not claimed. Over the 86 scenarios of the Khronos glTF Render Fidelity suite,
 scored against the Blender Cycles path-traced goldens (RMS colour distance in dB, lower is closer),
-the renderer averages -16.85. That is close to, and still behind, Babylon.js (-17.50), model-viewer
-on three.js (-17.55), the glTF Sample Viewer (-17.60) and Filament (-18.24). The largest gaps are
-missing features (a second UV set, sheen textures). Per-scenario numbers are in
+the renderer averages -18.45, ahead of Filament (-18.22), the glTF Sample Viewer (-17.57), Babylon.js
+(-17.47) and model-viewer on three.js (-17.43), each over its own scenario set. The largest remaining
+gaps are where the path tracer differs by construction: thin-film colour on the iridescence scenes and
+ray-traced occlusion in deep creases (SciFiHelmet). Per-scenario numbers are in
 [FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md); the method is in the
 [renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md).
 
