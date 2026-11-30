@@ -43,7 +43,8 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   `renderer.EnvironmentReady` turns true once its irradiance and prefiltered cube are in use.
 - **Desktop, server and tests.** `Sufficit.Graphics.WebGpu.Native` runs the same frame packet and WGSL on Dawn:
   `NativeRenderer.Create()` (or `TryCreate`), then `Load(scene)`, then `Render(w, h).SavePng(path)`. On Linux it needs
-  `libc++1` and `libunwind`.
+  `libc++1` and `libunwind`. KTX2 textures need the `Sufficit.Graphics.WebGpu.Native.Ktx2` package and
+  `new NativeRendererOptions().UseKtx2()`; WebP works out of the box.
 - **FBX and USD.** Use `Sufficit.Graphics.Formats.Blender` or `sufficit-graphics convert`; it needs Blender 4.2 or
   later on the machine.
 

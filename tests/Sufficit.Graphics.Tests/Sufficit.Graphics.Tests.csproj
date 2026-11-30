@@ -18,6 +18,7 @@
     <ProjectReference Include="../../src/Sufficit.Graphics.Physics/Sufficit.Graphics.Physics.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu/Sufficit.Graphics.WebGpu.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu.Native/Sufficit.Graphics.WebGpu.Native.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu.Native.Ktx2/Sufficit.Graphics.WebGpu.Native.Ktx2.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

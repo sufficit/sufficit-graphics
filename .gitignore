@@ -8,3 +8,5 @@ publish/
 TestResults/
 # Basis transcoder: downloaded at restore from a pinned commit, see Sufficit.Graphics.WebGpu.csproj
 src/Sufficit.Graphics.WebGpu/wwwroot/basis/
+# Basis transcoder (WASI build) for the native KTX2 package: downloaded at restore, see its csproj
+src/Sufficit.Graphics.WebGpu.Native.Ktx2/basis/

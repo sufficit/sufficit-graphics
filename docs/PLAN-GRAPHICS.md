@@ -53,8 +53,9 @@ Published as a separate MIT repository so it can be shared publicly.
   - [ ] C13c5. Windowed presentation: a surface and swap chain (Silk.NET windowing or SDL), a frame loop, orbit input
     and animation playback. The executor already renders a frame per call, so only the target changes.
   - [ ] C13c6. Validate on Windows (Direct3D 12) and macOS (Metal). Only Linux Vulkan was run (RADV and lavapipe).
-  - [ ] C13c7. Native texture decoding beyond PNG, JPEG, BMP and TGA: WebP (the browser decodes it; StbImageSharp does
-    not) and KTX2 with C13d.
+  - [x] C13c7. Native texture decoding beyond PNG, JPEG, BMP and TGA: WebP through a managed decoder
+    (Sdcb.SimdCodecs.Webp, MIT) and KTX2 through the upstream Basis transcoder in the new package
+    `Sufficit.Graphics.WebGpu.Native.Ktx2` (`NativeRendererOptions.UseKtx2()`). See the C13c7 evidence.
   - [ ] C13c8. Report upstream that WebGPUSharp 0.5.8 never delivers Dawn's uncaptured-error callback (error scopes
     work). Move to a released fix when one exists.
   - [ ] C13c9. Give the viewer canvas an integer CSS height (it is 441 pixels in 440.81 CSS pixels), so browser
@@ -501,8 +502,34 @@ Published as a separate MIT repository so it can be shared publicly.
   - CI installs libc++, libunwind and lavapipe (best effort), checks that Dawn's dependencies resolve, and the GPU tests
     render there on the CPU: the test step went from 1 s to 14 s.
   - On their first CI runs, the GPU tests caught executor changes made on main that the native port did not have yet:
-    the spot-shadow array and the extension texture units 7 to 16. Both are mirrored now. Natively, KTX2 textures are
+    the spot-shadow array and the extension texture units 7 to 16. Both are mirrored now. Natively, KTX2 textures were
     drawn white with a message until C13c7.
+  - C13c7 (2026-11-29, native WebP and KTX2):
+    - WebP: `TextureDecoder` reads the format from the bytes (`RIFF....WEBP`) and decodes with Sdcb.SimdCodecs.Webp
+      2.1.0 (MIT, pure managed, lossy, lossless and alpha); everything else still goes to StbImageSharp. ImageSharp
+      was ruled out (Six Labors split licence), SkiaSharp and the libwebp bindings for their native binaries.
+    - KTX2: the same Basis Universal release and commit as the browser (`v2_50`, `9bebe16`), but its WASI build
+      (`python/basisu_py/wasm/basisu_transcoder_module_st.wasm`, a plain C API instead of Emscripten's bindings, 64-bit
+      memory). The project downloads it at restore, verifies its SHA-256 and embeds it unmodified; it is not committed.
+      It runs in Wasmtime 50.0.1 (Apache-2.0 WITH LLVM-exception, Bytecode Alliance), whose NuGet package carries the
+      runtime for win, linux and osx on x64 and arm64, so the same code runs on every desktop OS. Alternatives: no
+      official native transcoder exists on NuGet; `BasisUniversal.Native` is an unofficial single-author build;
+      `Ktx2.NET` ships no macOS binary; a managed port of ETC1S and UASTC would be thousands of lines to maintain.
+    - Wasmtime adds about 25 MB per platform, so KTX2 lives in its own package and the native package only defines
+      `IKtx2Transcoder`. Without it a KTX2 texture is drawn white and the message names the package. The CLI `render`
+      enables it.
+    - The executor ports `createKtx2Texture`: the device asks for the compressed-format features of the C# table that
+      the adapter has, KTX2 goes to the first one (BC7 on RADV and lavapipe; ASTC or ETC2 elsewhere) when the base level
+      is a whole number of 4x4 blocks, otherwise to RGBA8; every level is uploaded, and a single RGBA8 level gets its
+      mips on the GPU.
+    - Khronos ChronographWatch (PNG, KTX2 with ETC1S and UASTC plus Zstandard, and WebP variants), CLI at 640x440 on
+      RADV against the PNG variant: KTX2 mean 0.31 and 0.16% of pixels off, WebP 0.04 and 0.00%, KTX2 without the
+      transcoder 11.32 and 8.17% (white textures). Load 775 ms for KTX2 against 716 ms for PNG. The test at 320x220:
+      KTX2 0.43 (BC7) and 0.39 (RGBA8), WebP 0.03, the same on RADV and lavapipe.
+    - Tests: WebP lossless round trip (exact, with alpha) and lossy, PNG still through Stb, invalid KTX2 rejected,
+      transcoder pinned to the browser commit, every level of an ETC1S and a UASTC file to RGBA8 (matching the source
+      PNG) and to BC7, and the three GPU comparisons above. The sample-based ones skip without
+      `tests/samples/fetch-samples.sh`, which now downloads ChronographWatch.
 
 ## Decisions
 

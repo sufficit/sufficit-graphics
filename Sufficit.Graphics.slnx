@@ -10,6 +10,7 @@
     <Project Path="src/Sufficit.Graphics.Physics/Sufficit.Graphics.Physics.csproj" />
     <Project Path="src/Sufficit.Graphics.WebGpu/Sufficit.Graphics.WebGpu.csproj" />
     <Project Path="src/Sufficit.Graphics.WebGpu.Native/Sufficit.Graphics.WebGpu.Native.csproj" />
+    <Project Path="src/Sufficit.Graphics.WebGpu.Native.Ktx2/Sufficit.Graphics.WebGpu.Native.Ktx2.csproj" />
     <Project Path="src/Sufficit.Graphics/Sufficit.Graphics.csproj" />
   </Folder>
   <Folder Name="/tests/">

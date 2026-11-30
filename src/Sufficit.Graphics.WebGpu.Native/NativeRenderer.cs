@@ -31,14 +31,18 @@ public sealed partial class NativeRenderer : IDisposable
         Adapter = string.Join(" | ", new[] { info.Vendor, info.Architecture, info.Device, info.Description, info.BackendType.ToString() }
             .Where(part => !string.IsNullOrWhiteSpace(part)));
         var messages = _messages;
+        // Compressed texture formats are optional features: ask for the ones of the C# table the adapter has (KTX2).
+        var features = CompressedTextureFormat.Preferred.Select(f => GpuEnums.FeatureOf(f.Feature)).Where(adapter.HasFeature).Distinct().ToArray();
         _device = adapter.RequestDeviceSync(new DeviceDescriptor
         {
+            RequiredFeatures = features,
             DeviceLostCallback = (reason, message) => messages.Add($"Device lost ({reason}): {System.Text.Encoding.UTF8.GetString(message)}")
         });
         Lighting.ShadowMapSize = options.ShadowMapSize;
         NativeExecutor? executor = null;
         Scoped(() => executor = new NativeExecutor(_device, options.SampleCount, options.ShadowMapSize, _messages));
         _executor = executor!;
+        _executor.Ktx2Transcoder = options.Ktx2Transcoder;
     }
 
     /// <summary>Adapter description: vendor, architecture, device, driver and backend.</summary>

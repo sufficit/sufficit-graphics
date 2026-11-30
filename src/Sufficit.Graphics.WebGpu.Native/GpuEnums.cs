@@ -41,4 +41,22 @@ internal static class GpuEnums
         33648 => AddressMode.MirrorRepeat,
         _ => AddressMode.Repeat
     };
+
+    /// <summary>WebGPU feature names of the compressed texture formats (see <see cref="CompressedTextureFormat"/>).</summary>
+    internal static FeatureName FeatureOf(string feature) => feature switch
+    {
+        "texture-compression-bc" => FeatureName.TextureCompressionBC,
+        "texture-compression-astc" => FeatureName.TextureCompressionASTC,
+        "texture-compression-etc2" => FeatureName.TextureCompressionETC2,
+        _ => throw new NotSupportedException($"Feature {feature} is not mapped.")
+    };
+
+    /// <summary>Compressed texture formats of <see cref="CompressedTextureFormat"/>, plain or sRGB.</summary>
+    internal static TextureFormat CompressedFormatOf(string format, bool srgb) => format switch
+    {
+        "bc7-rgba-unorm" => srgb ? TextureFormat.BC7RGBAUnormSrgb : TextureFormat.BC7RGBAUnorm,
+        "astc-4x4-unorm" => srgb ? TextureFormat.ASTC4x4UnormSrgb : TextureFormat.ASTC4x4Unorm,
+        "etc2-rgba8unorm" => srgb ? TextureFormat.ETC2RGBA8UnormSrgb : TextureFormat.ETC2RGBA8Unorm,
+        _ => throw new NotSupportedException($"Compressed format {format} is not mapped.")
+    };
 }

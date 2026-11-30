@@ -1,4 +1,3 @@
-using StbImageSharp;
 using WebGpuSharp;
 using Buffer = WebGpuSharp.Buffer;
 
@@ -13,29 +12,23 @@ internal sealed partial class NativeExecutor
     private readonly Dictionary<TextureFormat, RenderPipeline> _mipPipelines = [];
     private Sampler? _mipSampler;
 
-    /// <summary>Decodes an encoded image (PNG, JPEG, BMP, TGA), uploads it with a full mip chain and its sampler.</summary>
+    /// <summary>
+    /// Decodes an encoded image (PNG, JPEG, BMP, TGA, WebP) or transcodes a KTX2 file, uploads it with a full mip chain and
+    /// creates its sampler.
+    /// </summary>
     internal void CreateTexture(int id, ReadOnlySpan<byte> data, string mime, bool srgb, int wrapS, int wrapT, bool nearest)
     {
-        ImageResult image;
+        Texture texture;
         try
         {
-            // KTX2 needs the Basis transcoder, which only the browser executor loads so far (C13c7).
-            if (mime == "image/ktx2") throw new NotSupportedException("KTX2 is not transcoded by the native executor yet");
-            image = ImageResult.FromMemory(data.ToArray(), ColorComponents.RedGreenBlueAlpha);
+            texture = mime == "image/ktx2" ? CreateKtx2(data, srgb) : CreateBitmapTexture(data, srgb);
         }
         catch (Exception e)
         {
-            // One unreadable texture must not stop the scene (WebP, KTX2): it is drawn white and the reason is recorded.
+            // One unreadable texture must not stop the scene: it is drawn white and the reason is recorded.
             _messages.Add($"Texture {id} ({mime}) could not be created: {e.Message}");
-            image = new ImageResult { Width = 1, Height = 1, Data = [255, 255, 255, 255], Comp = ColorComponents.RedGreenBlueAlpha };
+            texture = Upload(1, 1, [255, 255, 255, 255], srgb);
         }
-        var (width, height) = ((uint)image.Width, (uint)image.Height);
-        var levels = (uint)Math.Floor(Math.Log2(Math.Max(width, height))) + 1;
-        var format = srgb ? TextureFormat.RGBA8UnormSrgb : TextureFormat.RGBA8Unorm;
-        var texture = CreateTexture(width, height, 1, format, TextureUsage.TextureBinding | TextureUsage.CopyDst | TextureUsage.RenderAttachment, levels);
-        _queue.WriteTexture(new TexelCopyTextureInfo { Texture = texture }, image.Data, new TexelCopyBufferLayout { BytesPerRow = width * 4, RowsPerImage = height },
-            new Extent3D(width, height, 1));
-        Mipmaps(texture, format, levels);
         var filter = nearest ? FilterMode.Nearest : FilterMode.Linear;
         var descriptor = new SamplerDescriptor
         {
@@ -43,6 +36,24 @@ internal sealed partial class NativeExecutor
             MipmapFilter = MipmapFilterMode.Linear, MaxAnisotropy = (ushort)(nearest ? 1 : 8)
         };
         Put(_textures, id, new GpuTexture(texture, texture.CreateView(), _device.CreateSampler(ref descriptor)!));
+    }
+
+    private Texture CreateBitmapTexture(ReadOnlySpan<byte> data, bool srgb)
+    {
+        var (width, height, rgba) = TextureDecoder.Decode(data);
+        return Upload((uint)width, (uint)height, rgba, srgb);
+    }
+
+    // RGBA8 base level, then the mip chain on the GPU.
+    private Texture Upload(uint width, uint height, byte[] rgba, bool srgb)
+    {
+        var levels = (uint)Math.Floor(Math.Log2(Math.Max(width, height))) + 1;
+        var format = srgb ? TextureFormat.RGBA8UnormSrgb : TextureFormat.RGBA8Unorm;
+        var texture = CreateTexture(width, height, 1, format, TextureUsage.TextureBinding | TextureUsage.CopyDst | TextureUsage.RenderAttachment, levels);
+        _queue.WriteTexture(new TexelCopyTextureInfo { Texture = texture }, rgba, new TexelCopyBufferLayout { BytesPerRow = width * 4, RowsPerImage = height },
+            new Extent3D(width, height, 1));
+        Mipmaps(texture, format, levels);
+        return texture;
     }
 
     // Box-filters each level from the previous one with the C# mipmap shader (one pass per level and layer).

@@ -13,4 +13,9 @@ public sealed class NativeRendererOptions
     public bool HighPerformance { get; set; } = true;
     /// <summary>Ask for the CPU fallback adapter (SwiftShader) when the Dawn build provides one.</summary>
     public bool ForceFallbackAdapter { get; set; }
+    /// <summary>
+    /// Transcoder for KTX2 / Basis Universal textures. <c>UseKtx2()</c> from the package
+    /// <c>Sufficit.Graphics.WebGpu.Native.Ktx2</c> sets it; without one they are drawn white with a message.
+    /// </summary>
+    public IKtx2Transcoder? Ktx2Transcoder { get; set; }
 }

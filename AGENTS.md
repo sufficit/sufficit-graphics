@@ -30,10 +30,12 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   words, test counts. When every checkpoint of a plan is done, move it to
   `docs/activities/YYYYMMDDHHmm-<description>.md`, update links and delete the plan.
 - Scripts start with an English header: `Purpose`, `Usage`, `Last modified`.
-- The Basis Universal transcoder (KTX2 textures) is the one third-party binary the WebGPU package ships. It is not in
-  the repository: `Sufficit.Graphics.WebGpu.csproj` downloads it at restore from a pinned upstream commit and verifies
-  its SHA-256 (`wwwroot/basis/`, git-ignored). Updating it means changing the commit, both hashes and
-  `THIRD-PARTY-NOTICES.md` together; `CompressedTextureTests` checks that they agree. A build that says the transcoder
+- The Basis Universal transcoder (KTX2 textures) is the one third-party binary the packages ship. It is not in
+  the repository: `Sufficit.Graphics.WebGpu.csproj` downloads its browser build at restore from a pinned upstream commit
+  and verifies its SHA-256 (`wwwroot/basis/`, git-ignored); `Sufficit.Graphics.WebGpu.Native.Ktx2.csproj` does the same
+  with its WASI build from the same commit (`basis/`, git-ignored) and embeds it, run in Wasmtime. Updating it means
+  changing the commit, every hash and `THIRD-PARTY-NOTICES.md` together; `CompressedTextureTests` and
+  `NativeTextureDecodingTests` check that they agree. A build that says the transcoder
   was downloaded after `wwwroot` was read only needs to run again.
 - Do not commit third-party binaries:
   - Render Fidelity goldens, HDR environments and Quaternius packs stay local or are linked.
@@ -137,6 +139,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   forces Mesa's CPU lavapipe. `NativeRenderer.Messages` lists WGSL and validation errors (error scopes; Dawn's
   uncaptured-error callback does not reach managed code). GPU tests pass without rendering when there is no adapter;
   `SUFFICIT_GRAPHICS_MODELS=<dir with DamagedHelmet.glb>` enables the parity test against the browser golden.
+  WebP is decoded natively by a managed decoder; KTX2 needs `Sufficit.Graphics.WebGpu.Native.Ktx2`
+  (`new NativeRendererOptions().UseKtx2()`), otherwise those textures are white with a message naming the package.
 - On the maintainer's Linux desktop Chrome, WebGPU has no adapter by default, so the viewer shows the "no usable
   graphics adapter" panel there. Real-GPU validation uses the benchmark tool above, which starts Chrome with a Vulkan
   adapter.

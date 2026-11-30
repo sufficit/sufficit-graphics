@@ -9,6 +9,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Dawn binaries (win, linux, osx; x64 and arm64) come from this package; nothing native is committed. -->
+    <PackageReference Include="Sdcb.SimdCodecs.Webp" Version="2.1.0" />
     <PackageReference Include="WebGPUSharp" Version="0.5.8" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
   </ItemGroup>

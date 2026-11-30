@@ -2,6 +2,7 @@
 # Purpose: download the freely licensed third-party samples used by the Draco and FBX/USD conversion tests (not committed).
 #   - Khronos glTF-Sample-Assets: the glTF-Draco and plain glTF variants of every model that has a Draco variant
 #     (each model's own licence, listed in its README; mostly CC-BY 4.0 and CC0).
+#   - Khronos ChronographWatch (CC-BY 4.0) in its glTF, glTF-KTX-BasisU and glTF-WEBP variants: native KTX2 and WebP textures.
 #   - assimp test models (BSD-3-Clause, test/models only, not models-nonbsd): FBX files.
 #   - usd-wg/assets (Apache-2.0): USD, USDA and USDZ files.
 # Usage: tests/samples/fetch-samples.sh [destination]   (default: tests/samples/downloads; the tests also read SUFFICIT_GRAPHICS_SAMPLES)
@@ -21,6 +22,14 @@ for model in $draco_models; do
         fetch "$khronos/$model/$variant/$file" "$dest/khronos/$model/$variant/$file"
       done
   done
+done
+
+# Texture formats: the same model with PNG/JPEG, KTX2 (ETC1S and UASTC with Zstandard) and WebP textures.
+for variant in glTF glTF-KTX-BasisU glTF-WEBP; do
+  curl -sSfL "https://api.github.com/repos/KhronosGroup/glTF-Sample-Assets/contents/Models/ChronographWatch/$variant" |
+    grep -o '"name": *"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/' | while read -r file; do
+      fetch "$khronos/ChronographWatch/$variant/$file" "$dest/khronos/ChronographWatch/$variant/$file"
+    done
 done
 
 assimp=https://raw.githubusercontent.com/assimp/assimp/master/test/models/FBX

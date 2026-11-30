@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>KTX2 / Basis Universal textures (ETC1S and UASTC, BasisLZ and Zstandard supercompression) for the Sufficit.Graphics native WebGPU renderer: runs the upstream Basis Universal transcoder, built for WASI, inside Wasmtime and uploads BC7, ASTC, ETC2 or RGBA8.</Description>
+    <PackageTags>$(PackageTags);webgpu;dawn;ktx2;basis-universal;texture-compression</PackageTags>
+  </PropertyGroup>
+  <!--
+    The Basis Universal transcoder (Apache-2.0, Binomial LLC) is a third-party binary, so it is not committed: like the
+    browser package's transcoder (Sufficit.Graphics.WebGpu.csproj), it is downloaded from the same pinned upstream commit
+    at restore, checked against a fixed SHA-256 and embedded unmodified in this assembly. It is the WASI build that the
+    upstream Python package runs in Wasmtime (python/basisu_py/wasm), with a plain C API instead of Emscripten's bindings.
+    To update: change the commit and the hash together, here, in the browser project and in THIRD-PARTY-NOTICES.md.
+  -->
+  <PropertyGroup>
+    <BasisCommit>9bebe16726b3a61c8c213eeee3b7cffb462ef34e</BasisCommit>
+    <BasisVersion>v2_50</BasisVersion>
+    <BasisWasm>$(MSBuildProjectDirectory)/basis/basisu_transcoder_module_st.wasm</BasisWasm>
+    <BasisSha256>55d9480cca82d8d97c5a18eaf8e4debfbdc5667da6729eab5a85efc059e5a4e9</BasisSha256>
+  </PropertyGroup>
+  <Target Name="FetchBasisTranscoder" BeforeTargets="CollectPackageReferences;Restore;PrepareForBuild" Inputs="$(MSBuildProjectFile)" Outputs="$(BasisWasm)">
+    <DownloadFile SourceUrl="https://raw.githubusercontent.com/BinomialLLC/basis_universal/$(BasisCommit)/python/basisu_py/wasm/basisu_transcoder_module_st.wasm"
+                  DestinationFolder="$(MSBuildProjectDirectory)/basis/" Retries="3" />
+    <VerifyFileHash File="$(BasisWasm)" Hash="$(BasisSha256)" Algorithm="SHA256" />
+  </Target>
+  <ItemGroup>
+    <EmbeddedResource Include="$(BasisWasm)" LogicalName="basisu_transcoder_module_st.wasm" Visible="false" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="" Visible="false" />
+    <InternalsVisibleTo Include="Sufficit.Graphics.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Wasmtime (Apache-2.0 WITH LLVM-exception, Bytecode Alliance) ships its runtime for win, linux and osx, x64 and arm64. -->
+    <PackageReference Include="Wasmtime" Version="50.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Sufficit.Graphics.WebGpu.Native/Sufficit.Graphics.WebGpu.Native.csproj" />
+  </ItemGroup>
+</Project>

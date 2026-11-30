@@ -5,6 +5,7 @@ using Sufficit.Graphics;
 using Sufficit.Graphics.Assets;
 using Sufficit.Graphics.WebGpu;
 using Sufficit.Graphics.WebGpu.Native;
+using Sufficit.Graphics.WebGpu.Native.Ktx2;
 
 /// <summary>
 /// <c>render</c>: draws a model offscreen with the native WebGPU executor and writes a PNG. The options mirror the
@@ -33,7 +34,7 @@ internal static class RenderCommand
         if (!NativeRenderer.TryCreate(out var created, out var reason, new NativeRendererOptions
         {
             Ground = !fidelity, SampleCount = (int)(Number("samples") ?? 4)
-        }))
+        }.UseKtx2()))
         {
             Console.Error.WriteLine($"No native GPU: {reason}");
             return 3;

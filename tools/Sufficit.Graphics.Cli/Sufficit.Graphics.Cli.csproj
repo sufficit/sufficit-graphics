@@ -14,6 +14,7 @@
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Gltf.Draco/Sufficit.Graphics.Formats.Gltf.Draco.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.Formats.Blender/Sufficit.Graphics.Formats.Blender.csproj" />
     <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu.Native/Sufficit.Graphics.WebGpu.Native.csproj" />
+    <ProjectReference Include="../../src/Sufficit.Graphics.WebGpu.Native.Ktx2/Sufficit.Graphics.WebGpu.Native.Ktx2.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The viewer's demo scenes are plain C#: the render command draws them (demo:forest, demo:night, demo:lake) for parity checks against the visual goldens. -->
