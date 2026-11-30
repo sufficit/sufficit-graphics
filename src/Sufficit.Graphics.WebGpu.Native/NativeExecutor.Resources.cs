@@ -16,7 +16,7 @@ internal sealed partial class NativeExecutor
     /// Decodes an encoded image (PNG, JPEG, BMP, TGA, WebP) or transcodes a KTX2 file, uploads it with a full mip chain and
     /// creates its sampler.
     /// </summary>
-    internal void CreateTexture(int id, ReadOnlySpan<byte> data, string mime, bool srgb, int wrapS, int wrapT, bool nearest)
+    internal void CreateTexture(int id, ReadOnlySpan<byte> data, string mime, bool srgb, int wrapS, int wrapT, bool nearest, string? label = null)
     {
         Texture texture;
         try
@@ -29,6 +29,7 @@ internal sealed partial class NativeExecutor
             _log.Report(NativeDiagnosticFacts.Texture(id, mime, e));
             texture = Upload(1, 1, [255, 255, 255, 255], srgb);
         }
+        if (label is not null) texture.SetLabel(label);
         var filter = nearest ? FilterMode.Nearest : FilterMode.Linear;
         var descriptor = new SamplerDescriptor
         {
@@ -91,15 +92,17 @@ internal sealed partial class NativeExecutor
     /// Material uniform plus ten texture slots: base, metal-rough, normal, occlusion, emissive, then five extension units
     /// with their own samplers (C# assigns the extension maps); -1 uses a default.
     /// </summary>
-    internal void CreateMaterial(int id, ReadOnlySpan<byte> uniform, IReadOnlyList<int> textureIds)
+    internal void CreateMaterial(int id, ReadOnlySpan<byte> uniform, IReadOnlyList<int> textureIds, string? label = null)
     {
         var buffer = CreateBuffer((ulong)uniform.Length, BufferUsage.Uniform | BufferUsage.CopyDst);
+        if (label is not null) buffer.SetLabel(label);
         _queue.WriteBuffer(buffer, 0, uniform);
         TextureView View(int slot) => textureIds[slot] >= 0 && _textures[textureIds[slot]] is { } t ? t.View : slot == 2 ? _flatNormal : _white;
         Sampler Sampler(int slot) => textureIds[slot] >= 0 && _textures[textureIds[slot]] is { } t ? t.Sampler : _defaultSampler;
         var sampler = Sampler(0);
         Put(_materials, id, _device.CreateBindGroup(new BindGroupDescriptor
         {
+            Label = label ?? default(WGPURefText),
             Layout = _layout1,
             Entries = [Entry(0, buffer), Entry(1, sampler), Entry(2, View(0)), Entry(3, View(1)), Entry(4, View(2)), Entry(5, View(3)), Entry(6, View(4)),
                 Entry(7, View(5)), Entry(8, View(6)), Entry(9, View(7)), Entry(10, View(8)), Entry(11, View(9)),
@@ -108,11 +111,12 @@ internal sealed partial class NativeExecutor
     }
 
     /// <summary>Seven vertex streams and a uint32 index buffer (see <see cref="VertexStreams"/>).</summary>
-    internal void CreateMesh(int id, IReadOnlyList<byte[]> streams, byte[] indices, int indexCount)
+    internal void CreateMesh(int id, IReadOnlyList<byte[]> streams, byte[] indices, int indexCount, string? label = null)
     {
         Buffer Upload(byte[] data, BufferUsage usage)
         {
             var buffer = CreateBuffer((ulong)Math.Max(4, (data.Length + 3) & ~3), usage | BufferUsage.CopyDst);
+            if (label is not null) buffer.SetLabel(label);
             var length = data.Length & ~3;
             if (length > 0) _queue.WriteBuffer(buffer, 0, data.AsSpan(0, length));
             return buffer;
@@ -132,13 +136,14 @@ internal sealed partial class NativeExecutor
     }
 
     /// <summary>Main and mirror pipelines for one C# pipeline key.</summary>
-    internal void CreatePipeline(int id, bool blend, bool cull, string topology, bool mask)
+    internal void CreatePipeline(int id, bool blend, bool cull, string topology, bool mask, string? label = null)
     {
         CreateReflectionPipeline(id, blend, cull, topology);
         // Alpha-to-coverage needs MSAA: the executor knows its sample count, C# only flags masked materials.
         var coverage = mask && _samples > 1;
         Put(_pipelines, id, _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
         {
+            Label = label ?? default(WGPURefText),
             Layout = _pipelineLayout,
             Vertex = new() { Module = _module, EntryPoint = "vs", Buffers = VertexLayout() },
             Fragment = new FragmentState

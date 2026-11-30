@@ -29,6 +29,12 @@ public sealed class WebGpuViewOptions
     /// so on between them. 0 disables recovery: a lost device then leaves the canvas as it was.
     /// </summary>
     public int DeviceRecoveryAttempts { get; set; } = 3;
+    /// <summary>
+    /// Label GPU objects (textures, materials, meshes, pipelines, by id and name) and passes (by kind, inside debug groups)
+    /// so that validation messages and captures (RenderDoc, PIX, Xcode, WebGPU Inspector) name them. Labels cost strings at
+    /// load time and a debug group per pass kind per frame; off by default.
+    /// </summary>
+    public bool Labels { get; set; }
     /// <summary>Let the user orbit and zoom with pointer and wheel.</summary>
     public bool Interactive { get; set; } = true;
 }

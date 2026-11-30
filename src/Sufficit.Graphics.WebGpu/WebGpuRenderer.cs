@@ -69,6 +69,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.ShadowMapSize,
             // Timestamp queries per pass (requested only when the adapter has them) and the pass table C# owns.
             options.GpuTiming,
+            options.Labels,
             PassKinds = GpuTimings.PassKinds,
             PassLabels = GpuTimings.PassLabels,
             TimingQueries = GpuTimings.QueryCapacity,

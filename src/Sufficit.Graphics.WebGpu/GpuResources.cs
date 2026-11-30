@@ -64,6 +64,13 @@ internal sealed partial class GpuResources
 
     internal List<TextureUpload> Textures { get; } = [];
     internal List<MaterialUpload> Materials { get; } = [];
+
+    /// <summary>Name of the material with GPU id <paramref name="id"/> (debug labels only: a linear search).</summary>
+    internal string? MaterialName(int id)
+    {
+        foreach (var (material, materialId) in _materialIds) if (materialId == id) return material.Name;
+        return null;
+    }
     internal List<MeshPrimitive> Meshes { get; } = [];
     internal List<PipelineKey> Pipelines { get; } = [];
 

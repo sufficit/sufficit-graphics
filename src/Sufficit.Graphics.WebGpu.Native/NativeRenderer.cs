@@ -79,6 +79,7 @@ public sealed partial class NativeRenderer : IDisposable
     private static NativeRenderer Create(NativeRendererOptions? options, NativeWindowHandle? window)
     {
         options ??= new NativeRendererOptions();
+        var renderDoc = FindRenderDoc(options, out var renderDocReason);
         Instance instance;
         try { instance = WebGPU.CreateInstance() ?? throw new NativeGpuUnavailableException("Dawn returned no WebGPU instance."); }
         catch (DllNotFoundException e)
@@ -87,7 +88,7 @@ public sealed partial class NativeRenderer : IDisposable
                 "The Dawn library could not be loaded. On Linux it needs libc++ (Debian and Ubuntu: apt install libc++1). " + e.Message, e);
         }
         var surface = window is { } handle ? CreateSurface(instance, handle) : null;
-        return new NativeRenderer(instance, RequestAdapter(instance, options, surface), options, surface);
+        return new NativeRenderer(instance, RequestAdapter(instance, options, surface), options, surface) { _renderDoc = renderDoc, _renderDocReason = renderDocReason };
     }
 
     /// <summary>Creates a renderer, or answers why none is available (no native library or no adapter).</summary>
@@ -195,7 +196,7 @@ public sealed partial class NativeRenderer : IDisposable
         try
         {
             frame.Sync();
-            Scoped(() =>
+            Captured(() => Scoped(() =>
             {
                 UploadPending(resources);
                 _executor.Resize(width, height);
@@ -203,7 +204,7 @@ public sealed partial class NativeRenderer : IDisposable
                 var packet = frame.BuildPacket(Camera, height > 0 ? (float)width / height : 1, Lighting, full);
                 _executor.Execute(packet, full);
                 finish();
-            });
+            }));
             AfterFrame(resized, uploaded != _uploaded);
         }
         catch (Exception e)

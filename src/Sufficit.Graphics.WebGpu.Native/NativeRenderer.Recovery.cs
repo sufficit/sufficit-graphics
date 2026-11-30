@@ -85,6 +85,7 @@ public sealed partial class NativeRenderer
         NativeExecutor? executor = null;
         Scoped(() => executor = new NativeExecutor(_device, _options.SampleCount, _options.ShadowMapSize, _log));
         executor!.Ktx2Transcoder = transcoder;
+        executor.Labels = _options.Labels;
         return executor;
     }
 

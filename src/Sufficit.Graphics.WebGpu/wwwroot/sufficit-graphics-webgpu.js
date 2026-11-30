@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-11-30 (debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
@@ -134,8 +134,14 @@ class Executor {
       buffer: this.device.createBuffer({ size: capacity * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: "timestamp readback" }) }));
   }
 
-  // Begins a render pass of the given kind: timestamps when this frame is timed (until the query set is full).
+  // Begins a render pass of the given kind: timestamps when this frame is timed (until the query set is full) and, with
+  // labels on, the kind's label (decided in C#) on the pass and one debug group per run of passes of the same kind.
   beginPass(encoder, kind, descriptor) {
+    if (this.options.labels) {
+      const label = this.options.passLabels[kind];
+      descriptor.label = label;
+      if (this.group !== kind) { this.endGroup(encoder); encoder.pushDebugGroup(label); this.group = kind; }
+    }
     const timing = this.timing;
     if (timing && timing.kinds.length * 2 < this.querySet.count) {
       const i = timing.kinds.length * 2;
@@ -143,6 +149,13 @@ class Executor {
       descriptor.timestampWrites = { querySet: this.querySet, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 };
     }
     return encoder.beginRenderPass(descriptor);
+  }
+
+  // Closes the open pass debug group (before the frame's encoder finishes).
+  endGroup(encoder) {
+    if (this.group == null) return;
+    encoder.popDebugGroup();
+    this.group = null;
   }
 
   // After the frame's passes: resolve its timestamps into the chosen readback buffer.
@@ -291,11 +304,12 @@ class Executor {
     this.frameRequest = requestAnimationFrame(tick);
   }
 
-  async createTexture(id, data, mime, srgb, wrapS, wrapT, nearest) {
+  async createTexture(id, data, mime, srgb, wrapS, wrapT, nearest, label) {
     const sampler = this.device.createSampler({ addressModeU: wrap(wrapS), addressModeV: wrap(wrapT),
       magFilter: nearest ? "nearest" : "linear", minFilter: nearest ? "nearest" : "linear", mipmapFilter: "linear", maxAnisotropy: nearest ? 1 : 8 });
     try {
       const texture = mime === "image/ktx2" ? await this.createKtx2(data, srgb) : await this.createBitmapTexture(data, mime, srgb);
+      if (label) texture.label = label;
       this.textures[id] = { view: texture.createView(), sampler, texture };
     } catch (e) {
       // One unreadable texture must not stop the scene: it is drawn white and the reason goes to the console.
@@ -339,23 +353,23 @@ class Executor {
     this.device.queue.submit([encoder.finish()]);
   }
 
-  createMaterial(id, uniform, textureIds) {
+  createMaterial(id, uniform, textureIds, label) {
     // An edited material is created again under its id: the previous uniform buffer goes.
     (this.materialBuffers ??= [])[id]?.destroy();
-    const buffer = this.device.createBuffer({ size: uniform.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const buffer = this.device.createBuffer({ size: uniform.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: label ?? undefined });
     this.materialBuffers[id] = buffer;
     this.device.queue.writeBuffer(buffer, 0, bytes(uniform));
     const view = (slot) => (textureIds[slot] >= 0 ? this.textures[textureIds[slot]].view : slot === 2 ? this.flatNormal : this.white);
     const sampler = textureIds[0] >= 0 ? this.textures[textureIds[0]].sampler : this.defaultSampler;
-    this.materials[id] = this.device.createBindGroup({ layout: this.layout1, entries: [
+    this.materials[id] = this.device.createBindGroup({ layout: this.layout1, label: label ?? undefined, entries: [
       { binding: 0, resource: { buffer } }, { binding: 1, resource: sampler },
       ...[0, 1, 2, 3, 4].map((slot) => ({ binding: slot + 2, resource: view(slot) })),
       ...[5, 6, 7, 8, 9].map((slot) => ({ binding: slot + 2, resource: view(slot) })),
       ...[5, 6, 7, 8, 9].map((slot) => ({ binding: slot + 7, resource: textureIds[slot] >= 0 ? this.textures[textureIds[slot]].sampler : this.defaultSampler }))] });
   }
 
-  createMesh(id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount) {
-    const buffer = (data, usage) => { const u8 = bytes(data); const b = this.device.createBuffer({ size: Math.max(4, (u8.byteLength + 3) & ~3), usage: usage | GPUBufferUsage.COPY_DST });
+  createMesh(id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label) {
+    const buffer = (data, usage) => { const u8 = bytes(data); const b = this.device.createBuffer({ size: Math.max(4, (u8.byteLength + 3) & ~3), usage: usage | GPUBufferUsage.COPY_DST, label: label ?? undefined });
       this.device.queue.writeBuffer(b, 0, u8, 0, u8.byteLength & ~3); return b; };
     const V = GPUBufferUsage.VERTEX;
     this.meshes[id] = { vertex: [positions, normals, uvs, colors, joints, weights, tangents].map((d) => buffer(d, V)), index: buffer(indices, GPUBufferUsage.INDEX), indexCount };
@@ -375,11 +389,12 @@ class Executor {
     this.bindGroup0 = null;
   }
 
-  createPipeline(id, blend, cull, topology, mask) {
+  createPipeline(id, blend, cull, topology, mask, label) {
     createReflectionPipeline(this, id, blend, cull, topology);
     // Alpha-to-coverage needs MSAA: the executor knows its sample count, C# only flags masked materials.
     const coverage = !!mask && this.samples > 1;
     this.pipelines[id] = this.device.createRenderPipeline({
+      label: label ?? undefined,
       layout: this.pipelineLayout,
       vertex: { module: this.module, entryPoint: "vs", buffers: this.vertexLayout() },
       fragment: { module: this.module, entryPoint: "fs", constants: { alphaToCoverage: coverage ? 1 : 0 }, targets: [{ format: HDR, blend: blend ? {
@@ -535,6 +550,7 @@ class Executor {
     // Header word 38 (when the header has it): C# asks for GPU timing this frame.
     this.timing = HEADER > 38 && words[38] && this.readbacks ? this.readbacks.find((r) => !r.busy) ?? null : null;
     if (this.timing) this.timing.kinds.length = 0;
+    this.group = null;
     device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
     if (mirrored) device.queue.writeBuffer(this.reflectionGlobals, 0, packet, (HEADER + GLOBALS) * 4, GLOBALS * 4);
     // Pass matrices at 256-byte steps (dynamic uniform offset alignment); the second half holds the tint pass entries.
@@ -658,6 +674,7 @@ class Executor {
     output.setBindGroup(1, this.outputGroup[1]);
     output.draw(3);
     output.end();
+    this.endGroup(encoder);
     this.resolveTiming(encoder);
     device.queue.submit([encoder.finish()]);
     this.readTiming();

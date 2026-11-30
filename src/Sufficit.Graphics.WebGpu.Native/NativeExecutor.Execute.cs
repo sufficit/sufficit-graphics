@@ -160,6 +160,7 @@ internal sealed partial class NativeExecutor
         output.SetBindGroup(1, _outputGroup[1]);
         output.Draw(3);
         output.End();
+        EndGroup(encoder);
         ResolveTiming(encoder);
         _queue.Submit(encoder.Finish());
         ReadTiming();

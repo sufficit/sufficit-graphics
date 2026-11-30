@@ -168,15 +168,22 @@ Work from the outside in.
      irradiance. Our faces once all matched the neutral studio, which exposed an environment that was never uploaded.
    - **Native renderer.** `sufficit-graphics render <model|demo:...> out.png --compare golden.png` renders offscreen and
      diffs against a golden; read `NativeRenderer.Messages` for Dawn validation errors.
-5. **Packet problems.** Symptoms are garbage geometry, flicker or a frame that goes stale after `clear()`.
+5. **Capture a frame.** Turn on `Labels` in the options: objects are named (`texture 3 <name>`, `pipeline 2 (...)`) and
+   passes sit in one debug group per kind, in validation messages and captures. Natively,
+   `NativeRendererOptions.RenderDocLibrary` (or launching from RenderDoc) and `renderer.CaptureNextFrame(prefix, out
+   reason)` write a `.rdc` (`renderer.LastCapture`); the CLI has `render ... --capture <prefix> --renderdoc <lib>`. From
+   RenderDoc's release archive on Linux, register its layer with `VK_ADD_IMPLICIT_LAYER_PATH` pointing at a copy of
+   `etc/vulkan/implicit_layer.d/renderdoc_capture.json` whose `library_path` is the extracted `librenderdoc.so`. In the
+   browser use the WebGPU Inspector extension, or RenderDoc on Chrome started with `--disable-gpu-sandbox`.
+6. **Packet problems.** Symptoms are garbage geometry, flicker or a frame that goes stale after `clear()`.
    - The packet is self-describing: every size is in the header, and JS must never hard-code a layout constant.
    - When a section changes, update `FrameBuilder.Build`'s header documentation, `PacketReader`, and both executors:
      JS and `Sufficit.Graphics.WebGpu.Native` in the same commit.
    - The executor asks for a `full` packet after a dropped frame or a new buffer.
-6. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
+7. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
    `dotnet test` in Debug and Release.
-7. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
+8. **Reproduce in a test.** Pick the tier from `tests/README.md`: pure C# decisions (packet, lighting, shaders) go in
    the unit tier with `PacketReader` and `TestScenes`; executor and Dawn problems go in `Native/` with
    `NativeGpu.Create` and `[Trait(TestCategory.Name, TestCategory.Gpu)]`. A GPU test that skips says what is missing;
    run it with `SUFFICIT_GRAPHICS_REQUIRE_GPU=1` (and on Linux `LD_LIBRARY_PATH` pointing at libc++ and libunwind) so a

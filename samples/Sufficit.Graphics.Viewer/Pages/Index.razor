@@ -140,6 +140,8 @@
         if (int.TryParse(query.GetValueOrDefault("msaa"), out var samples)) _gpuOptions.SampleCount = samples;
         // GPU time per pass (timestamp queries when the adapter has them); gputiming=0 turns it off.
         _gpuOptions.GpuTiming = query.GetValueOrDefault("gputiming") != "0";
+        // labels=1: GPU object labels and pass debug groups (for validation messages and capture tools).
+        _gpuOptions.Labels = query.GetValueOrDefault("labels") == "1";
         // budget=<MiB>: report MemoryBudgetExceeded when the GPU memory estimate goes above it.
         if (long.TryParse(query.GetValueOrDefault("budget"), out var budget)) _gpuOptions.MemoryBudget = budget * 1048576;
         if (query.GetValueOrDefault("demo") == "night")

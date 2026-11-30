@@ -226,6 +226,8 @@ Telemetry and debugging, in the browser and natively:
   `WebGpuDiagnosticCode` values from `WebGpuRenderer.Diagnostic` and `NativeRenderer.Diagnostic`.
 - `SceneLighting.DebugView` shows a material, geometry or lighting channel (names follow the glTF Sample Renderer).
 - `WebGpuStats.Memory` and `NativeRenderer.Memory` estimate GPU bytes per category, computed in C#.
+- `Labels = true` names GPU objects and groups passes by kind for validation messages and captures;
+  `NativeRenderer.CaptureNextFrame` writes a RenderDoc capture when RenderDoc is loaded.
 - `Scene.LoadNotes` lists what the glTF reader ignored, required or derived (extensions, normals, tangents, KTX2,
   Draco); renderers report them as `UnsupportedExtension` and `AssetInfo` diagnostics, and `inspect` prints them.
 - A lost device (driver reset, GPU process crash) is recreated and every resource uploaded again, with a diagnostic per

@@ -35,9 +35,27 @@ internal sealed partial class NativeExecutor
         }
     }
 
-    // Begins a render pass of the given kind: timestamps when this frame is timed (until the query set is full).
+    /// <summary>Label passes by kind and group them in debug groups (NativeRendererOptions.Labels).</summary>
+    internal bool Labels { get; set; }
+
+    // The kind of the open pass debug group, or -1.
+    private int _group = -1;
+
+    // Begins a render pass of the given kind: timestamps when this frame is timed (until the query set is full) and, with
+    // labels on, the kind's label (decided in C#) on the pass and one debug group per run of passes of the same kind.
     private RenderPassEncoder BeginPass(CommandEncoder encoder, RenderPassKind kind, RenderPassDescriptor descriptor)
     {
+        if (Labels)
+        {
+            var label = GpuTimings.PassLabels[(int)kind];
+            descriptor.Label = label;
+            if (_group != (int)kind)
+            {
+                EndGroup(encoder);
+                encoder.PushDebugGroup(label);
+                _group = (int)kind;
+            }
+        }
         if (_timing is { } timing && timing.Count * 2 < GpuTimings.QueryCapacity)
         {
             var i = (uint)timing.Count * 2;
@@ -47,10 +65,18 @@ internal sealed partial class NativeExecutor
         return encoder.BeginRenderPass(in descriptor);
     }
 
+    // Closes the open pass debug group (before the frame's encoder finishes).
+    private void EndGroup(CommandEncoder encoder)
+    {
+        if (_group < 0) return;
+        encoder.PopDebugGroup();
+        _group = -1;
+    }
+
     // Picks a free readback buffer when the packet asks for timing (none free: this frame is not timed).
     private void StartTiming(bool requested)
     {
-        _timing = null;
+        (_timing, _group) = (null, -1);
         if (!requested) return;
         foreach (var readback in _readbacks)
             if (!readback.Busy) { (_timing = readback).Count = 0; return; }

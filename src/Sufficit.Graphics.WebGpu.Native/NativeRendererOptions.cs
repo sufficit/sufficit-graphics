@@ -37,6 +37,19 @@ public sealed class NativeRendererOptions
     /// </summary>
     public long? MemoryBudget { get; set; }
     /// <summary>
+    /// Label GPU objects (textures, materials, meshes, pipelines, by id and name) and passes (by kind, inside debug groups)
+    /// so that validation messages and captures (RenderDoc, PIX, Xcode) name them. Labels cost strings at
+    /// load time and a debug group per pass kind per frame; off by default.
+    /// </summary>
+    public bool Labels { get; set; }
+    /// <summary>
+    /// Path of RenderDoc's library (<c>librenderdoc.so</c>, <c>renderdoc.dll</c>) to load before the WebGPU instance, for
+    /// <see cref="NativeRenderer.CaptureNextFrame"/>. Null uses RenderDoc only when it is already in the process (the
+    /// application was launched from RenderDoc). On Linux the Vulkan capture layer must also be registered (an installed
+    /// RenderDoc does it; from the release archive set <c>VK_ADD_LAYER_PATH</c> to its <c>etc/vulkan/implicit_layer.d</c>).
+    /// </summary>
+    public string? RenderDocLibrary { get; set; }
+    /// <summary>
     /// Window renderers only (<see cref="NativeRenderer.CreateForWindow"/>): wait for the display's vertical blank. When false, the
     /// renderer presents through mailbox or immediate mode where the surface offers one.
     /// </summary>

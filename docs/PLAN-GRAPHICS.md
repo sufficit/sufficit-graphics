@@ -356,7 +356,28 @@ Published as a separate MIT repository so it can be shared publicly.
       driver reset.
   - [ ] T7. `Meter` and `ActivitySource` named `Sufficit.Graphics` (frame build, GPU time, uploads, loads, decoders,
     native renders), allocation-free on steady frames.
-  - [ ] T8. GPU object labels and per-pass debug groups; `NativeRenderer.CaptureNextFrame` through the RenderDoc API.
+  - [x] T8. GPU object labels and per-pass debug groups; `NativeRenderer.CaptureNextFrame` through the RenderDoc API.
+    - Delivered (2026-11-30): `WebGpuViewOptions.Labels` and `NativeRendererOptions.Labels` (off by default). C# words the
+      labels (`GpuLabels`: `texture 3 <name>`, `material 1 <name>`, `mesh 0 (24 vertices)`, `pipeline 2 (blend, triangle-list,
+      mask)`) and sends them as a trailing argument of each create call; both executors set them on the GPU objects.
+      Passes get their kind's label (`GpuTimings.PassLabels`) and one debug group per run of passes of the same kind,
+      opened in `beginPass`/`BeginPass` and closed before the frame's encoder finishes. Native capture:
+      `RenderDocApi` (the in-application API 1.1.2: path template, start and end frame capture, last capture path) is
+      found when RenderDoc is already in the process (`dlopen` with `RTLD_NOLOAD`, `GetModuleHandle`) or loaded before the
+      WebGPU instance from `NativeRendererOptions.RenderDocLibrary`; `NativeRenderer.CaptureNextFrame(prefix, out reason)`,
+      `RenderDocAvailable`, `LastCapture`. Without RenderDoc it answers false with the reason and nothing changes. The CLI
+      gains `render ... --timing --capture <prefix> [--renderdoc <lib>]`.
+    - Evidence: the GPU test `NativeLabelTests` (labels and groups change neither the image nor the diagnostics; without
+      RenderDoc a capture is refused with a reason; with `SUFFICIT_GRAPHICS_RENDERDOC` set it writes a capture). With the
+      RenderDoc 1.41 release archive (not installed; its Vulkan layer registered through `VK_ADD_IMPLICIT_LAYER_PATH` with
+      the library path patched) the test wrote a 1.5 MB `.rdc` of `TestScenes.Everything()` on RADV, and
+      `renderdoccmd convert` to XML showed one debug group for each pass kind (cascade, spot, point and transmissive
+      shadow, reflection, opaque, transparent, bloom, output). `sufficit-graphics render demo:night --timing --capture`
+      wrote a capture and printed GPU 6.95 ms (output 4.85). Object names did not show in the converted frame XML (they
+      live in the resource chunks), so only the pass groups are verified in a capture. In headless Chrome (viewer option
+      `labels=1`) the GPU objects carried `pipeline 0 (opaque, triangle-list)` and `texture 0 image0` ... `texture 4 image2`
+      on DamagedHelmet with no validation message, and the lake rendered with every pass kind; the labels were not
+      inspected with a browser capture tool (WebGPU Inspector is an extension).
   - [x] T12. Load-time asset diagnostics (ignored or required extensions, derived tangents, missing KTX2 package).
     - Delivered (2026-11-30): the reader collects facts in C# into `Scene.LoadNotes` (core `AssetNote`, `AssetNoteKind`):
       `IgnoredExtension` (in `extensionsUsed`, not implemented), `RequiredExtension` (supported), `DerivedNormals`,

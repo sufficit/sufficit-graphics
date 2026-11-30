@@ -16,7 +16,8 @@ internal static class RenderCommand
 {
     internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
-        + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--compare golden.png]";
+        + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--compare golden.png] "
+        + "[--timing] [--capture <path prefix> [--renderdoc librenderdoc.so]]";
 
     internal static int Run(string[] args, Func<string, Scene> load)
     {
@@ -33,7 +34,9 @@ internal static class RenderCommand
         var clock = Stopwatch.StartNew();
         if (!NativeRenderer.TryCreate(out var created, out var reason, new NativeRendererOptions
         {
-            Ground = !fidelity, SampleCount = (int)(Number("samples") ?? 4)
+            Ground = !fidelity, SampleCount = (int)(Number("samples") ?? 4),
+            // --timing: GPU time per pass; --capture: a RenderDoc capture of the frame (labels on, so passes and objects are named).
+            GpuTiming = options.ContainsKey("timing"), Labels = options.ContainsKey("capture"), RenderDocLibrary = options.GetValueOrDefault("renderdoc")
         }.UseKtx2()))
         {
             Console.Error.WriteLine($"No native GPU: {reason}");
@@ -70,11 +73,15 @@ internal static class RenderCommand
         if (Number("radius") is { } radius) PlaceCamera(renderer.Camera, radius, Number);
         var (width, height) = ((int)(Number("width") ?? 640), (int)(Number("height") ?? 440));
         var loaded = clock.ElapsedMilliseconds;
+        if (options.GetValueOrDefault("capture") is { Length: > 0 } capture && !renderer.CaptureNextFrame(capture, out var why))
+            Console.Error.WriteLine($"No RenderDoc capture: {why}");
         var image = renderer.Render(width, height);
         var frameMs = clock.ElapsedMilliseconds - loaded;
         image.SavePng(args[2]);
         Console.WriteLine($"{args[1]} -> {args[2]}: {width}x{height}, {renderer.Draws} draws, load {loaded} ms, first frame {frameMs} ms");
         foreach (var message in renderer.Messages) Console.WriteLine($"  {message}");
+        if (renderer.LastCapture is { } file) Console.WriteLine($"  RenderDoc capture: {file}");
+        if (renderer.GpuMs is { } gpu) Console.WriteLine(FormattableString.Invariant($"  GPU {gpu:0.00} ms: {string.Join(", ", renderer.Passes)}"));
         if (options.GetValueOrDefault("compare") is { Length: > 0 } golden)
         {
             var result = image.Compare(RenderedImage.Load(golden));
