@@ -39,8 +39,11 @@ Published as a separate MIT repository so it can be shared publicly.
 - [x] C12. Ultima consumes `Sufficit.Graphics.Physics` instead of its internal copies. Ultima `237a1be` references `1.*` (resolved 1.0.32): `PlayerSegmentMass`, `PlayerBalance` and `PlayerLimbPendulums` are adapters over `SegmentMassTable.DeLeva`, `CenterOfMass`, `BalanceController`, `SupportPolygon`, `DampedPendulum` and `FixedStepper`; the ankle swing keeps its foot model on `FixedStepper`. RulesSmoke replays golden values recorded from the old code (3 centre-of-mass poses, 9 balance runs including a fall on the same frame, 240 pendulum and 180 ankle frames); they match within 2.4e-7. The browser balance scenario passed on production in worker and main-thread modes. Library fix `57d7934` (1.0.30): the controller no longer accumulates time while fallen or not upright, and its clock uses the double step. Details: [Ultima activity](https://github.com/sufficit/sufficit-game-ultima/blob/main/docs/activities/202611291922-graphics-physics-package.md).
 - [x] C13a. Own WebGPU renderer in the browser (`Sufficit.Graphics.WebGpu`): WGSL PBR, GPU skinning, alpha mask/blend with sorting, mipmaps, MSAA 4x, orbit camera in C#.
 - [x] C13b. WebGPU lights, shadows and morph targets: up to 8 glTF punctual lights, a directional shadow map (2048, PCF 3x3, light projection fitted in C#), GPU morph targets, Khronos PBR Neutral tone mapping. The viewer defaults to WebGPU and falls back to Babylon.js.
-- [ ] C13d. WebGPU renderer completion: image-based lighting, KTX2, point/spot shadows, second UV set, alpha-masked shadow casters.
+- [x] C13d. WebGPU renderer completion: image-based lighting, KTX2, point/spot shadows, second UV set, alpha-masked shadow casters.
+  Closed 2026-11-30: IBL in C15a, KTX2 in M10 (browser) and C13c7 (native), point and spot shadows in C15g and C15k,
+  the second UV set in C15e, alpha-masked casters in C15f.
 - [ ] C13c. Desktop backend (Vulkan/Metal/D3D12) over the same frame packet (`Sufficit.Graphics.WebGpu.Native`).
+  Only C13c8 remains: filing the drafted upstream issue is the maintainer's call.
   - [x] C13c1. Binding decision: WebGPUSharp 0.5.8 over Dawn (see Decisions and the C13c evidence).
   - [x] C13c2. Native executor: a C# port of the JS executor, function by function, replaying the same packet with the
     same WGSL. Every pass is ported: cascaded, spot and point-light shadows with masked casters, the planar mirror,
@@ -96,7 +99,8 @@ Published as a separate MIT repository so it can be shared publicly.
     `wasm-tools-net10` workload and failed CI.
   - Render bundles and GPU culling are deferred on measurements: the JS executor takes 0.1 ms per frame, so the
     bottleneck is no longer there.
-- [ ] C16. Nature and light effects (requested 2026-11-28):
+- [x] C16. Nature and light effects (requested 2026-11-28; every sub-item done, frozen since the 2026-11-29 scope
+  decision: kept, not evolved):
   - [x] C16a. Wind: `Weather.Wind` in the core (one formula for renderer and physics), GPU vegetation sway per material `WindResponse`, aerodynamic drag in the physics package.
   - [x] C16b. Water and mirror: `WaterSurface` component; Gerstner waves on the GPU, planar reflection pass (mirrored camera, clip plane), refraction with depth absorption, Fresnel and foam.
   - [x] C16c. Rain: procedural GPU streaks around the camera, wet surfaces (darker, smoother upward faces), ripples on water.
@@ -222,6 +226,9 @@ Published as a separate MIT repository so it can be shared publicly.
   - Viewer: `demo=lights&count=` (a plaza of coloured point lights over columns and four spots; lamps drift unless
     `still=1`). New visual scenario `many-lights` (68 lights, fog). `gpu-bench.mjs` has two many-lights scenarios.
 - [ ] C15. Renderer roadmap from [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): R1 image-based lighting with a neutral default environment, R2 HDR target and output pass, R6 instancing and culling, R3 KHR material extensions, R5 cascaded shadows, R4 specular anti-aliasing and post effects, R7 fidelity goldens in CI.
+  Status 2026-11-30: R1 to R6 done; R7 done except the listing, which waits for the Khronos review of
+  [glTF-Render-Fidelity-Generator#6](https://github.com/KhronosGroup/glTF-Render-Fidelity-Generator/pull/6) and then the
+  website's `engines.json`.
 - [ ] C18. Telemetry and debugging (opened 2026-11-30; first phase, T1, T4, T5 and the first part of T6, done
   2026-11-30). Comparison and designs:
   [RESEARCH-RENDERER-COMPARISON.md, "Improvement opportunities"](RESEARCH-RENDERER-COMPARISON.md#improvement-opportunities)
