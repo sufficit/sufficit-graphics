@@ -49,4 +49,16 @@ public enum DebugView
     /// yellow, to red at 16 or more. Grey when the scene has no local lights.
     /// </summary>
     LightClusters = 16,
+    /// <summary>
+    /// Triangle edges over flat grey faces lit by their facing: hidden edges stay hidden, cut-outs keep their holes. The
+    /// meshes are uploaded again without shared vertices while this view is on (WebGPU has no polygon mode; the shader
+    /// reads barycentric coordinates instead of drawing lines), so switching to and from it reloads the scene's buffers.
+    /// </summary>
+    Wireframe = 17,
+    /// <summary>
+    /// How many surfaces each pixel shaded, as a heat map: dark blue for one, through green and yellow, to red at eight or
+    /// more; the background stays. Every pipeline is created again with additive blending and no depth test while this
+    /// view is on, so hidden surfaces count too.
+    /// </summary>
+    Overdraw = 18,
 }

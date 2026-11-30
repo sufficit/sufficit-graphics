@@ -224,7 +224,8 @@ Telemetry and debugging, in the browser and natively:
 - `WebGpuDiagnostic` (code, severity, source, message, detail, resource id) reports WGSL compiler messages, validation
   and out-of-memory errors, device loss, texture, frame and environment failures, with the same stable
   `WebGpuDiagnosticCode` values from `WebGpuRenderer.Diagnostic` and `NativeRenderer.Diagnostic`.
-- `SceneLighting.DebugView` shows a material, geometry or lighting channel (names follow the glTF Sample Renderer).
+- `SceneLighting.DebugView` shows a material, geometry or lighting channel (names follow the glTF Sample Renderer), the
+  wireframe or the overdraw count.
 - `WebGpuStats.Memory` and `NativeRenderer.Memory` estimate GPU bytes per category, computed in C#.
 - .NET `Meter` and `ActivitySource` named `Sufficit.Graphics`: frame build and GPU time, packet and upload bytes,
   diagnostics by code, gauges of resident GPU memory, draws and instances per live renderer, and traces of loads,

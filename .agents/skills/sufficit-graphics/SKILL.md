@@ -159,8 +159,12 @@ Work from the outside in.
      `BaseColor`, `Alpha`, `Metallic`, `Roughness`, `Occlusion`, `Emissive`, `ShadingNormal`, `GeometryNormal`, `Tangent`,
      `Bitangent`, `Uv0`, `Uv1` (raw values, no tone mapping, fog, SSAO or bloom; colours sRGB-encoded), `DirectOnly` and
      `IblOnly` (tone mapped as usual), `ShadowCascades` (red, green, blue, yellow from near to far, darkened in shadow) and
-     `LightClusters` (lights per cluster, dark blue none to red 16+). Names match the glTF Sample Renderer's debug
-     outputs, so a channel can be compared with the reference viewer. Water and rain keep their shading.
+     `LightClusters` (lights per cluster, dark blue none to red 16+), `Wireframe` (triangle edges over grey faces, from
+     barycentric corners: the meshes are uploaded again without shared vertices while it is on) and `Overdraw` (surfaces
+     shaded per pixel, dark blue one to red eight or more: every pipeline is recreated additive without depth test while it
+     is on). Switching to or from the last two reloads the scene's GPU resources (about a load's time), never per frame.
+     Names match the glTF Sample Renderer's debug outputs, so a channel can be compared with the reference viewer. Water
+     and rain keep their shading. CLI: `render ... --debug <view>`.
    - **Our goldens.** Run `tests/visual/fetch-models.sh <wwwroot>`, then `node tests/visual/run.mjs <wwwroot>`. Actual
      and diff images go to `tests/visual/output/`. Use `--update` only for intended changes, after looking at them.
    - **Khronos references.** `tools/fidelity/render.mjs` renders one scenario, `render-all.mjs` renders all of them in

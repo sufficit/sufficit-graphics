@@ -97,13 +97,26 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     {
         using var activity = WebGpuTelemetry.Source.StartActivity("graphics.load");
         ArgumentNullException.ThrowIfNull(scene);
-        (_frame, _resources) = (null, null);
         foreach (var note in AssetDiagnostics.From(scene, WebGpuDiagnosticSource.Browser)) Report(note);
+        await LoadResourcesAsync(scene, frameCamera);
+    }
+
+    // The resources were built for another DebugGeometry (the wireframe and overdraw views need their own).
+    private bool NeedsRebuild => _resources is { } resources && resources.Geometry != DebugGeometryOf(Lighting.DebugView);
+
+    internal static DebugGeometry DebugGeometryOf(DebugView view) =>
+        view switch { DebugView.Wireframe => DebugGeometry.Wireframe, DebugView.Overdraw => DebugGeometry.Overdraw, _ => DebugGeometry.None };
+
+    // Builds and uploads the scene's GPU resources for the current debug view (a load, or a switch to or from a view that
+    // needs other buffers or pipelines; the camera stays).
+    private async Task LoadResourcesAsync(Scene scene, bool frameCamera)
+    {
+        (_frame, _resources) = (null, null);
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await ApplyEnvironmentAsync();
         await _handle.InvokeVoidAsync("clear");
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
-        var resources = new GpuResources(drawn, scene.Water);
+        var resources = new GpuResources(drawn, scene.Water, DebugGeometryOf(Lighting.DebugView));
         var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming };
         frame.Sync();
         _uploaded = default;

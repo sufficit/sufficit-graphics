@@ -30,6 +30,7 @@ public sealed partial class WebGpuRenderer
         }
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) return -1;
         if (_frame is not { } frame || _resources is not { } resources) return 0;
+        if (NeedsRebuild) return -1;
         frame.Sync();
         if (HasPending(resources)) return -1;
         SetSize(width, height);

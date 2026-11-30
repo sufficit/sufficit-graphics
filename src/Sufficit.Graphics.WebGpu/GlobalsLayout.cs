@@ -46,7 +46,7 @@ internal static class GlobalsLayout
         ("localShadowBias", "vec4f", Vec4, "point and spot lights, in texels: x depth bias, y slope bias, z normal offset, w filter radius"),
         ("clusterParams", "vec4f", Vec4, "x tiles across, y tiles up, z depth slices, w local lights (see LightClusters)"),
         ("clusterDepth", "vec4f", Vec4, "x near edge of the first slice (m), y slices per unit of ln(depth / near), z clustered view (0: loop over every local light)"),
-        ("debug", "vec4f", Vec4, "x debug view (DebugView, 0 none), y 1: the output pass shows the scene target as is (no tone mapping, fog, SSAO or bloom)"),
+        ("debug", "vec4f", Vec4, "x debug view (DebugView, 0 none), y 1: the output pass shows the scene target as is (no tone mapping, fog, SSAO or bloom), 2: as an overdraw heat map"),
     ];
 
     /// <summary>Offsets in 32-bit words from the start of the block.</summary>

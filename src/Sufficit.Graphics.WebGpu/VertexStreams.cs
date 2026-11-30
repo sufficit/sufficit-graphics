@@ -14,8 +14,13 @@ internal static class VertexStreams
     internal static long Bytes((byte[] Positions, byte[] Normals, byte[] Uvs, byte[] Colors, byte[] Joints, byte[] Weights, byte[] Tangents, byte[] Indices, int IndexCount) s) =>
         (long)s.Positions.Length + s.Normals.Length + s.Uvs.Length + s.Colors.Length + s.Joints.Length + s.Weights.Length + s.Tangents.Length + s.Indices.Length;
 
+    /// <param name="p">The primitive.</param>
+    /// <param name="expand">
+    /// Give every triangle corner its own vertex, in index order (indices 0, 1, 2, ...), so the shader knows each vertex's
+    /// corner from its index (<see cref="DebugView.Wireframe"/>). Only triangle topologies are expanded.
+    /// </param>
     internal static (byte[] Positions, byte[] Normals, byte[] Uvs, byte[] Colors, byte[] Joints, byte[] Weights, byte[] Tangents, byte[] Indices, int IndexCount)
-        Build(MeshPrimitive p)
+        Build(MeshPrimitive p, bool expand = false)
     {
         var count = p.VertexCount;
         var normals = p.Normals;
@@ -39,11 +44,30 @@ internal static class VertexStreams
         var colors = p.Colors ?? Enumerable.Repeat(Vector4.One, count).ToArray();
         var joints = p.Joints?.Select(j => new Vector4(j.J0, j.J1, j.J2, j.J3)).ToArray() ?? new Vector4[count];
         var weights = p.Weights ?? Enumerable.Repeat(new Vector4(1, 0, 0, 0), count).ToArray();
-        var indices = p.Topology is PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan
-            ? p.GetTriangleIndices()
-            : p.Indices ?? Enumerable.Range(0, count).Select(i => (uint)i).ToArray();
+        var indices = TriangleIndices(p);
+        if (expand && Expands(p))
+        {
+            var corners = Enumerable.Range(0, indices.Length).Select(i => (uint)i).ToArray();
+            return (Bytes(Gather(p.Positions, indices)), Bytes(Gather(normals, indices)), Bytes(Gather(uvs, indices)), Bytes(Gather(colors, indices)),
+                Bytes(Gather(joints, indices)), Bytes(Gather(weights, indices)), Bytes(Gather(tangents, indices)), Bytes(corners), corners.Length);
+        }
         // WebGPU index buffers must be a multiple of four bytes; uint32 always is.
         return (Bytes(p.Positions), Bytes(normals), Bytes(uvs), Bytes(colors), Bytes(joints), Bytes(weights), Bytes(tangents), Bytes(indices), indices.Length);
+    }
+
+    /// <summary>The index list as uploaded: strips and fans as triangle lists, and 0..n-1 for unindexed primitives.</summary>
+    internal static uint[] TriangleIndices(MeshPrimitive p) => p.Topology is PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan
+        ? p.GetTriangleIndices()
+        : p.Indices ?? Enumerable.Range(0, p.VertexCount).Select(i => (uint)i).ToArray();
+
+    /// <summary>True for the topologies <see cref="Build"/> expands (triangles, strips and fans).</summary>
+    internal static bool Expands(MeshPrimitive p) => p.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan;
+
+    private static T[] Gather<T>(T[] values, uint[] indices) where T : unmanaged
+    {
+        var result = new T[indices.Length];
+        for (var i = 0; i < indices.Length; i++) result[i] = indices[i] < values.Length ? values[indices[i]] : default;
+        return result;
     }
 
     /// <summary>GPU topology for a primitive after strip/fan expansion.</summary>

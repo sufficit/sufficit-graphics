@@ -141,7 +141,8 @@ internal sealed partial class NativeExecutor
     }
 
     /// <summary>Main and mirror pipelines for one C# pipeline key.</summary>
-    internal void CreatePipeline(int id, bool blend, bool cull, string topology, bool mask, string? label = null)
+    /// <remarks><paramref name="overdraw"/>: the Overdraw debug view (C# recreates every pipeline with it): add one per shaded fragment, no depth test.</remarks>
+    internal void CreatePipeline(int id, bool blend, bool cull, string topology, bool mask, string? label = null, bool overdraw = false)
     {
         CreateReflectionPipeline(id, blend, cull, topology);
         // Alpha-to-coverage needs MSAA: the executor knows its sample count, C# only flags masked materials.
@@ -154,12 +155,13 @@ internal sealed partial class NativeExecutor
             Fragment = new FragmentState
             {
                 Module = _module, EntryPoint = "fs", Constants = [new ConstantEntry("alphaToCoverage", coverage ? 1 : 0)],
-                Targets = [new() { Format = Hdr, Blend = blend ? AlphaBlend : null }]
+                Targets = [new() { Format = Hdr, Blend = overdraw ? AddBlend : blend ? AlphaBlend : null }]
             },
             Primitive = Primitive(topology, cull, FrontFace.CCW),
             DepthStencil = new DepthStencilState
             {
-                Format = _depthFormat, DepthWriteEnabled = blend ? OptionalBool.False : OptionalBool.True, DepthCompare = _depthCompare
+                Format = _depthFormat, DepthWriteEnabled = blend || overdraw ? OptionalBool.False : OptionalBool.True,
+                DepthCompare = overdraw ? CompareFunction.Always : _depthCompare
             },
             Multisample = new() { Count = (uint)_samples, AlphaToCoverageEnabled = coverage }
         }));
@@ -169,6 +171,12 @@ internal sealed partial class NativeExecutor
     {
         Color = new() { SrcFactor = BlendFactor.SrcAlpha, DstFactor = BlendFactor.OneMinusSrcAlpha },
         Alpha = new() { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.OneMinusSrcAlpha }
+    };
+
+    private static BlendState AddBlend => new()
+    {
+        Color = new() { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.One },
+        Alpha = new() { SrcFactor = BlendFactor.One, DstFactor = BlendFactor.One }
     };
 
     private static PrimitiveState Primitive(string topology, bool cull, FrontFace front)

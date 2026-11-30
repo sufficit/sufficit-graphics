@@ -16,7 +16,7 @@ internal static class RenderCommand
 {
     internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
-        + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--compare golden.png] "
+        + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--debug <DebugView>] [--compare golden.png] "
         + "[--timing] [--capture <path prefix> [--renderdoc librenderdoc.so]]";
 
     internal static int Run(string[] args, Func<string, Scene> load)
@@ -61,6 +61,8 @@ internal static class RenderCommand
         if (Number("exposure") is { } exposure) lighting.Exposure = exposure;
         if (Number("shadows") is 0) lighting.Shadows = false;
         if (Number("tshadows") is 0) lighting.TransmissiveShadows = false;
+        // --debug <DebugView>, case-insensitive, as the viewer's debug= (basecolor, shadingnormal, wireframe, overdraw, ...).
+        if (Enum.TryParse<DebugView>(options.GetValueOrDefault("debug"), ignoreCase: true, out var debugView)) lighting.DebugView = debugView;
         if (Number("envrot") is { } rotation) lighting.EnvironmentRotation = rotation * MathF.PI / 180;
         if (options.GetValueOrDefault("env") is { Length: > 0 } env)
             lighting.Environment = env == "none" ? null : EnvironmentMap.FromRadianceHdr(File.ReadAllBytes(env));

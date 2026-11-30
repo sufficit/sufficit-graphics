@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-11-30 (overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
@@ -391,19 +391,22 @@ class Executor {
     this.bindGroup0 = null;
   }
 
-  createPipeline(id, blend, cull, topology, mask, label) {
+  // overdraw: the Overdraw debug view (C# recreates every pipeline with it): add one per shaded fragment, no depth test.
+  createPipeline(id, blend, cull, topology, mask, label, overdraw = false) {
     createReflectionPipeline(this, id, blend, cull, topology);
     // Alpha-to-coverage needs MSAA: the executor knows its sample count, C# only flags masked materials.
     const coverage = !!mask && this.samples > 1;
+    const add = { srcFactor: "one", dstFactor: "one" };
     this.pipelines[id] = this.device.createRenderPipeline({
       label: label ?? undefined,
       layout: this.pipelineLayout,
       vertex: { module: this.module, entryPoint: "vs", buffers: this.vertexLayout() },
-      fragment: { module: this.module, entryPoint: "fs", constants: { alphaToCoverage: coverage ? 1 : 0 }, targets: [{ format: HDR, blend: blend ? {
+      fragment: { module: this.module, entryPoint: "fs", constants: { alphaToCoverage: coverage ? 1 : 0 }, targets: [{ format: HDR, blend: overdraw
+        ? { color: add, alpha: add } : blend ? {
         color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } : undefined }] },
       primitive: { topology, cullMode: cull && topology === "triangle-list" ? "back" : "none", frontFace: "ccw",
         stripIndexFormat: topology === "line-strip" ? "uint32" : undefined },
-      depthStencil: { format: this.depthState.format, depthWriteEnabled: !blend, depthCompare: this.depthState.compare },
+      depthStencil: { format: this.depthState.format, depthWriteEnabled: !blend && !overdraw, depthCompare: overdraw ? "always" : this.depthState.compare },
       multisample: { count: this.samples, alphaToCoverageEnabled: coverage },
     });
   }

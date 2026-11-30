@@ -69,7 +69,8 @@ internal sealed partial class FrameBuilder
         }
 
         Set(g, GlobalsLayout.Clear, new Vector4(lighting.Background, lighting.ShowEnvironment ? 1 : 0));
-        Set(g, GlobalsLayout.Debug, new Vector4((int)lighting.DebugView, SceneLighting.IsRawDebugView(lighting.DebugView) ? 1 : 0, 0, 0));
+        Set(g, GlobalsLayout.Debug, new Vector4((int)lighting.DebugView,
+            lighting.DebugView == DebugView.Overdraw ? 2 : SceneLighting.IsRawDebugView(lighting.DebugView) ? 1 : 0, 0, 0));
         Set(g, GlobalsLayout.Ibl, new Vector4(lighting.EnvironmentIntensity, Math.Max(0, lighting.EnvironmentMipLevels - 1), ibl ? 1 : 0, lighting.EnvironmentRotation));
         if (lighting.EnvironmentSH is { } sh)
             for (var k = 0; k < 9; k++) Set(g, GlobalsLayout.Sh + k * 4, new Vector4(sh[k], 0));

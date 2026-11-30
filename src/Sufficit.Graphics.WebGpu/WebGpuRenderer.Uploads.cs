@@ -56,7 +56,7 @@ public sealed partial class WebGpuRenderer
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
             if (resources.IsMeshReleased(i)) continue;
-            var s = VertexStreams.Build(resources.Meshes[i]);
+            var s = resources.Streams(i);
             bytes += VertexStreams.Bytes(s);
             await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount,
                 Label(GpuLabels.Mesh, i, resources));
@@ -66,7 +66,7 @@ public sealed partial class WebGpuRenderer
             await _handle.InvokeVoidAsync("createMorph", MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(resources.MorphDeltas)).ToArray());
         for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
             await _handle.InvokeVoidAsync("createPipeline", i, resources.Pipelines[i].Blend, resources.Pipelines[i].Cull, resources.Pipelines[i].Topology,
-                resources.Pipelines[i].Mask, Label(GpuLabels.Pipeline, i, resources));
+                resources.Pipelines[i].Mask, Label(GpuLabels.Pipeline, i, resources), resources.Geometry == DebugGeometry.Overdraw);
         // Releases last: materials created above no longer point at the textures being destroyed.
         if (resources.PendingMeshReleases.Count + resources.PendingMaterialReleases.Count + resources.PendingTextureReleases.Count > 0)
         {

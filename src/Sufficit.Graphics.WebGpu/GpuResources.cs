@@ -12,12 +12,13 @@ internal sealed partial class GpuResources
     private readonly Dictionary<Material, int> _materialIds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<MeshPrimitive, int> _meshIds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(bool Blend, bool Cull, string Topology, bool Mask), int> _pipelineIds = [];
-    private readonly Dictionary<MeshPrimitive, int> _morphOffsets = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<MeshPrimitive, int> _morphOffsets = new(ReferenceEqualityComparer.Instance), _morphRows = new(ReferenceEqualityComparer.Instance);
     private readonly List<Material?> _materialSources = [];
     private readonly int _defaultMaterial;
 
-    internal GpuResources(Scene scene, IReadOnlyList<Effects.WaterSurface>? water = null)
+    internal GpuResources(Scene scene, IReadOnlyList<Effects.WaterSurface>? water = null, DebugGeometry geometry = DebugGeometry.None)
     {
+        Geometry = geometry;
         _defaultMaterial = AddMaterial(null);
         foreach (var node in scene.Traverse())
         {
@@ -28,7 +29,7 @@ internal sealed partial class GpuResources
         {
             var segments = Math.Clamp(surface.Resolution, 2, 512);
             WaterMeshes[surface] = Meshes.Count;
-            Meshes.Add(Geometry.MeshBuilder.Grid(surface.Size.X, surface.Size.Y, segments));
+            Meshes.Add(Sufficit.Graphics.Geometry.MeshBuilder.Grid(surface.Size.X, surface.Size.Y, segments));
         }
     }
 
@@ -59,6 +60,16 @@ internal sealed partial class GpuResources
         if (material is not null && !_materialIds.ContainsKey(material)) _materialIds[material] = AddMaterial(material);
     }
 
+    /// <summary>How meshes and pipelines are built (<see cref="DebugView.Wireframe"/> and <see cref="DebugView.Overdraw"/> need their own).</summary>
+    internal DebugGeometry Geometry { get; }
+
+    /// <summary>
+    /// The vertex streams of mesh <paramref name="id"/> as uploaded: without shared vertices for the wireframe view (water
+    /// grids excepted: their own shader draws them).
+    /// </summary>
+    internal (byte[] Positions, byte[] Normals, byte[] Uvs, byte[] Colors, byte[] Joints, byte[] Weights, byte[] Tangents, byte[] Indices, int IndexCount)
+        Streams(int id) => VertexStreams.Build(Meshes[id], Geometry == DebugGeometry.Wireframe && !WaterMeshes.ContainsValue(id));
+
     /// <summary>Grid mesh id of each water surface.</summary>
     internal Dictionary<Effects.WaterSurface, int> WaterMeshes { get; } = new(ReferenceEqualityComparer.Instance);
 
@@ -82,6 +93,9 @@ internal sealed partial class GpuResources
     /// <summary>First vec4 row of the primitive's morph deltas, or -1 without targets.</summary>
     internal int MorphOffset(MeshPrimitive primitive) => _morphOffsets.TryGetValue(primitive, out var offset) ? offset : -1;
 
+    /// <summary>Rows per target and attribute in the morph deltas: the vertex count, or the corner count for the wireframe view.</summary>
+    internal int MorphVertices(MeshPrimitive primitive) => _morphRows.TryGetValue(primitive, out var rows) ? rows : primitive.VertexCount;
+
     internal int MaterialId(Material? material) => material is not null && _materialIds.TryGetValue(material, out var id) ? id : _defaultMaterial;
 
     internal int PipelineId(Material? material, PrimitiveTopology topology)
@@ -99,10 +113,14 @@ internal sealed partial class GpuResources
     {
         if (primitive.Targets.Count == 0) return;
         _morphOffsets[primitive] = MorphDeltas.Count / 4;
+        // The wireframe view uploads one vertex per triangle corner: the deltas follow the corners.
+        var corners = Geometry == DebugGeometry.Wireframe && VertexStreams.Expands(primitive) ? VertexStreams.TriangleIndices(primitive) : null;
+        var rows = _morphRows[primitive] = corners?.Length ?? primitive.VertexCount;
         foreach (var target in primitive.Targets)
             foreach (var deltas in new[] { target.Positions, target.Normals })
-                for (var v = 0; v < primitive.VertexCount; v++)
+                for (var row = 0; row < rows; row++)
                 {
+                    var v = corners is null ? row : (int)corners[row];
                     var d = deltas is not null && v < deltas.Length ? deltas[v] : System.Numerics.Vector3.Zero;
                     MorphDeltas.Add(d.X); MorphDeltas.Add(d.Y); MorphDeltas.Add(d.Z); MorphDeltas.Add(0);
                 }

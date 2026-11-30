@@ -126,7 +126,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   validation errors.
 - Viewer query options: `demo=live|forest|lake|night|lights|glass` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `variant=<name|index>`, `annotations=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
-  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `gputiming=0` (no timestamp queries), `budget=<MiB>` (memory budget diagnostic), `labels=1` (GPU object labels and pass debug groups), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
+  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, `wireframe`, `overdraw`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `gputiming=0` (no timestamp queries), `budget=<MiB>` (memory budget diagnostic), `labels=1` (GPU object labels and pass debug groups), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, resident and released GPU resources, packet size, the C#/JS time per frame and, with
   timestamp queries, `GPU n ms (pass ms, ...)`.
 - Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--shots <dir>]` prints
@@ -146,8 +146,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   give the transparent background), `render-all.mjs` runs every scenario in parallel, and `tools/fidelity/score.mjs`
   scores goldens with the generator's metric. Latest results: [docs/FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md).
 - Native: `dotnet run --project tools/Sufficit.Graphics.Cli -- render <model.glb|demo:forest|demo:night|demo:lake|demo:glass> out.png`
-  with the viewer's options (`--preset fidelity --radius 3 --fov 45`, `--compare <golden.png>` prints the visual-test
-  metric). Dawn needs libc++ on Linux (`apt install libc++1`); `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`
+  with the viewer's options (`--preset fidelity --radius 3 --fov 45`, `--debug <DebugView>`, `--compare <golden.png>` prints
+  the visual-test metric). Dawn needs libc++ on Linux (`apt install libc++1`); `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`
   forces Mesa's CPU lavapipe. `NativeRenderer.Diagnostics` lists WGSL and validation errors as `WebGpuDiagnostic` (error
   scopes; Dawn's uncaptured-error callback does not reach managed code, see `docs/upstream/webgpusharp-uncaptured-error.md`);
   `Messages` is their text. GPU tests

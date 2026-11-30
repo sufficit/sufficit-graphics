@@ -7,6 +7,8 @@ internal static partial class WgslShaders
           @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f,
           @location(2) uv: vec4f, @location(3) color: vec4f, @location(4) scale: f32,
           @location(5) tangent: vec4f, // world tangent and bitangent sign (w 0: no TANGENT attribute)
+          // Barycentric corner: meaningful for DebugView.Wireframe, whose meshes give every corner its own vertex.
+          @location(6) bary: vec3f,
         };
 
         @vertex fn vs(v: VIn) -> VOut {
@@ -22,6 +24,8 @@ internal static partial class WgslShaders
           // A mirroring model matrix flips the handedness of cross(normal, tangent): keep the bitangent pointing along +V.
           let mirror = sign(dot(cross(o.model[0].xyz, o.model[1].xyz), o.model[2].xyz));
           out.tangent = vec4f((o.model * vec4f(d[2].xyz, 0.0)).xyz, v.tangent.w * mirror);
+          let corner = v.vertex % 3u;
+          out.bary = vec3f(f32(corner == 0u), f32(corner == 1u), f32(corner == 2u));
           return out;
         }
 

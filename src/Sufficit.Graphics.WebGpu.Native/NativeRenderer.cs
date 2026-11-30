@@ -122,10 +122,21 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         if (_lost && DeviceRecoveryAttempts > 0) RecoverDevice();
         foreach (var note in AssetDiagnostics.From(scene, WebGpuDiagnosticSource.Native)) _log.Report(note);
         if (AssetDiagnostics.MissingKtx2(scene, _executor.Ktx2Transcoder is not null, WebGpuDiagnosticSource.Native) is { } ktx2) _log.Report(ktx2);
+        LoadResources(scene, frameCamera);
+    }
+
+    // The resources were built for another DebugGeometry (the wireframe and overdraw views need their own).
+    private bool NeedsRebuild => _resources is { } resources && resources.Geometry != WebGpuRenderer.DebugGeometryOf(Lighting.DebugView);
+
+    // Builds and uploads the scene's GPU resources for the current debug view (a load, or a switch to or from a view that
+    // needs other buffers or pipelines; the camera stays). Mirrors WebGpuRenderer.LoadResourcesAsync.
+    private void LoadResources(Scene scene, bool frameCamera)
+    {
+        (_frame, _resources) = (null, null);
         if (!_environmentUploaded || !ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
-        var resources = new GpuResources(drawn, scene.Water);
+        var resources = new GpuResources(drawn, scene.Water, WebGpuRenderer.DebugGeometryOf(Lighting.DebugView));
         var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming };
         frame.Sync();
         _uploaded = default;
@@ -190,6 +201,8 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     // `finish` (a readback or a presentation) inside the same error scopes.
     private void Frame(int width, int height, double seconds, Action finish)
     {
+        // The wireframe and overdraw views need their own buffers or pipelines: switching to or from them reloads.
+        if (NeedsRebuild && Scene is { } scene) LoadResources(scene, frameCamera: false);
         if (_frame is not { } frame || _resources is not { } resources) throw new InvalidOperationException("Load a scene before rendering.");
         ProcessEvents();
         if (_lost && DeviceRecoveryAttempts > 0) RecoverDevice();

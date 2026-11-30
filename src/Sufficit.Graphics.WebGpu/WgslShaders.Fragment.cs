@@ -97,6 +97,7 @@ internal static partial class WgslShaders
           // Screen-space variation of the geometric normal, for specular anti-aliasing (uniform control flow here).
           let dndx = dpdx(geometric);
           let dndy = dpdy(geometric);
+          let wireWidth = fwidth(in.bary);
 
           var base = m.baseColor * in.color;
           if (m.has.x > 0.5) { base = base * baseSample; }
@@ -151,6 +152,10 @@ internal static partial class WgslShaders
           // SceneLighting.DebugView: channel and geometry views (1 to 12, 15, 16) replace the shading; 13 and 14 come below.
           let view = u32(g.debug.x);
           if (view != 0u && view != 13u && view != 14u) {
+            // Wireframe and overdraw keep cut-outs: alpha-to-coverage still reads the alpha.
+            let coverage = select(1.0, base.a, alphaToCoverage);
+            if (view == 17u) { return vec4f(debugWire(in.bary, wireWidth, geometric, in.world), coverage); }
+            if (view == 18u) { return vec4f(1.0, 0.0, 0.0, coverage); }
             let occlusion = select(1.0, mix(1.0, occSample, m.pbr.w), m.has.w > 0.5);
             let value = debugChannel(view, base, metallic, materialRoughness, occlusion, emissive, n, geometric, tbn, in.uv, in.world);
             return vec4f(value, select(base.a, 1.0, view == 2u));

@@ -3,7 +3,8 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     // SceneLighting.DebugView in the scene shader: g.debug.x is the view (the DebugView value). Channel and geometry views
-    // return before lighting; the output pass copies them as they are (g.debug.y). The branch is on a uniform, so it keeps
+    // return before lighting; the output pass copies them as they are (g.debug.y 1) or, for the overdraw count, maps them to
+    // a heat ramp (g.debug.y 2). The branch is on a uniform, so it keeps
     // derivatives valid and costs nothing when the view is None.
     private const string DebugViews = """
         fn debugSrgb(c: vec3f) -> vec3f {
@@ -32,6 +33,14 @@ internal static partial class WgslShaders
         fn debugClusters(world: vec3f) -> vec3f {
           if (u32(g.clusterParams.w) == 0u) { return vec3f(0.3); }
           return debugHeat(f32(localRange(world).y) / 16.0);
+        }
+
+        // Triangle edges (about 1.5 pixels, from the barycentric corner) over grey faces shaded by their facing.
+        fn debugWire(bary: vec3f, width: vec3f, n: vec3f, world: vec3f) -> vec3f {
+          let d = bary / max(width, vec3f(1e-6));
+          let edge = 1.0 - smoothstep(0.5, 1.5, min(d.x, min(d.y, d.z)));
+          let facing = abs(dot(n, normalize(g.cameraPos.xyz - world)));
+          return mix(vec3f(0.12 + 0.3 * facing), vec3f(1.0, 0.75, 0.2), edge);
         }
 
         fn debugChannel(view: u32, base: vec4f, metallic: f32, roughness: f32, occlusion: f32, emissive: vec3f, shading: vec3f, geometric: vec3f,

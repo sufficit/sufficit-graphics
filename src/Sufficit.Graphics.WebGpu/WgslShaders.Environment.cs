@@ -144,6 +144,12 @@ internal static partial class WgslShaders
         @fragment fn fsOutput(in: OutVOut) -> @location(0) vec4f {
           let texel = textureLoad(hdr, vec2i(in.pos.xy), 0);
           var background = g.clear.rgb;
+          // DebugView.Overdraw: red counts the surfaces shaded at the pixel (additive pipelines); one is dark blue, eight red.
+          if (g.debug.y > 1.5) {
+            if (texel.a <= 0.0) { return vec4f(background, 1.0); }
+            let t = clamp((texel.r - 1.0) / 7.0, 0.0, 1.0);
+            return vec4f(clamp(vec3f(1.5 - abs(4.0 * t - 3.0), 1.5 - abs(4.0 * t - 2.0), 1.5 - abs(4.0 * t - 1.0)), vec3f(0.0), vec3f(1.0)) * 0.85 + 0.1, 1.0);
+          }
           // Debug views that show values (SceneLighting.DebugView): the scene target as it is, over the background colour.
           if (g.debug.y > 0.5) {
             let value = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);

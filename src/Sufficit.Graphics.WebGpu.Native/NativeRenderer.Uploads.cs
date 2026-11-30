@@ -31,7 +31,7 @@ public sealed partial class NativeRenderer
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
             if (resources.IsMeshReleased(i)) continue;
-            var s = VertexStreams.Build(resources.Meshes[i]);
+            var s = resources.Streams(i);
             bytes += VertexStreams.Bytes(s);
             _executor.CreateMesh(i, [s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents], s.Indices, s.IndexCount, Label(GpuLabels.Mesh, i, resources));
         }
@@ -41,7 +41,7 @@ public sealed partial class NativeRenderer
         for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
         {
             var key = resources.Pipelines[i];
-            _executor.CreatePipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, Label(GpuLabels.Pipeline, i, resources));
+            _executor.CreatePipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, Label(GpuLabels.Pipeline, i, resources), resources.Geometry == DebugGeometry.Overdraw);
         }
         // Released ids are skipped above; the GPU objects of earlier ones stay until the next Load.
         resources.PendingMeshReleases.Clear();

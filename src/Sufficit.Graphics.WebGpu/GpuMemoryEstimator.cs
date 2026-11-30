@@ -28,7 +28,7 @@ internal sealed class GpuMemoryEstimator
             for (var i = 0; i < resources.Textures.Count; i++)
                 if (!resources.IsTextureReleased(i)) textures += Cached(_textures, i, resources, maxTextureDimension, static (r, id, max) => TextureFootprint.Bytes(r.Textures[id].Texture.Image.Data.Span, r.Textures[id].Texture.Image.MimeType, max));
             for (var i = 0; i < resources.Meshes.Count; i++)
-                if (!resources.IsMeshReleased(i)) meshes += Cached(_meshes, i, resources, 0, static (r, id, _) => MeshBytes(r.Meshes[id]));
+                if (!resources.IsMeshReleased(i)) meshes += Cached(_meshes, i, resources, 0, static (r, id, _) => MeshBytes(r.Meshes[id], r.Geometry == DebugGeometry.Wireframe && !r.WaterMeshes.ContainsValue(id)));
             for (var i = 0; i < resources.Materials.Count; i++)
                 if (!resources.IsMaterialReleased(i)) buffers += resources.Materials[i].Uniform.Length;
             buffers += Math.Max(16, resources.MorphDeltas.Count * 4L);
@@ -71,11 +71,13 @@ internal sealed class GpuMemoryEstimator
         return bytes;
     }
 
-    private static long MeshBytes(MeshPrimitive primitive)
+    private static long MeshBytes(MeshPrimitive primitive, bool expanded)
     {
         var count = primitive.VertexCount;
         var indices = primitive.Indices?.Length ?? count;
         if (primitive.Topology is PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan) indices = Math.Max(0, indices - 2) * 3;
+        // The wireframe view uploads one vertex per triangle corner.
+        if (expanded && VertexStreams.Expands(primitive)) count = indices;
         return Math.Max(4, (long)count * VertexBytes) + Math.Max(4, indices * 4L);
     }
 

@@ -430,7 +430,30 @@ Published as a separate MIT repository so it can be shared publicly.
         `WebGpuDiagnosticTests` (code 17); GPU tests `NativeTextureLimitTests` on RADV: a 32768×2 green PNG gives one
         `TextureTooLarge` and no error, and the box renders green; the gauges of a native renderer equal its `Memory.Total`
         and `Draws` and disappear after `Dispose`.
-    - [ ] T13 overdraw and wireframe views.
+    - [x] T13 overdraw and wireframe views.
+      - Delivered: `DebugView.Wireframe` (17) and `DebugView.Overdraw` (18). Both need other GPU resources, so C# builds
+        `GpuResources` for a `DebugGeometry` and both renderers reload the scene's resources (camera, environment and
+        scene kept) when the view switches to or from them (`LoadResourcesAsync` / `LoadResources`; the browser frame takes
+        the asynchronous path for it). Wireframe: `VertexStreams.Build(expand: true)` gives every triangle corner its own
+        vertex in index order (indices 0..n-1), morph deltas follow the corners (`MorphVertices`), water grids and lines
+        stay indexed; the vertex shader writes the barycentric corner from `vertex_index % 3`, the fragment shader draws
+        about 1.5-pixel edges with `fwidth` over grey faces shaded by their facing (no line topology; cut-outs keep
+        their holes through alpha-to-coverage). Overdraw: `createPipeline`/`CreatePipeline` take an `overdraw` flag (one/one
+        additive blending, depth `always`, no depth writes) and the fragment adds one; the output pass maps the count to a
+        heat ramp (globals `debug.y` 2: dark blue one, red eight or more). Viewer `debug=wireframe|overdraw`; the CLI's
+        `render` gains `--debug <view>`.
+      - Evidence: `DebugGeometryTests` (view to geometry, corner expansion, lines untouched, morph rows and water grids),
+        `DebugViewTests` (words 17/1 and 18/2, a branch for each), GPU tests on RADV: `NativeWireframeOverdrawTests` (a box
+        has amber edge pixels over more grey face pixels, and switching back to `None` gives the lit image again at mean
+        difference 0.00; a second box hidden behind the first raises the centre from count one to two) and
+        `NativeDebugViewTests` (all 19 views replay `TestScenes.Everything()` without a diagnostic). CLI on RADV:
+        DamagedHelmet `--debug wireframe` showed its triangle mesh in amber over grey; the 100-tree forest `--debug overdraw`
+        showed blue trunks and ground, cyan and yellow where canopies overlap and red where a dozen stack near the horizon.
+        New visual scenarios `debug-wireframe` (DamagedHelmet) and `debug-overdraw` (100-tree forest): SwiftShader drew the
+        same images as RADV, and all 12 scenarios passed at 0.00 mean difference, the new goldens reproduced on a second
+        run. Unit tier 799 in Debug and Release, GPU tier 46 (8 skipped) in Debug and Release; under a load average of 90
+        from another session `InstancingBenchmarkTests` (Debug) and `NativeTimingTests` (Release, a race between `GpuMs` and
+        `Passes` while a readback lands) failed once and passed when rerun alone.
     - [ ] T9 frame capture and replay (`.sgcap`).
     - [ ] T10 `<SceneInspector>`.
     - [ ] T11 WGSL hot reload.

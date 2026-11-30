@@ -8,5 +8,7 @@
   { "name": "dispersion", "query": "model=models/DispersionTest.glb&preset=fidelity&radius=0.17&fov=45&elev=8&azim=-8&ty=0.035", "model": "DispersionTest" },
   { "name": "alpha-cutout", "query": "model=models/AlphaBlendModeTest.glb&radius=6&fov=45&elev=25", "model": "AlphaBlendModeTest" },
   { "name": "debug-shading-normal", "query": "model=models/DamagedHelmet.glb&preset=fidelity&radius=3&fov=45&debug=shadingnormal", "model": "DamagedHelmet" },
-  { "name": "debug-shadow-cascades", "query": "demo=forest&count=100&radius=14&fov=55&elev=22&wind=0&debug=shadowcascades" }
+  { "name": "debug-shadow-cascades", "query": "demo=forest&count=100&radius=14&fov=55&elev=22&wind=0&debug=shadowcascades" },
+  { "name": "debug-wireframe", "query": "model=models/DamagedHelmet.glb&preset=fidelity&radius=3&fov=45&debug=wireframe", "model": "DamagedHelmet" },
+  { "name": "debug-overdraw", "query": "demo=forest&count=100&radius=14&fov=55&elev=22&wind=0&debug=overdraw" }
 ]

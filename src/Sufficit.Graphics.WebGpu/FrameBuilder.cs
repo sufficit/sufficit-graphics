@@ -263,7 +263,7 @@ internal sealed partial class FrameBuilder
             Write(entry[..16], item.Model);
             Write(entry.Slice(16, 16), item.Normal);
             SetWords(entry, 32, item.JointOffset, item.Skinned ? 1u : 0u, (uint)Math.Max(0, morphOffset), (uint)targets,
-                (uint)item.Primitive.VertexCount, weightOffset, 0, 0);
+                (uint)(morphOffset >= 0 ? _resources.MorphVertices(item.Primitive) : item.Primitive.VertexCount), weightOffset, 0, 0);
             (entry[40], entry[41], entry[42], entry[43]) = (item.Wind.X, item.Wind.Y, item.Wind.Z, item.Wind.W);
             _slots.Set(item.Slot, entry);
         }
