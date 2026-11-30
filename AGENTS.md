@@ -112,7 +112,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
     in Debug and with `-c Release`. `dotnet test Sufficit.Graphics.slnx` runs everything and skips what this machine lacks.
   - Coverage: `tests/coverage.sh [unit|gpu|samples|all] [Debug|Release]` (coverlet and ReportGenerator); the baseline
     per assembly is in tests/README.md, with no threshold yet.
-  - CI has one job per tier (`unit`, `gpu`, `samples`); packages are packed and published only when all are green.
+  - CI has one job per tier (`unit`, `gpu`, `samples`); packages are packed and published when the Linux jobs are green.
+    Windows and macOS run with `continue-on-error` (maintainer decision 2026-11-30: stabilise them gradually).
 - Assets: `dotnet run --project tools/Sufficit.Graphics.Cli -- inspect <dir>` loads and round-trips every
   glTF/GLB (including Draco), OBJ, FBX and USD file. FBX and USD need Blender on the `PATH` or in `SUFFICIT_BLENDER`.
 - Third-party samples for the Draco and FBX/USD tests: `tests/samples/fetch-samples.sh` downloads them to
