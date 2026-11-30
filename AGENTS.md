@@ -57,6 +57,11 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   shadow-draw sizes, counts, flags). JS must never hard-code a layout constant. A mismatch broke rendering twice.
   When adding a section, add a header word, update `PacketReader` in the tests and `PacketLayout` in the native
   executor, and document the word in `FrameBuilder.Build`.
+- **Passes are data.** `PassGraph` (the last packet section) lists every pass and copy of the frame in submission
+  order with its attachments, load and store operations, bind group roles, pipeline table and draw slice. The executors
+  walk it (`runGraph`/`graphPass` in JS, `RunGraph`/`GraphPass` natively) and must not hard-code a pass sequence. A new
+  pass is a new entry built in C#; only a new kind of target, pipeline table or named operation (scene copy, tint copy,
+  bloom, output) needs executor code, in both executors.
 - **Two executors, one packet.** `src/Sufficit.Graphics.WebGpu.Native/NativeExecutor*.cs` ports the JS executor function
   by function (same names, same order). Any change to `wwwroot/*.js` (a pass, a binding, a pipeline state) is mirrored
   there in the same commit; decisions stay in the shared C# (`FrameBuilder`, `GpuResources`, `EnvironmentUpload`).

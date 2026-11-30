@@ -40,8 +40,18 @@ internal readonly record struct PacketLayout
         TintOffset = ClusterOffset + ClusterWords * 4;
         TintTableOffset = TintOffset + (TintLayers > 0 ? Passes * TintPassSize * 4 : 0);
         TintDrawOffset = TintTableOffset + (TintLayers > 0 ? TintTableSize * 4 : 0);
-        Length = TintDrawOffset + (TintLayers > 0 ? TintDraws * ShadowDrawSize * 4 : 0);
+        // The pass graph comes last: [39] entries of [40] words (see PassGraph).
+        GraphOffset = TintDrawOffset + (TintLayers > 0 ? TintDraws * ShadowDrawSize * 4 : 0);
+        (GraphEntries, GraphEntrySize) = Header > 40 ? ((int)words[39], (int)words[40]) : (0, 0);
+        Length = GraphOffset + GraphEntries * GraphEntrySize * 4;
     }
+
+    /// <summary>Pass graph entries and words per entry (header words 39 and 40).</summary>
+    internal int GraphEntries { get; }
+    /// <inheritdoc cref="GraphEntries" />
+    internal int GraphEntrySize { get; }
+    /// <summary>Byte offset of the pass graph.</summary>
+    internal int GraphOffset { get; }
 
     /// <summary>C# asks for timestamp queries on every render pass of this frame (header word 38).</summary>
     internal bool GpuTiming { get; }

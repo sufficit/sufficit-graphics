@@ -31,21 +31,10 @@ internal sealed partial class NativeExecutor
     // A shadow array as bound by the scene: the stand-in while it is not allocated.
     private TextureView ShadowView(Texture? texture) => ViewOf(texture ?? _shadowStandIn, TextureViewDimension.D2Array);
 
-    // Draws one shadow pass's casters into a depth layer; masked casters cut their silhouette. Returns the next word.
-    private int ShadowPass(CommandEncoder encoder, RenderPassKind kind, TextureView target, RenderPipeline[] pipelines, int passIndex, ReadOnlySpan<uint> words,
-        int o, int count, int shadowDrawSize)
+    // Replays one shadow pass's casters (the pass and its bind groups are set by GraphPass); masked casters cut their
+    // silhouette with the masked pipeline and their material.
+    private void ShadowDraws(RenderPassEncoder pass, RenderPipeline[] pipelines, ReadOnlySpan<uint> words, int o, int count, int shadowDrawSize)
     {
-        var pass = BeginPass(encoder, kind, new RenderPassDescriptor
-        {
-            ColorAttachments = [],
-            DepthStencilAttachment = new RenderPassDepthStencilAttachment
-            {
-                View = target, DepthClearValue = 1, DepthLoadOp = LoadOp.Clear, DepthStoreOp = StoreOp.Store
-            }
-        });
-        pass.SetBindGroup(0, _bindGroup0Shadow!);
-        pass.SetBindGroup(1, _materials[0]!);
-        pass.SetBindGroup(2, _shadowPassGroup!, (uint)(passIndex * 256));
         var pipeline = -1;
         for (var i = 0; i < count; i++, o += shadowDrawSize)
         {
@@ -57,8 +46,6 @@ internal sealed partial class NativeExecutor
             pass.SetIndexBuffer(mesh.Index, IndexFormat.Uint32);
             pass.DrawIndexed(mesh.IndexCount, instances, 0, 0, first);
         }
-        pass.End();
-        return o;
     }
 
     // Replays draws [from, from + count) with the given pipeline table, skipping redundant state changes.

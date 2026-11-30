@@ -70,6 +70,9 @@ internal sealed class TintPasses(DrawBatcher batcher)
         _passes.Add((uint)mapLayer);
     }
 
+    /// <summary>Tint draws and tint layer of shadow pass <paramref name="pass"/> this frame.</summary>
+    internal (uint Draws, uint Layer) Pass(int pass) => (_passes[pass * PassWords], _passes[pass * PassWords + 1]);
+
     /// <summary>Words of the tint section: per-pass entries and the table when a pass has transmissive casters, then the tint draws.</summary>
     internal int Words => Layers > 0 ? _passes.Count + TableWords + _draws.Count : 0;
 

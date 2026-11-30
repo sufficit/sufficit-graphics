@@ -215,8 +215,34 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
   forest needs more than 2 draws, re-sends objects on a quiet frame, exceeds 800 KiB on the first packet (706) or
   24 KiB on a quiet one (19). The time ceiling (250 ms) is deliberately loose: shared runners and a saturated
   development machine make a tight one flaky, so the deterministic budgets carry the weight.
-- [ ] M4. Passes as data: describe the render graph in the packet so that a new effect needs no new JavaScript
-  pass, and the executor stops growing. Lower priority while the effects are frozen. Not started.
+- [x] M4. Passes as data (2026-11-30). The packet ends with a pass graph (`PassGraph`, header words 39 entries and
+  40 words per entry; the header grew to 41 words): one 18-word entry per step in submission order, decided in C#.
+  - Entry: 0 operation, 1 pass kind (`RenderPassKind`, for timing and labels), 2 to 4 colour target (none, scene HDR
+    through MSAA, mirror, tint layer), its layer and flags (load, clear to white, discard the multisampled colour after
+    the resolve), 5 to 8 depth target (scene, mirror, a cascade, spot or point-light layer), layer, flags (load,
+    read-only, discard) and clear value, 9 group 0 role (scene, shadow stand-ins, mirror), 10 and 11 group 2 role
+    (shadow matrix, tint entry) and the shadow pass slot of its dynamic offsets, 12 pipeline table (scene, mirror,
+    cascade shadow, local shadow, tint), 13 to 15 draw list (main, shadow, mirror, tint) with first draw and count,
+    16 extras (water before the draws, rain after them), 17 argument (bloom mips).
+  - Operations: `DrawPass` is generic in both executors (`graphPass` in JS, `GraphPass` natively): every shadow,
+    tint, mirror, opaque and transparent pass now runs through it, and the hard-coded pass sequence in `execute()` and
+    `NativeExecutor.Execute` is gone (`runGraph`/`RunGraph`). The opaque-scene copy (with the mip chain in the browser),
+    the tint copy, the bloom chain and the output composite are named operations (`CopyScene`, `CopyTint`, `Bloom`,
+    `Output`), placed and ordered by the graph but still executed by their own code.
+  - Coverage and what remains: a new pass that draws a slice of an existing draw list into existing targets with an
+    existing pipeline table needs no executor code. A new full-screen effect or a new render target still needs one: the
+    next step is to describe attachments as a table of textures (format, size ratio, mips) and full-screen steps as
+    (module, entry point, bindings), which would turn bloom and the output into data too.
+  - Evidence: the packet sections before the graph are byte-identical to the M13 goldens for all 69 frames (checked by
+    stripping the graph and the two header words; the goldens were then regenerated for the new section). Native
+    renders of forest, night, lake, glass (rain 0.3), DamagedHelmet and DispersionTest on the AMD GPU are byte-identical
+    PNGs before and after. `PassGraphTests` (2) checks order, slices, flags and clear values. Unit tier Debug and
+    Release, GPU tier on lavapipe Debug and Release (with the DamagedHelmet parity test), visual regression 12 of 12 at
+    mean 0.00 with the goldens unchanged and no validation warnings. The lake (mirror, water, rain) is not a visual
+    scenario because its waves move; in the browser it drew the same 44 draws without warnings, and its native render
+    was byte-identical.
+  - C# time per frame (Release, median of 6 alternating runs, machine load about 27): forest 2.22 before M13 and 2.35
+    after M4 ms, 10,000 nodes 2.19 and 2.12, 10,000 instances 1.10 and 1.05; steady frames still allocate 0 bytes.
 - [x] M13. `FrameBuilder` split by responsibility (2026-11-30). The partial class became an orchestrator
   (`FrameBuilder.cs`: frame order, packet layout and header) over internal types that each own their state:
   `FrameScene` (mirroring, identity hash, flattening, world matrices, visibility), `PartTable` and `ObjectSlots`

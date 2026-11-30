@@ -1,6 +1,6 @@
 // Purpose: water and planar-reflection resources for the Sufficit.Graphics WebGPU executor (C# decides; this only builds GPU objects).
 // Usage: imported by sufficit-graphics-webgpu.js.
-// Last modified: 2026-11-30 (passes begin through the executor's beginPass: timing and labels)
+// Last modified: 2026-11-30 (the mirror pass is a generic pass of the pass graph)
 
 const HDR = "rgba16float";
 
@@ -86,15 +86,6 @@ export function sceneMips(x, encoder) {
     const pass = x.beginPass(encoder, x.kinds.sceneCopy, { colorAttachments: [{ view: step.target, loadOp: "clear", storeOp: "store" }] });
     pass.setPipeline(step.pipeline); pass.setBindGroup(0, step.group); pass.draw(3); pass.end();
   }
-}
-
-export function reflectionPass(x, encoder, words, from, count, DRAW) {
-  const pass = x.beginPass(encoder, x.kinds.reflection, {
-    colorAttachments: [{ view: x.reflection.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: "clear", storeOp: "store" }],
-    depthStencilAttachment: { view: x.reflectionDepth.createView(), depthClearValue: x.depthState.clear, depthLoadOp: "clear", depthStoreOp: "discard" } });
-  pass.setBindGroup(0, x.bindGroup0Reflection);
-  x.drawList(pass, words, from, count, DRAW, x.reflectionPipelines);
-  pass.end();
 }
 
 export function drawWater(x, pass, packet, words, offset, waters, blockWords) {

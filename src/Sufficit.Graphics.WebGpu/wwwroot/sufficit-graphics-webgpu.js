@@ -1,10 +1,10 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-11-30 (passes from the packet's pass graph; WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
-import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
+import { initWater, createReflectionPipeline, resizeWater, sceneMips, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
 
 const HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
@@ -454,25 +454,19 @@ class Executor {
     return (texture ?? this.shadowStandIn).createView({ dimension: "2d-array" });
   }
 
-  // Draws one shadow pass's casters into a depth layer; masked casters cut their silhouette.
-  shadowPass(encoder, kind, target, pipelines, pass, words, o, count, SHADOW_DRAW) {
-    const shadowPass = this.beginPass(encoder, kind, { colorAttachments: [], depthStencilAttachment: {
-      view: target, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
-    shadowPass.setBindGroup(0, this.bindGroup0Shadow);
-    shadowPass.setBindGroup(1, this.materials[0]);
-    shadowPass.setBindGroup(2, this.shadowPassGroup, [pass * 256]);
+  // Replays one shadow pass's casters (graphPass begins the pass and binds its groups); masked casters cut their
+  // silhouette with the masked pipeline and their material.
+  shadowDraws(pass, pipelines, words, o, count, SHADOW_DRAW) {
     let pipeline = -1;
     for (let i = 0; i < count; i++, o += SHADOW_DRAW) {
       const [p, m, mat, first, instances] = [words[o], words[o + 1], words[o + 2], words[o + 3], words[o + 4]];
-      if (p !== pipeline) { shadowPass.setPipeline(pipelines[p]); pipeline = p; }
-      shadowPass.setBindGroup(1, this.materials[p ? mat : 0]);
+      if (p !== pipeline) { pass.setPipeline(pipelines[p]); pipeline = p; }
+      pass.setBindGroup(1, this.materials[p ? mat : 0]);
       const g = this.meshes[m];
-      g.vertex.forEach((b, slot) => shadowPass.setVertexBuffer(slot, b));
-      shadowPass.setIndexBuffer(g.index, "uint32");
-      shadowPass.drawIndexed(g.indexCount, instances, 0, 0, first);
+      g.vertex.forEach((b, slot) => pass.setVertexBuffer(slot, b));
+      pass.setIndexBuffer(g.index, "uint32");
+      pass.drawIndexed(g.indexCount, instances, 0, 0, first);
     }
-    shadowPass.end();
-    return o;
   }
 
   // Transmissive shadows: tint layers sized from the header, and the buffer the scene shader reads them from (table, then
@@ -499,22 +493,92 @@ class Executor {
     return true;
   }
 
-  // Draws one shadow pass's transmissive casters into its tint layer (they test against the opaque maps in the shader).
-  tintPass(encoder, target, pass, words, o, count, SHADOW_DRAW) {
-    const tint = this.beginPass(encoder, this.kinds.transmissiveShadow, { colorAttachments: [{ view: target, clearValue: { r: 1, g: 1, b: 1, a: 1 }, loadOp: "clear", storeOp: "store" }] });
-    tint.setPipeline(this.tintPipeline);
-    tint.setBindGroup(0, this.bindGroup0);
-    tint.setBindGroup(2, this.tintPassGroup, [pass * 256, pass * 256]);
+  // Replays one shadow pass's transmissive casters into its tint layer (they test against the opaque maps in the shader).
+  tintDraws(pass, words, o, count, SHADOW_DRAW) {
+    pass.setPipeline(this.tintPipeline);
     for (let i = 0; i < count; i++, o += SHADOW_DRAW) {
       const [m, mat, first, instances] = [words[o + 1], words[o + 2], words[o + 3], words[o + 4]];
-      tint.setBindGroup(1, this.materials[mat]);
+      pass.setBindGroup(1, this.materials[mat]);
       const g = this.meshes[m];
-      g.vertex.forEach((b, slot) => tint.setVertexBuffer(slot, b));
-      tint.setIndexBuffer(g.index, "uint32");
-      tint.drawIndexed(g.indexCount, instances, 0, 0, first);
+      g.vertex.forEach((b, slot) => pass.setVertexBuffer(slot, b));
+      pass.setIndexBuffer(g.index, "uint32");
+      pass.drawIndexed(g.indexCount, instances, 0, 0, first);
     }
-    tint.end();
-    return o;
+  }
+
+  // Replays the pass graph (C# PassGraph, last in the packet): draw passes generically, the named operations (scene copy,
+  // tint copy, bloom, output) through their own code. L holds the section offsets in words and the entry sizes.
+  runGraph(encoder, packet, words, L) {
+    const hdrView = this.hdr.createView();
+    for (let e = 0, o = L.graph; e < L.passes; e++, o += L.PASS) {
+      switch (words[o]) {
+        case 0: this.graphPass(encoder, packet, words, o, L, hdrView); break;
+        case 1:
+          encoder.copyTextureToTexture({ texture: this.hdr }, { texture: this.sceneColor }, [this.hdr.width, this.hdr.height]);
+          sceneMips(this, encoder);
+          break;
+        case 2:
+          encoder.copyTextureToBuffer({ texture: this.tintMap }, { buffer: this.tintBuffer, offset: L.TINT_TABLE * 4, bytesPerRow: L.tintSize * 4, rowsPerImage: L.tintSize },
+            [L.tintSize, L.tintSize, L.tintLayers]);
+          break;
+        case 3: bloomPasses(this, encoder, words[o + 17]); break;
+        case 4: this.outputPass(encoder, hdrView); break;
+      }
+    }
+  }
+
+  // One draw pass of the graph: attachments (target, layer, load and store), bind group roles, then the slice of its draw
+  // list with its pipeline table. Word meanings are documented in PassGraph (C#).
+  graphPass(encoder, packet, words, o, L, hdrView) {
+    const [color, colorLayer, colorFlags, depth, depthLayer, depthFlags] = [words[o + 2], words[o + 3], words[o + 4], words[o + 5], words[o + 6], words[o + 7]];
+    const layer = (texture, i) => texture.createView({ dimension: "2d", baseArrayLayer: i, arrayLayerCount: 1 });
+    const load = colorFlags & 1 ? "load" : "clear";
+    const colorAttachments = color === 1 ? [{ view: this.msaa ? this.msaa.createView() : hdrView, resolveTarget: this.msaa ? hdrView : undefined,
+      clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: load, storeOp: this.msaa && colorFlags & 4 ? "discard" : "store" }]
+      : color === 2 || color === 3 ? [{ view: color === 2 ? this.reflection.createView() : layer(this.tintMap, colorLayer),
+        clearValue: colorFlags & 2 ? { r: 1, g: 1, b: 1, a: 1 } : { r: 0, g: 0, b: 0, a: 0 }, loadOp: load, storeOp: "store" }] : [];
+    const descriptor = { colorAttachments };
+    if (depth) {
+      const view = depth === 1 ? this.depth.createView() : depth === 2 ? this.reflectionDepth.createView()
+        : layer(depth === 3 ? this.shadowMap : depth === 4 ? this.spotShadowMap : this.pointShadowMap, depthLayer);
+      descriptor.depthStencilAttachment = depthFlags & 2 ? { view, depthReadOnly: true } : { view, depthClearValue: L.f32[o + 8],
+        depthLoadOp: depthFlags & 1 ? "load" : "clear", depthStoreOp: depthFlags & 4 ? "discard" : "store" };
+    }
+    const pass = this.beginPass(encoder, words[o + 1], descriptor);
+    const extras = words[o + 16];
+    if (extras & 1) drawWater(this, pass, packet, words, L.water, L.waters, L.WATER);
+    pass.setBindGroup(0, words[o + 9] === 1 ? this.bindGroup0Shadow : words[o + 9] === 2 ? this.bindGroup0Reflection : this.bindGroup0);
+    const slot = words[o + 11] * 256;
+    if (words[o + 10] === 1) { pass.setBindGroup(1, this.materials[0]); pass.setBindGroup(2, this.shadowPassGroup, [slot]); }
+    else if (words[o + 10] === 2) pass.setBindGroup(2, this.tintPassGroup, [slot, slot]);
+    const [table, list, first, count] = [words[o + 12], words[o + 13], words[o + 14], words[o + 15]];
+    if (list === 1 || list === 3) this.drawList(pass, words, (list === 3 ? L.reflection : L.draws) + first * L.DRAW, count, L.DRAW,
+      table === 1 ? this.reflectionPipelines : this.pipelines);
+    else if (list === 2) this.shadowDraws(pass, this.shadowPipelines[table === 2 ? this.shadowFormats.cascade : this.shadowFormats.local], words,
+      L.shadows + first * L.SHADOW_DRAW, count, L.SHADOW_DRAW);
+    else if (list === 4) this.tintDraws(pass, words, L.tint + first * L.SHADOW_DRAW, count, L.SHADOW_DRAW);
+    if (extras & 2) drawRain(this, pass, L.rain);
+    pass.end();
+  }
+
+  // The output pass: fog, ambient occlusion, bloom composite and tone mapping into the canvas.
+  outputPass(encoder, hdrView) {
+    const device = this.device;
+    this.outputGroup ??= [
+      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
+        { binding: 5, resource: this.shadowView(this.shadowMap) }, { binding: 6, resource: this.shadowSampler },
+        { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
+        { binding: 12, resource: this.shadowView(this.pointShadowMap) },
+        { binding: 13, resource: this.shadowView(this.spotShadowMap) },
+        { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
+      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
+        { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];
+    const output = this.beginPass(encoder, this.kinds.output, { colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
+    output.setPipeline(this.outputPipeline);
+    output.setBindGroup(0, this.outputGroup[0]);
+    output.setBindGroup(1, this.outputGroup[1]);
+    output.draw(3);
+    output.end();
   }
 
   ensureStorage(name, size) {
@@ -543,8 +607,6 @@ class Executor {
     const [HEADER, draws, objects, joints, weightCount, shadowDraws, GLOBALS] = [words[0], words[1], words[2], words[3], words[4], words[5], words[6]];
     const [OBJECT, DRAW, SHADOW_DRAW, reflectionDraws, waters, WATER, opaqueDraws, mirrored] = [words[8], words[9], words[10], words[11], words[12], words[13], words[14], words[15]];
     const [runs, capacity, instanceCount] = [words[17], words[18], words[19]];
-    // Water and transmissive materials refract a copy of the opaque scene: split the main pass around the copy.
-    const split = waters > 0 || words[20] === 1;
     const cascades = words[21], spots = words[27], pointFaces = words[23], passes = cascades + spots + pointFaces;
     this.shadowTargets(words[26], words[24], words[25], words[28], words[29]);
     this.ensureGlobals(GLOBALS * 4);
@@ -629,66 +691,12 @@ class Executor {
     this.tintActive = tintLayers > 0;
 
     const encoder = device.createCommandEncoder();
-    // One depth pass per cascade into its layer of the cascade array, one per spot light into the spot array, then one per
-    // point-light face into the cube array.
-    const layer = (texture, i) => texture.createView({ dimension: "2d", baseArrayLayer: i, arrayLayerCount: 1 });
-    for (let c = 0, o = shadowOffset / 4 + passes; c < passes; c++) {
-      const target = c < cascades ? layer(this.shadowMap, c) : c < cascades + spots ? layer(this.spotShadowMap, c - cascades)
-        : layer(this.pointShadowMap, c - cascades - spots);
-      const pipelines = this.shadowPipelines[c < cascades ? this.shadowFormats.cascade : this.shadowFormats.local];
-      const kind = c < cascades ? this.kinds.cascadeShadow : c < cascades + spots ? this.kinds.spotShadow : this.kinds.pointShadow;
-      o = this.shadowPass(encoder, kind, target, pipelines, c, words, o, words[shadowOffset / 4 + c], SHADOW_DRAW);
-    }
-    // After every depth pass: the transmissive casters of each pass with a tint layer, then one copy of the layers.
-    if (tintLayers) {
-      for (let c = 0, o = tintDrawOffset / 4; c < passes; c++) {
-        const entry = tintOffset / 4 + c * TINT_PASS;
-        if (words[entry]) o = this.tintPass(encoder, layer(this.tintMap, words[entry + 1]), c, words, o, words[entry], SHADOW_DRAW);
-      }
-      encoder.copyTextureToBuffer({ texture: this.tintMap }, { buffer: this.tintBuffer, offset: TINT_TABLE * 4, bytesPerRow: tintSize * 4, rowsPerImage: tintSize },
-        [tintSize, tintSize, tintLayers]);
-    }
-    if (mirrored) reflectionPass(this, encoder, words, reflectionOffset / 4, reflectionDraws, DRAW);
-
-    // Alpha 0 marks background pixels; the output pass paints them with the clear colour.
-    // With water, the opaque pass keeps its targets so the surface can refract a copy of them.
-    const hdrView = this.hdr.createView();
-    const colour = (load) => ({ view: this.msaa ? this.msaa.createView() : hdrView, resolveTarget: this.msaa ? hdrView : undefined,
-      clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: load ? "load" : "clear", storeOp: this.msaa && !split ? "discard" : "store" });
-    const pass = this.beginPass(encoder, this.kinds.opaque, { colorAttachments: [colour(false)],
-      // Depth is kept: the water and the output pass (fog) read it.
-      depthStencilAttachment: { view: this.depth.createView(), depthClearValue: this.depthState.clear, depthLoadOp: "clear", depthStoreOp: "store" } });
-    pass.setBindGroup(0, this.bindGroup0);
-    this.drawList(pass, words, drawOffset / 4, split ? opaqueDraws : draws, DRAW, this.pipelines);
-    if (!split) drawRain(this, pass, words[16]);
-    pass.end();
-    if (split) {
-      encoder.copyTextureToTexture({ texture: this.hdr }, { texture: this.sceneColor }, [this.hdr.width, this.hdr.height]);
-      sceneMips(this, encoder);
-      const after = this.beginPass(encoder, this.kinds.transparent, { colorAttachments: [colour(true)], depthStencilAttachment: { view: this.depth.createView(), depthReadOnly: true } });
-      if (waters) drawWater(this, after, packet, words, waterOffset, waters, WATER);
-      after.setBindGroup(0, this.bindGroup0);
-      this.drawList(after, words, drawOffset / 4 + opaqueDraws * DRAW, draws - opaqueDraws, DRAW, this.pipelines);
-      drawRain(this, after, words[16]);
-      after.end();
-    }
-
-    bloomPasses(this, encoder, words[22]);
-    this.outputGroup ??= [
-      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
-        { binding: 5, resource: this.shadowView(this.shadowMap) }, { binding: 6, resource: this.shadowSampler },
-        { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
-        { binding: 12, resource: this.shadowView(this.pointShadowMap) },
-        { binding: 13, resource: this.shadowView(this.spotShadowMap) },
-        { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
-      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
-        { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];
-    const output = this.beginPass(encoder, this.kinds.output, { colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
-    output.setPipeline(this.outputPipeline);
-    output.setBindGroup(0, this.outputGroup[0]);
-    output.setBindGroup(1, this.outputGroup[1]);
-    output.draw(3);
-    output.end();
+    // Every pass and copy of the frame, in the order of the packet's pass graph (header words 39 and 40; after the tint section).
+    const graphOffset = tintLayers ? tintDrawOffset + tintDraws * SHADOW_DRAW * 4 : tintOffset;
+    this.runGraph(encoder, packet, words, { graph: graphOffset / 4, passes: HEADER > 40 ? words[39] : 0, PASS: words[40],
+      f32: new Float32Array(packet.buffer, packet.byteOffset, packet.byteLength / 4), draws: drawOffset / 4, shadows: shadowOffset / 4 + passes,
+      reflection: reflectionOffset / 4, tint: tintDrawOffset / 4, water: waterOffset, waters, WATER, DRAW, SHADOW_DRAW, rain: words[16],
+      TINT_TABLE, tintSize, tintLayers });
     this.endGroup(encoder);
     this.resolveTiming(encoder);
     device.queue.submit([encoder.finish()]);

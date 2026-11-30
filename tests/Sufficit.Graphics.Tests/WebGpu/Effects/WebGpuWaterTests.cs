@@ -34,7 +34,8 @@ public class WebGpuWaterTests
         var eye = camera.Position;
         Assert.Equal(1 - eye.Y, words[mirror + 17], 3);
 
-        var block = words.Length - WaterBlock.Words;
+        // The water blocks come before the (empty) light, cluster and tint sections and the pass graph, which is last.
+        var block = words.Length - (int)(U(words, 39) * U(words, 40)) - WaterBlock.Words;
         Assert.Equal((uint)resources.WaterMeshes[water], U(words, block));
         Assert.Equal(3u, U(words, block + 2));                // three default waves
         Assert.Equal(1u, U(words, block + 3));                // mirror on

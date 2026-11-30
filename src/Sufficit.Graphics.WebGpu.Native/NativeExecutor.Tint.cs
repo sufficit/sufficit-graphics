@@ -47,17 +47,10 @@ internal sealed partial class NativeExecutor
         return true;
     }
 
-    // Draws one shadow pass's transmissive casters into its tint layer (they test against the opaque maps in the shader).
-    private int TintPass(CommandEncoder encoder, TextureView target, int passIndex, ReadOnlySpan<uint> words, int o, int count, int shadowDrawSize)
+    // Replays one shadow pass's transmissive casters into its tint layer (they test against the opaque maps in the shader).
+    private void TintDraws(RenderPassEncoder pass, ReadOnlySpan<uint> words, int o, int count, int shadowDrawSize)
     {
-        var pass = BeginPass(encoder, RenderPassKind.TransmissiveShadow, new RenderPassDescriptor
-        {
-            ColorAttachments = [new() { View = target, ClearValue = new Color { R = 1, G = 1, B = 1, A = 1 }, LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store }]
-        });
         pass.SetPipeline(_tintPipeline);
-        pass.SetBindGroup(0, _bindGroup0!);
-        var offset = (uint)(passIndex * 256);
-        pass.SetBindGroup(2, _tintPassGroup!, [offset, offset]);
         for (var i = 0; i < count; i++, o += shadowDrawSize)
         {
             var (m, material, first, instances) = ((int)words[o + 1], (int)words[o + 2], words[o + 3], words[o + 4]);
@@ -67,7 +60,5 @@ internal sealed partial class NativeExecutor
             pass.SetIndexBuffer(mesh.Index, IndexFormat.Uint32);
             pass.DrawIndexed(mesh.IndexCount, instances, 0, 0, first);
         }
-        pass.End();
-        return o;
     }
 }

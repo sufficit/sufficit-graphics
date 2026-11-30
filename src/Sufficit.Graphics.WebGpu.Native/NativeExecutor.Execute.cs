@@ -70,74 +70,20 @@ internal sealed partial class NativeExecutor
 
         var encoder = _device.CreateCommandEncoder();
         StartTiming(p.GpuTiming);
-        // One depth pass per cascade into its layer of the cascade array, one per spot light into the spot array, then one per
-        // point-light face into the cube array.
-        for (int c = 0, o = p.ShadowOffset / 4 + p.Passes; c < p.Passes; c++)
-        {
-            var target = c < p.Cascades ? Level(_shadowMap!, 0, (uint)c)
-                : c < p.Cascades + p.Spots ? Level(_spotShadowMap!, 0, (uint)(c - p.Cascades))
-                : Level(_pointShadowMap!, 0, (uint)(c - p.Cascades - p.Spots));
-            var pipelines = c < p.Cascades ? _cascadePipelines : _localPipelines;
-            var kind = c < p.Cascades ? RenderPassKind.CascadeShadow : c < p.Cascades + p.Spots ? RenderPassKind.SpotShadow : RenderPassKind.PointShadow;
-            o = ShadowPass(encoder, kind, target, pipelines, c, words, o, (int)words[p.ShadowOffset / 4 + c], p.ShadowDrawSize);
-        }
-        // After every depth pass: the transmissive casters of each pass with a tint layer, then one copy of the layers.
-        if (p.TintLayers > 0)
-        {
-            for (int c = 0, o = p.TintDrawOffset / 4; c < p.Passes; c++)
-            {
-                var entry = p.TintOffset / 4 + c * p.TintPassSize;
-                if (words[entry] > 0) o = TintPass(encoder, Level(_tintMap!, 0, words[entry + 1]), c, words, o, (int)words[entry], p.ShadowDrawSize);
-            }
-            encoder.CopyTextureToBuffer(new TexelCopyTextureInfo { Texture = _tintMap! },
-                new TexelCopyBufferInfo
-                {
-                    Buffer = _tintBuffer, Layout = new TexelCopyBufferLayout { Offset = (ulong)p.TintTableSize * 4, BytesPerRow = p.TintSize * 4, RowsPerImage = p.TintSize }
-                },
-                new Extent3D(p.TintSize, p.TintSize, (uint)p.TintLayers));
-        }
-        if (p.Mirrored) ReflectionPass(encoder, words, p.ReflectionOffset / 4, p.ReflectionDraws, p.DrawSize);
+        // Every pass and copy of the frame, in the order of the packet's pass graph (PassGraph).
+        RunGraph(encoder, packet, words, p);
+        EndGroup(encoder);
+        ResolveTiming(encoder);
+        _queue.Submit(encoder.Finish());
+        ReadTiming();
+        if (full) _needFull = false;
+        Draws = p.Draws + p.ShadowDraws + p.ReflectionDraws + p.Waters + (p.TintLayers > 0 ? p.TintDraws : 0);
+    }
 
-        // Alpha 0 marks background pixels; the output pass paints them with the clear colour.
-        // With water or transmission, the opaque pass keeps its targets so the surface can refract a copy of them.
+    // The output pass: fog, ambient occlusion, bloom composite and tone mapping into the output texture.
+    private void OutputPass(CommandEncoder encoder, TextureView hdrView)
+    {
         var target2 = _target!;
-        var hdrView = target2.Hdr.CreateView();
-        RenderPassColorAttachment Colour(bool load) => new()
-        {
-            View = target2.Msaa is { } msaa ? msaa.CreateView() : hdrView, ResolveTarget = target2.Msaa is null ? null : hdrView,
-            ClearValue = Transparent, LoadOp = load ? LoadOp.Load : LoadOp.Clear,
-            StoreOp = target2.Msaa is not null && !p.Split ? StoreOp.Discard : StoreOp.Store
-        };
-        var pass = BeginPass(encoder, RenderPassKind.Opaque, new RenderPassDescriptor
-        {
-            ColorAttachments = [Colour(false)],
-            // Depth is kept: the water and the output pass (fog) read it.
-            DepthStencilAttachment = new RenderPassDepthStencilAttachment
-            {
-                View = target2.Depth.CreateView(), DepthClearValue = FrameBuilder.DepthClear, DepthLoadOp = LoadOp.Clear, DepthStoreOp = StoreOp.Store
-            }
-        });
-        pass.SetBindGroup(0, _bindGroup0!);
-        DrawList(pass, words, p.DrawOffset / 4, p.Split ? p.OpaqueDraws : p.Draws, p.DrawSize, _pipelines);
-        if (!p.Split) DrawRain(pass, p.RainDrops);
-        pass.End();
-        if (p.Split)
-        {
-            var size = new Extent3D(target2.Width, target2.Height, 1);
-            encoder.CopyTextureToTexture(new TexelCopyTextureInfo { Texture = target2.Hdr }, new TexelCopyTextureInfo { Texture = target2.SceneColor }, size);
-            var after = BeginPass(encoder, RenderPassKind.Transparent, new RenderPassDescriptor
-            {
-                ColorAttachments = [Colour(true)],
-                DepthStencilAttachment = new RenderPassDepthStencilAttachment { View = target2.Depth.CreateView(), DepthReadOnly = true }
-            });
-            if (p.Waters > 0) DrawWater(after, packet, words, p.WaterOffset, p.Waters, p.WaterSize);
-            after.SetBindGroup(0, _bindGroup0!);
-            DrawList(after, words, p.DrawOffset / 4 + p.OpaqueDraws * p.DrawSize, p.Draws - p.OpaqueDraws, p.DrawSize, _pipelines);
-            DrawRain(after, p.RainDrops);
-            after.End();
-        }
-
-        BloomPasses(encoder, p.BloomMips);
         _outputGroup ??= [
             _device.CreateBindGroup(new BindGroupDescriptor
             {
@@ -160,12 +106,6 @@ internal sealed partial class NativeExecutor
         output.SetBindGroup(1, _outputGroup[1]);
         output.Draw(3);
         output.End();
-        EndGroup(encoder);
-        ResolveTiming(encoder);
-        _queue.Submit(encoder.Finish());
-        ReadTiming();
-        if (full) _needFull = false;
-        Draws = p.Draws + p.ShadowDraws + p.ReflectionDraws + p.Waters + (p.TintLayers > 0 ? p.TintDraws : 0);
     }
 
     // Group 0 for the main pass, for the shadow passes (stand-in shadow maps) and for the mirror (its own globals).

@@ -74,8 +74,15 @@ internal sealed class PacketReader
         return Enumerable.Range(0, Header(35)).Select(d => U(start + d * FrameBuilder.ShadowDrawWords + field)).ToArray();
     }
 
+    /// <summary>Start of the pass graph (last): header [39] entries of [40] words.</summary>
+    internal int GraphOffset => TintOffset + (Header(33) > 0 ? ShadowPasses * Header(36) + Header(37) + Header(35) * FrameBuilder.ShadowDrawWords : 0);
+
+    /// <summary>Pass graph entries (see <see cref="PassGraph"/> for the words), in submission order.</summary>
+    internal uint[][] Passes => Enumerable.Range(0, Header(39))
+        .Select(e => Enumerable.Range(0, Header(40)).Select(i => U(GraphOffset + e * Header(40) + i)).ToArray()).ToArray();
+
     /// <summary>Words described by the header (equals the packet length).</summary>
-    internal int Length => TintOffset + (Header(33) > 0 ? ShadowPasses * Header(36) + Header(37) + Header(35) * FrameBuilder.ShadowDrawWords : 0);
+    internal int Length => GraphOffset + Header(39) * Header(40);
 
     internal Dictionary<int, int> Updated { get; } = [];
     internal uint[] Instances { get; }

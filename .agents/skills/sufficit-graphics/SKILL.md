@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.3.0"
+  version: "1.4.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -211,6 +211,9 @@ Work from the outside in.
    - When a section changes, update `FrameBuilder.Build`'s header documentation, `PacketReader`, and both executors:
      JS and `Sufficit.Graphics.WebGpu.Native` in the same commit.
    - The executor asks for a `full` packet after a dropped frame or a new buffer.
+   - Passes come from the pass graph at the end of the packet (`PassGraph`; `PacketReader.Passes` decodes it). A pass
+     missing, out of order or drawing the wrong slice is a C# bug in `PassGraph.Build`, not an executor bug.
+   - `PacketGoldenTests` pins every packet of `PacketScenarios`; a refactor must keep it green.
 9. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
    `dotnet test` in Debug and Release.

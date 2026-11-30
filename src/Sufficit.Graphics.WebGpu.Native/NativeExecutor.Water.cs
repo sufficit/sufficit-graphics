@@ -70,22 +70,6 @@ internal sealed partial class NativeExecutor
             }
         }));
 
-    private void ReflectionPass(CommandEncoder encoder, ReadOnlySpan<uint> words, int from, int count, int drawSize)
-    {
-        var target = _target!;
-        var pass = BeginPass(encoder, RenderPassKind.Reflection, new RenderPassDescriptor
-        {
-            ColorAttachments = [new() { View = target.Reflection.CreateView(), ClearValue = Transparent, LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store }],
-            DepthStencilAttachment = new RenderPassDepthStencilAttachment
-            {
-                View = target.ReflectionDepth.CreateView(), DepthClearValue = FrameBuilder.DepthClear, DepthLoadOp = LoadOp.Clear, DepthStoreOp = StoreOp.Discard
-            }
-        });
-        pass.SetBindGroup(0, _bindGroup0Reflection!);
-        DrawList(pass, words, from, count, drawSize, _reflectionPipelines);
-        pass.End();
-    }
-
     private void DrawWater(RenderPassEncoder pass, ReadOnlySpan<byte> packet, ReadOnlySpan<uint> words, int offset, int waters, int blockWords)
     {
         var target = _target!;

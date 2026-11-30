@@ -18,7 +18,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed class FrameBuilder
 {
-    internal const int HeaderWords = 39, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
+    internal const int HeaderWords = 41, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
 
     /// <inheritdoc cref="FrameLights.MaxLights" />
     internal const int MaxLights = FrameLights.MaxLights;
@@ -86,6 +86,7 @@ internal sealed class FrameBuilder
     private readonly TintPasses _tint;
     private readonly ShadowPasses _shadowPasses;
     private readonly WaterPasses _water;
+    private readonly PassGraph _graph = new();
     // Per-frame working storage, kept between frames so steady frames allocate nothing. The builder is not reentrant.
     private readonly List<Matrix4x4> _joints = [];
     private readonly List<float> _weights = [];
@@ -234,10 +235,14 @@ internal sealed class FrameBuilder
         foreach (var run in runs) objectCount += run.Count;
         LastInstances = DrawBatcher.InstancesDrawn(draws);
         var (shadowDraws, shadowCounts, passMatrices, tint, residency) = (shadows.Draws, shadows.Counts, shadows.Matrices, _tint, _residency);
+        var split = water.Count > 0 || transmissive;
+        var bloomMips = lighting.Bloom > 0 ? 6u : 0u;
+        _graph.Build(shadows, tint, reflection.Enabled, reflection.Draws.Count / DrawWords, opaqueDraws, draws.Count / DrawWords, split, water.Count > 0,
+            RainDrops(_scene.Source.Weather.Rain) > 0, bloomMips);
         var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;
         var words = Packet(HeaderWords + GlobalWords + reflectionGlobals + passMatrices.Count * 16 + shadowCounts.Count + runs.Count * 2 + objectCount * ObjectWords + joints.Count * 16
             + weights.Count + instances.Count + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words
-            + local.Lights * GlobalsLayout.Light + local.ClusterWords + tint.Words);
+            + local.Lights * GlobalsLayout.Light + local.ClusterWords + tint.Words + _graph.Words);
         // Self-describing header: 0 header size, 1 draws, 2 updated objects, 3 joints, 4 weights, 5 shadow draws,
         // 6 globals size, 7 instances drawn, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws,
         // 12 water surfaces, 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present,
@@ -249,23 +254,24 @@ internal sealed class FrameBuilder
         // this packet (grid, then light lists; see LightClusters), 33 tint layers (shadow passes with transmissive casters;
         // 0: no tint this frame), 34 tint layer size in texels, 35 tint draws, 36 tint pass entry
         // size, 37 tint table size, 38 GPU timing requested (1: time every render pass with timestamp queries when the device
-        // has them; see GpuTimings). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
+        // has them; see GpuTimings), 39 pass graph entries, 40 pass graph entry size (see PassGraph). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
         // draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the next [27] render spot layer
         // i - [21], the others point-shadow layer i - [21] - [27]. The local lights and the clusters follow the water; each is
         // sent only when it changed (0: keep the copy). The tint section comes last, only when [33] > 0: one [36]-word entry
         // per shadow pass, the [37]-word table, then [35] tint draws (shadow draw size) in pass order. Shadow arrays are
         // allocated lazily (ShadowResidency): a capacity of 0 in [25], [26] or [29], or a tint size of 0 in [34], means
-        // the array is not needed and the executor releases it and binds its 1x1 stand-in.
+        // the array is not needed and the executor releases it and binds its 1x1 stand-in. The pass graph follows the tint
+        // section (or the clusters when there is none): [39] entries of [40] words, the passes and copies in submission order.
         SetWords(words, 0, HeaderWords, (uint)(draws.Count / DrawWords), (uint)objectCount, (uint)joints.Count, (uint)weights.Count,
             (uint)(shadowDraws.Count / ShadowDrawWords), (uint)GlobalWords, (uint)LastInstances, ObjectWords, DrawWords, ShadowDrawWords,
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
             RainDrops(_scene.Source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count,
-            water.Count > 0 || transmissive ? 1u : 0u, (uint)shadows.CascadePasses, lighting.Bloom > 0 ? 6u : 0u,
+            split ? 1u : 0u, (uint)shadows.CascadePasses, bloomMips,
             (uint)shadows.PointPasses, (uint)Math.Max(16, lighting.PointShadowMapSize),
             (uint)residency.Points.Layers, (uint)residency.Cascades.Layers, (uint)shadows.SpotPasses,
             (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)residency.Spots.Layers,
             (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)tint.Layers, (uint)residency.Tint.Size,
-            (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u);
+            (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u, (uint)_graph.Count, PassGraph.EntryWords);
         LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count + tint.Draws;
         var shadowsDrawn = shadows.CascadesDrawn;
         _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows);
@@ -303,7 +309,8 @@ internal sealed class FrameBuilder
             offset += WaterBlock.Words;
         }
         offset = _lights.Write(words, offset, local);
-        tint.Write(words, offset);
+        offset = tint.Write(words, offset);
+        _graph.Write(words, offset);
         return new ArraySegment<byte>(_packet, 0, words.Length * sizeof(float));
     }
 
