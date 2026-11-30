@@ -69,6 +69,7 @@ internal sealed partial class NativeExecutor
         _tintActive = p.TintLayers > 0;
 
         var encoder = _device.CreateCommandEncoder();
+        StartTiming(p.GpuTiming);
         // One depth pass per cascade into its layer of the cascade array, one per spot light into the spot array, then one per
         // point-light face into the cube array.
         for (int c = 0, o = p.ShadowOffset / 4 + p.Passes; c < p.Passes; c++)
@@ -77,7 +78,8 @@ internal sealed partial class NativeExecutor
                 : c < p.Cascades + p.Spots ? Level(_spotShadowMap!, 0, (uint)(c - p.Cascades))
                 : Level(_pointShadowMap!, 0, (uint)(c - p.Cascades - p.Spots));
             var pipelines = c < p.Cascades ? _cascadePipelines : _localPipelines;
-            o = ShadowPass(encoder, target, pipelines, c, words, o, (int)words[p.ShadowOffset / 4 + c], p.ShadowDrawSize);
+            var kind = c < p.Cascades ? RenderPassKind.CascadeShadow : c < p.Cascades + p.Spots ? RenderPassKind.SpotShadow : RenderPassKind.PointShadow;
+            o = ShadowPass(encoder, kind, target, pipelines, c, words, o, (int)words[p.ShadowOffset / 4 + c], p.ShadowDrawSize);
         }
         // After every depth pass: the transmissive casters of each pass with a tint layer, then one copy of the layers.
         if (p.TintLayers > 0)
@@ -106,7 +108,7 @@ internal sealed partial class NativeExecutor
             ClearValue = Transparent, LoadOp = load ? LoadOp.Load : LoadOp.Clear,
             StoreOp = target2.Msaa is not null && !p.Split ? StoreOp.Discard : StoreOp.Store
         };
-        var pass = encoder.BeginRenderPass(new RenderPassDescriptor
+        var pass = BeginPass(encoder, RenderPassKind.Opaque, new RenderPassDescriptor
         {
             ColorAttachments = [Colour(false)],
             // Depth is kept: the water and the output pass (fog) read it.
@@ -123,7 +125,7 @@ internal sealed partial class NativeExecutor
         {
             var size = new Extent3D(target2.Width, target2.Height, 1);
             encoder.CopyTextureToTexture(new TexelCopyTextureInfo { Texture = target2.Hdr }, new TexelCopyTextureInfo { Texture = target2.SceneColor }, size);
-            var after = encoder.BeginRenderPass(new RenderPassDescriptor
+            var after = BeginPass(encoder, RenderPassKind.Transparent, new RenderPassDescriptor
             {
                 ColorAttachments = [Colour(true)],
                 DepthStencilAttachment = new RenderPassDepthStencilAttachment { View = target2.Depth.CreateView(), DepthReadOnly = true }
@@ -149,7 +151,7 @@ internal sealed partial class NativeExecutor
                 Layout = _outputPipeline.GetBindGroupLayout(1),
                 Entries = [Entry(0, hdrView), Entry(1, target2.Depth.CreateView()), Entry(2, Level(target2.Bloom, 0, 0))]
             })];
-        var output = encoder.BeginRenderPass(new RenderPassDescriptor
+        var output = BeginPass(encoder, RenderPassKind.Output, new RenderPassDescriptor
         {
             ColorAttachments = [new() { View = target2.Output.CreateView(), LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store, ClearValue = Transparent }]
         });
@@ -158,7 +160,9 @@ internal sealed partial class NativeExecutor
         output.SetBindGroup(1, _outputGroup[1]);
         output.Draw(3);
         output.End();
+        ResolveTiming(encoder);
         _queue.Submit(encoder.Finish());
+        ReadTiming();
         if (full) _needFull = false;
         Draws = p.Draws + p.ShadowDraws + p.ReflectionDraws + p.Waters + (p.TintLayers > 0 ? p.TintDraws : 0);
     }

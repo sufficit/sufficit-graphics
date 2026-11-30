@@ -50,7 +50,7 @@ internal sealed partial class NativeExecutor
         {
             var parameters = CreateBuffer(16, BufferUsage.Uniform | BufferUsage.CopyDst);
             _queue.WriteBuffer(parameters, 0, (ReadOnlySpan<float>)[1f / sourceWidth, 1f / sourceHeight, first ? 1 : 0, 0]);
-            var pass = encoder.BeginRenderPass(new RenderPassDescriptor
+            var pass = BeginPass(encoder, RenderPassKind.Bloom, new RenderPassDescriptor
             {
                 ColorAttachments = [new() { View = destination, LoadOp = load ? LoadOp.Load : LoadOp.Clear, StoreOp = StoreOp.Store, ClearValue = Transparent }]
             });

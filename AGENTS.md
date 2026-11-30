@@ -126,10 +126,11 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   validation errors.
 - Viewer query options: `demo=live|forest|lake|night|lights|glass` (`count=` trees or lights), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `variant=<name|index>`, `annotations=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
-  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
-  instances, updated objects, resident and released GPU resources, packet size and the C#/JS time per frame.
-- Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--shots <dir>]` prints
-  adapter, frames per second, draws and C#/JS milliseconds per scenario, and clicks the canvas to check picking. On
+  `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `gputiming=0` (no timestamp queries), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `cascades=`, `bloom=`, `ao=`, `msaa=1`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
+  instances, updated objects, resident and released GPU resources, packet size, the C#/JS time per frame and, with
+  timestamp queries, `GPU n ms (pass ms, ...)`.
+- Real GPU: `node tools/bench/gpu-bench.mjs <wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--shots <dir>]` prints
+  adapter, frames per second, draws, C#/JS milliseconds and GPU milliseconds per pass per scenario, and clicks the canvas to check picking. On
   the maintainer's desktop its flags give a real adapter (AMD RDNA 2 integrated) in headless Chrome.
 - Headless Chrome on NVIDIA: `--use-vulkan=native --disable-vulkan-surface` are required, or WebGPU silently gets the
   SwiftShader adapter while the status line still shows 60 fps. Always read the adapter name in the result. Where the

@@ -277,8 +277,30 @@ Published as a separate MIT repository so it can be shared publicly.
       GPU test `NativeMemoryTests`. DamagedHelmet at 640×440 reads 191.7 MiB: textures 106.7 (five 2048² maps),
       meshes 1.6, targets 19.4, shadows 60.0 (allocated even with shadows off), environment 4.0.
     - Not done: the `MemoryBudget` option and its diagnostic from the design.
-  - [ ] T3. GPU timestamp queries per pass (`timestamp-query`, header flag, C#-owned pass table, a non-blocking ring of
+  - [x] T3. GPU timestamp queries per pass (`timestamp-query`, header flag, C#-owned pass table, a non-blocking ring of
     readback buffers) exposed as `WebGpuStats.GpuMs` and `Passes`, mirrored natively and printed by `gpu-bench.mjs`.
+    - Delivered (2026-11-30): `WebGpuViewOptions.GpuTiming` and `NativeRendererOptions.GpuTiming` (off by default; the
+      viewer turns it on, `gputiming=0` turns it off) ask for `timestamp-query` only when the adapter has it. Header word
+      38 (header 39 words) asks for timing per frame. C# owns the pass table: `RenderPassKind` (cascade, spot and point
+      shadow, transmissive shadow, reflection, opaque, scene copy, transparent, bloom, output; stable values) sent by name
+      as `options.passKinds`. Both executors begin every frame render pass through one `beginPass`/`BeginPass` that adds
+      `timestampWrites` (256 queries, 128 passes), resolve into the free buffer of a ring of three, map it without
+      waiting, and keep raw (kind, nanoseconds) pairs; `GpuTimings.Aggregate` sums them by kind. `WebGpuStats.GpuMs` (sum
+      of the timed passes, null without the feature or before the first result) and `Passes` (`PassTiming`: kind, count,
+      ms), `NativeRenderer.GpuMs`, `Passes` and `GpuTimingSupported`. Natively the maps complete on WebGPUSharp's event
+      thread (its map callback's span is the status message, not the data, and the mapped range is counted in elements).
+      The viewer status line adds `GPU n ms (pass ms, ...)`; `gpu-bench.mjs` prints `GPU ms` and `GPU per pass` columns
+      (`--precise` adds `--enable-webgpu-developer-features`, without which Chrome rounds to 100 µs).
+    - Evidence: `GpuTimingTests` (header word, sums by kind, unknown kinds, null when nothing was measured, the pass
+      table names every kind) and the GPU test `NativeTimingTests` on RADV: `TestScenes.Everything()` timed every kind
+      except the scene copy (the native executor has no copy mips): cascade 0.07 ms ×3, spot 0.07, point 0.13 ×6,
+      transmissive 0.07 ×4, reflection 0.07, opaque 0.13, bloom 0.07 ×11, output 0.07; Dawn quantises timestamps to
+      2^16 ns by default, so tiny passes read 0.07 ms. In headless Chrome SwiftShader has the feature too (lake: 529 ms,
+      opaque 367). Real GPU (`gpu-bench.mjs --gpu real --precise`, AMD RDNA 2 integrated, 1280×720, machine load around
+      15 from another session, so read the numbers relatively), GPU ms per frame and the largest passes: forest 11.9
+      (opaque 7.1, output 3.6), lake 8.5 (opaque 3.3, output 3.4), night 17.7 (output 13.6: the volumetric fog, which
+      answers the 2026-11-29 ablation in one run), 104 lights 16.8 (opaque 12.2), 260 lights 28.5 (opaque 23.9),
+      live 7.6, DamagedHelmet 8.3 (opaque 3.5, output 3.5); bloom is 0.37 ms for its 11 passes everywhere.
   - [ ] T6. `<WebGpuDiagnostics>` overlay component (stats, per-pass GPU time, memory, diagnostics, debug-view and cost
     toggles) replacing the viewer's status line.
     - First part done (2026-11-30): `<WebGpuDiagnostics Renderer="r" />`, an opt-in Blazor component without

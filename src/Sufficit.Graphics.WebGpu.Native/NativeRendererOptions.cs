@@ -26,6 +26,11 @@ public sealed class NativeRendererOptions
     /// </summary>
     public Func<IKtx2Transcoder>? Ktx2TranscoderFactory { get; set; }
     /// <summary>
+    /// Measure the GPU time of every render pass with timestamp queries (<see cref="NativeRenderer.GpuMs"/> and
+    /// <see cref="NativeRenderer.Passes"/>). The device asks for the feature only when this is on and the adapter has it.
+    /// </summary>
+    public bool GpuTiming { get; set; }
+    /// <summary>
     /// Window renderers only (<see cref="NativeRenderer.CreateForWindow"/>): wait for the display's vertical blank. When false, the
     /// renderer presents through mailbox or immediate mode where the surface offers one.
     /// </summary>

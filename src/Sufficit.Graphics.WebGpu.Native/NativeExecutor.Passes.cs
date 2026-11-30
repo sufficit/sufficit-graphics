@@ -32,10 +32,10 @@ internal sealed partial class NativeExecutor
     private TextureView ShadowView(Texture? texture) => ViewOf(texture ?? _shadowStandIn, TextureViewDimension.D2Array);
 
     // Draws one shadow pass's casters into a depth layer; masked casters cut their silhouette. Returns the next word.
-    private int ShadowPass(CommandEncoder encoder, TextureView target, RenderPipeline[] pipelines, int passIndex, ReadOnlySpan<uint> words, int o, int count,
-        int shadowDrawSize)
+    private int ShadowPass(CommandEncoder encoder, RenderPassKind kind, TextureView target, RenderPipeline[] pipelines, int passIndex, ReadOnlySpan<uint> words,
+        int o, int count, int shadowDrawSize)
     {
-        var pass = encoder.BeginRenderPass(new RenderPassDescriptor
+        var pass = BeginPass(encoder, kind, new RenderPassDescriptor
         {
             ColorAttachments = [],
             DepthStencilAttachment = new RenderPassDepthStencilAttachment

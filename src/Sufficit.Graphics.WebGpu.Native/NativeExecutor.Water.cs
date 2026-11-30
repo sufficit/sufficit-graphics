@@ -73,7 +73,7 @@ internal sealed partial class NativeExecutor
     private void ReflectionPass(CommandEncoder encoder, ReadOnlySpan<uint> words, int from, int count, int drawSize)
     {
         var target = _target!;
-        var pass = encoder.BeginRenderPass(new RenderPassDescriptor
+        var pass = BeginPass(encoder, RenderPassKind.Reflection, new RenderPassDescriptor
         {
             ColorAttachments = [new() { View = target.Reflection.CreateView(), ClearValue = Transparent, LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store }],
             DepthStencilAttachment = new RenderPassDepthStencilAttachment

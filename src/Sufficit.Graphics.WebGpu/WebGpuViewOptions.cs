@@ -11,6 +11,13 @@ public sealed class WebGpuViewOptions
     public bool Ground { get; set; } = true;
     /// <summary>Shadow map resolution in texels (fixed for the renderer's lifetime).</summary>
     public int ShadowMapSize { get; set; } = 2048;
+    /// <summary>
+    /// Measure the GPU time of every render pass with timestamp queries (<see cref="WebGpuStats.GpuMs"/> and
+    /// <see cref="WebGpuStats.Passes"/>). The device asks for <c>timestamp-query</c> only when this is on and the adapter
+    /// has it; without the feature the figures stay null. Results arrive a few frames late and never stall a frame. Chrome
+    /// rounds timestamps to 100 µs unless it runs with <c>--enable-webgpu-developer-features</c>.
+    /// </summary>
+    public bool GpuTiming { get; set; }
     /// <summary>Let the user orbit and zoom with pointer and wheel.</summary>
     public bool Interactive { get; set; } = true;
 }

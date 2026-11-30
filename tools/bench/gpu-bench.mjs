@@ -1,11 +1,12 @@
 // Purpose: measure the published Sufficit.Graphics viewer on a real GPU (or SwiftShader for comparison). Loads each
 //          scenario in headless Chrome, waits for the frame rate to settle, reads the viewer status line (adapter,
-//          frames per second, draws, C# and JS milliseconds per frame) and prints a Markdown table. Optionally clicks
-//          the centre of the canvas to check picking.
-// Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--seconds N] [--shots <dir>]
+//          frames per second, draws, C# and JS milliseconds per frame, GPU milliseconds per pass from timestamp
+//          queries) and prints a Markdown table. Optionally clicks the centre of the canvas to check picking.
+//          --precise adds --enable-webgpu-developer-features, so Chrome does not round timestamps to 100 µs.
+// Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--seconds N] [--shots <dir>]
 //        (CHROME=<path> overrides /usr/bin/google-chrome; playwright-core is taken from tests/visual/node_modules,
 //        so run `npm ci --prefix tests/visual` first; DamagedHelmet needs tests/visual/fetch-models.sh <wwwroot>)
-// Last modified: 2026-11-29 (many-lights scenarios)
+// Last modified: 2026-11-30 (GPU time per pass)
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -53,13 +54,14 @@ const flags = gpu === "swiftshader"
   : ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--use-vulkan=native", "--use-angle=vulkan", "--disable-vulkan-surface", "--ignore-gpu-blocklist"];
 // Without these the frame rate stops at the display refresh rate and only the C#/JS times are informative.
 if (args.includes("--uncapped")) flags.push("--disable-gpu-vsync", "--disable-frame-rate-limit");
+if (args.includes("--precise")) flags.push("--enable-webgpu-developer-features");
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: flags });
 
 const number = (status, pattern) => Number(status.match(pattern)?.[1] ?? NaN);
 const rows = [];
 let failed = false;
 for (const scenario of scenarios) {
-  if (scenario.model && !existsSync(join(root, scenario.model))) { rows.push(`| ${scenario.name} | skipped: ${scenario.model} is missing | | | | | | |`); continue; }
+  if (scenario.model && !existsSync(join(root, scenario.model))) { rows.push(`| ${scenario.name} | skipped: ${scenario.model} is missing | | | | | | | | |`); continue; }
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -80,11 +82,12 @@ for (const scenario of scenarios) {
   const adapter = status.match(/WebGPU \(([^)]*)\)/)?.[1] ?? (!status.includes("WebGPU (") ? "no WebGPU adapter" : "?");
   if (errors.length || adapter === "no WebGPU adapter") failed = true;
   rows.push(`| ${scenario.name} | ${adapter} | ${number(status, /fps (\d+)/)} | ${number(status, /(\d+) draws/)} | ${number(status, /(\d+) instances/)} | ` +
-    `${number(status, /C# ([\d.]+) ms/)} | ${number(status, /JS ([\d.]+) ms/)} | ${picked}${errors.length ? ` errors: ${errors.slice(0, 2).join("; ")}` : ""} |`);
+    `${number(status, /C# ([\d.]+) ms/)} | ${number(status, /JS ([\d.]+) ms/)} | ${status.match(/GPU ([\d.]+) ms/)?.[1] ?? "n/a"} | ` +
+    `${status.match(/GPU [\d.]+ ms \(([^)]*)\)/)?.[1] ?? ""} | ${picked}${errors.length ? ` errors: ${errors.slice(0, 2).join("; ")}` : ""} |`);
 }
 await browser.close();
 server.close();
-console.log("| Scenario | Adapter | fps | Draws | Instances | C# ms | JS ms | Pick at the centre |");
-console.log("|---|---|---|---|---|---|---|---|");
+console.log("| Scenario | Adapter | fps | Draws | Instances | C# ms | JS ms | GPU ms | GPU per pass | Pick at the centre |");
+console.log("|---|---|---|---|---|---|---|---|---|---|");
 console.log(rows.join("\n"));
 process.exit(failed ? 1 : 0);

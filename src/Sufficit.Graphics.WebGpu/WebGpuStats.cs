@@ -12,5 +12,10 @@ namespace Sufficit.Graphics.WebGpu;
 /// <param name="Resident">Meshes, materials and textures currently held on the GPU.</param>
 /// <param name="Released">Meshes, materials and textures released since the scene was loaded, because nothing referenced them.</param>
 /// <param name="Memory">Estimated GPU memory per category, computed in C# (<see cref="WebGpuRenderer.Memory"/>).</param>
+/// <param name="GpuMs">
+/// GPU time of the last measured frame (the sum of its timed passes) in milliseconds, or null when
+/// <see cref="WebGpuViewOptions.GpuTiming"/> is off, the device has no <c>timestamp-query</c> or nothing was measured yet.
+/// </param>
+/// <param name="Passes">That frame's GPU time per pass kind, in kind order (empty when <paramref name="GpuMs"/> is null).</param>
 public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
-    int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null);
+    int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null, double? GpuMs = null, IReadOnlyList<PassTiming>? Passes = null);

@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30
+// Last modified: 2026-11-30 (GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, reflectionPass, drawWater, drawRain, initBloom, resizeBloom, bloomPasses } from "./sufficit-graphics-webgpu-water.js";
@@ -114,8 +114,61 @@ class Executor {
     this.tintBuffer = device.createBuffer({ size: 256, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
     this.shadowPassBuffer = null;
     this.stats = { draws: 0, fps: 0, frameBytes: 0 };
+    this.initTiming();
     this.input();
     this.loop();
+  }
+
+  // GPU timing: C# owns the pass table (options.passKinds) and asks for timing per frame (header word 38). Every render pass
+  // of a timed frame writes a begin and an end timestamp; the frame resolves them into a free buffer of a small ring that
+  // is mapped without waiting, so results arrive a few frames late and a frame finding no free buffer is not timed.
+  initTiming() {
+    this.kinds = this.options.passKinds;
+    if (!this.device.features.has("timestamp-query")) return;
+    const capacity = this.options.timingQueries ?? 256;
+    this.querySet = this.device.createQuerySet({ type: "timestamp", count: capacity, label: "pass timestamps" });
+    this.resolveBuffer = this.device.createBuffer({ size: capacity * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC, label: "timestamp resolve" });
+    this.readbacks = Array.from({ length: this.options.timingRing ?? 3 }, () => ({ kinds: [], busy: false,
+      buffer: this.device.createBuffer({ size: capacity * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST, label: "timestamp readback" }) }));
+  }
+
+  // Begins a render pass of the given kind: timestamps when this frame is timed (until the query set is full).
+  beginPass(encoder, kind, descriptor) {
+    const timing = this.timing;
+    if (timing && timing.kinds.length * 2 < this.querySet.count) {
+      const i = timing.kinds.length * 2;
+      timing.kinds.push(kind);
+      descriptor.timestampWrites = { querySet: this.querySet, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 };
+    }
+    return encoder.beginRenderPass(descriptor);
+  }
+
+  // After the frame's passes: resolve its timestamps into the chosen readback buffer.
+  resolveTiming(encoder) {
+    const timing = this.timing;
+    if (!timing?.kinds.length) return;
+    const n = timing.kinds.length * 2;
+    encoder.resolveQuerySet(this.querySet, 0, n, this.resolveBuffer, 0);
+    encoder.copyBufferToBuffer(this.resolveBuffer, 0, timing.buffer, 0, n * 8);
+  }
+
+  // After submit: map without waiting and keep the frame as raw (kind, nanoseconds) pairs for C# (GpuTimings).
+  readTiming() {
+    const timing = this.timing;
+    this.timing = null;
+    if (!timing?.kinds.length) return;
+    timing.busy = true;
+    const n = timing.kinds.length * 2;
+    timing.buffer.mapAsync(GPUMapMode.READ, 0, n * 8).then(() => {
+      const ticks = new BigUint64Array(timing.buffer.getMappedRange(0, n * 8));
+      const raw = new Array(n);
+      for (let i = 0; i < timing.kinds.length; i++) {
+        raw[i * 2] = timing.kinds[i];
+        raw[i * 2 + 1] = ticks[i * 2 + 1] > ticks[i * 2] ? Number(ticks[i * 2 + 1] - ticks[i * 2]) : 0;
+      }
+      timing.buffer.unmap();
+      this.lastTiming = raw;
+    }).catch(() => {}).finally(() => { timing.busy = false; });
   }
 
   // Raw facts for C#, which decides the code, severity and wording (WebGpuDiagnostic). Repeats are forwarded at powers of
@@ -367,8 +420,8 @@ class Executor {
   }
 
   // Draws one shadow pass's casters into a depth layer; masked casters cut their silhouette.
-  shadowPass(encoder, target, pipelines, pass, words, o, count, SHADOW_DRAW) {
-    const shadowPass = encoder.beginRenderPass({ colorAttachments: [], depthStencilAttachment: {
+  shadowPass(encoder, kind, target, pipelines, pass, words, o, count, SHADOW_DRAW) {
+    const shadowPass = this.beginPass(encoder, kind, { colorAttachments: [], depthStencilAttachment: {
       view: target, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
     shadowPass.setBindGroup(0, this.bindGroup0Shadow);
     shadowPass.setBindGroup(1, this.materials[0]);
@@ -413,7 +466,7 @@ class Executor {
 
   // Draws one shadow pass's transmissive casters into its tint layer (they test against the opaque maps in the shader).
   tintPass(encoder, target, pass, words, o, count, SHADOW_DRAW) {
-    const tint = encoder.beginRenderPass({ colorAttachments: [{ view: target, clearValue: { r: 1, g: 1, b: 1, a: 1 }, loadOp: "clear", storeOp: "store" }] });
+    const tint = this.beginPass(encoder, this.kinds.transmissiveShadow, { colorAttachments: [{ view: target, clearValue: { r: 1, g: 1, b: 1, a: 1 }, loadOp: "clear", storeOp: "store" }] });
     tint.setPipeline(this.tintPipeline);
     tint.setBindGroup(0, this.bindGroup0);
     tint.setBindGroup(2, this.tintPassGroup, [pass * 256, pass * 256]);
@@ -474,6 +527,9 @@ class Executor {
     const tintOffset = clusterOffset + clusterWords * 4, tintTableOffset = tintOffset + passes * TINT_PASS * 4;
     const tintDrawOffset = tintTableOffset + TINT_TABLE * 4;
     const device = this.device;
+    // Header word 38 (when the header has it): C# asks for GPU timing this frame.
+    this.timing = HEADER > 38 && words[38] && this.readbacks ? this.readbacks.find((r) => !r.busy) ?? null : null;
+    if (this.timing) this.timing.kinds.length = 0;
     device.queue.writeBuffer(this.globalsBuffer, 0, packet, HEADER * 4, GLOBALS * 4);
     if (mirrored) device.queue.writeBuffer(this.reflectionGlobals, 0, packet, (HEADER + GLOBALS) * 4, GLOBALS * 4);
     // Pass matrices at 256-byte steps (dynamic uniform offset alignment); the second half holds the tint pass entries.
@@ -544,7 +600,8 @@ class Executor {
       const target = c < cascades ? layer(this.shadowMap, c) : c < cascades + spots ? layer(this.spotShadowMap, c - cascades)
         : layer(this.pointShadowMap, c - cascades - spots);
       const pipelines = this.shadowPipelines[c < cascades ? this.shadowFormats.cascade : this.shadowFormats.local];
-      o = this.shadowPass(encoder, target, pipelines, c, words, o, words[shadowOffset / 4 + c], SHADOW_DRAW);
+      const kind = c < cascades ? this.kinds.cascadeShadow : c < cascades + spots ? this.kinds.spotShadow : this.kinds.pointShadow;
+      o = this.shadowPass(encoder, kind, target, pipelines, c, words, o, words[shadowOffset / 4 + c], SHADOW_DRAW);
     }
     // After every depth pass: the transmissive casters of each pass with a tint layer, then one copy of the layers.
     if (tintLayers) {
@@ -562,7 +619,7 @@ class Executor {
     const hdrView = this.hdr.createView();
     const colour = (load) => ({ view: this.msaa ? this.msaa.createView() : hdrView, resolveTarget: this.msaa ? hdrView : undefined,
       clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: load ? "load" : "clear", storeOp: this.msaa && !split ? "discard" : "store" });
-    const pass = encoder.beginRenderPass({ colorAttachments: [colour(false)],
+    const pass = this.beginPass(encoder, this.kinds.opaque, { colorAttachments: [colour(false)],
       // Depth is kept: the water and the output pass (fog) read it.
       depthStencilAttachment: { view: this.depth.createView(), depthClearValue: this.depthState.clear, depthLoadOp: "clear", depthStoreOp: "store" } });
     pass.setBindGroup(0, this.bindGroup0);
@@ -572,7 +629,7 @@ class Executor {
     if (split) {
       encoder.copyTextureToTexture({ texture: this.hdr }, { texture: this.sceneColor }, [this.hdr.width, this.hdr.height]);
       sceneMips(this, encoder);
-      const after = encoder.beginRenderPass({ colorAttachments: [colour(true)], depthStencilAttachment: { view: this.depth.createView(), depthReadOnly: true } });
+      const after = this.beginPass(encoder, this.kinds.transparent, { colorAttachments: [colour(true)], depthStencilAttachment: { view: this.depth.createView(), depthReadOnly: true } });
       if (waters) drawWater(this, after, packet, words, waterOffset, waters, WATER);
       after.setBindGroup(0, this.bindGroup0);
       this.drawList(after, words, drawOffset / 4 + opaqueDraws * DRAW, draws - opaqueDraws, DRAW, this.pipelines);
@@ -590,13 +647,15 @@ class Executor {
         { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
       device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
         { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) }] })];
-    const output = encoder.beginRenderPass({ colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
+    const output = this.beginPass(encoder, this.kinds.output, { colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
     output.setPipeline(this.outputPipeline);
     output.setBindGroup(0, this.outputGroup[0]);
     output.setBindGroup(1, this.outputGroup[1]);
     output.draw(3);
     output.end();
+    this.resolveTiming(encoder);
     device.queue.submit([encoder.finish()]);
+    this.readTiming();
     // Per-pass uniform buffers of this frame are released once the GPU is done with them.
     const used = this.frameBuffers; this.frameBuffers = [];
     if (used.length) device.queue.onSubmittedWorkDone().then(() => used.forEach((b) => b.destroy()));
@@ -672,6 +731,9 @@ class Executor {
     this.stats.released = (this.stats.released ?? 0) + meshes.length + materials.length + textures.length;
   }
 
+  // The last frame read back as (kind, nanoseconds) pairs; null when the device has no timestamp queries.
+  getTimings() { return this.querySet ? (this.lastTiming ?? []) : null; }
+
   getStats() { return { adapter: this.adapter, draws: this.stats.draws, fps: this.stats.fps, frameBytes: this.stats.frameBytes, instances: this.stats.instances ?? 0,
     csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0, updatedObjects: this.stats.updated ?? 0,
     resident: [this.meshes, this.materials, this.textures].reduce((n, list) => n + list.filter(Boolean).length, 0), released: this.stats.released ?? 0 }; }
@@ -685,6 +747,8 @@ export async function create(canvas, options, callbacks) {
   if (!adapter) throw new Error("No WebGPU adapter.");
   // Compressed texture formats are optional features: ask for the ones C# listed that this adapter has.
   const wanted = [...new Set((options.compressedTextures ?? []).map((f) => f.feature))].filter((f) => adapter.features.has(f));
+  // GPU timing is optional too: asked for only when C# wants it and the adapter has it.
+  if (options.gpuTiming && adapter.features.has("timestamp-query")) wanted.push("timestamp-query");
   const device = await adapter.requestDevice({ requiredFeatures: wanted });
   const context = canvas.getContext("webgpu");
   const format = navigator.gpu.getPreferredCanvasFormat();
@@ -724,6 +788,7 @@ export async function create(canvas, options, callbacks) {
     clear: () => executor.clear(),
     release: (...a) => executor.release(...a),
     stats: () => executor.getStats(),
+    timings: () => executor.getTimings(),
     dispose: () => executor.dispose(),
   };
   window.__sufficitGraphicsWebGpu = executor; // diagnostics hook

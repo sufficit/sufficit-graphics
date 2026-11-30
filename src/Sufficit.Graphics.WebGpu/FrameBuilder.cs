@@ -14,7 +14,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 38, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
+    internal const int HeaderWords = 39, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5, MaxLights = 8;
 
     /// <summary>Size of the globals block in words (see <see cref="GlobalsLayout"/>).</summary>
     internal static int GlobalWords => GlobalsLayout.Words;
@@ -175,7 +175,8 @@ internal sealed partial class FrameBuilder
         // spot-shadow layer capacity (the budget), 30 local lights in this packet, 31 local light size, 32 cluster words in
         // this packet (grid, then light lists; see LightClusters), 33 tint layers (shadow passes with transmissive casters;
         // 0: no tint this frame), 34 tint layer size in texels, 35 tint draws, 36 tint pass entry
-        // size, 37 tint table size. Every shadow pass has a 16-word matrix after the globals, a draw count after the main
+        // size, 37 tint table size, 38 GPU timing requested (1: time every render pass with timestamp queries when the device
+        // has them; see GpuTimings). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
         // draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the next [27] render spot layer
         // i - [21], the others point-shadow layer i - [21] - [27]. The local lights and the clusters follow the water; each is
         // sent only when it changed (0: keep the copy). The tint section comes last, only when [33] > 0: one [36]-word entry
@@ -191,7 +192,7 @@ internal sealed partial class FrameBuilder
             (uint)_pointTarget.Layers, (uint)_cascadeTarget.Layers, (uint)spotPasses,
             (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)_spotTarget.Layers,
             (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)_tintLayers, (uint)_tintTarget.Size,
-            (uint)(_tintLayers > 0 ? _tintDraws.Count / ShadowDrawWords : 0), TintPassWords, TintTableWords);
+            (uint)(_tintLayers > 0 ? _tintDraws.Count / ShadowDrawWords : 0), TintPassWords, TintTableWords, GpuTiming ? 1u : 0u);
         // The cascade shadow lookup is on when any cascade drew a caster.
         var shadowsDrawn = false;
         for (var pass = 0; pass < cascadePasses; pass++) shadowsDrawn |= shadowCounts[pass] > 0;

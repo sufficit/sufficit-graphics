@@ -141,6 +141,7 @@ internal sealed partial class NativeExecutor : IDisposable
         _tintFormat = GpuEnums.TextureFormatOf(FrameBuilder.TintShadowFormat);
         _tintPipeline = TintPipeline();
         _tintBuffer = CreateBuffer(256, BufferUsage.Storage | BufferUsage.CopyDst);
+        InitTiming();
     }
 
     /// <summary>Draw calls of the last frame (main, shadow, mirror and water).</summary>
@@ -179,7 +180,9 @@ internal sealed partial class NativeExecutor : IDisposable
         _target = null;
         foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _spotShadowMap, _shadowStandIn, _tintMap }) texture?.Destroy();
         foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals,
-            _localLightBuffer, _clusterBuffer, _tintBuffer })
+            _localLightBuffer, _clusterBuffer, _tintBuffer, _resolveBuffer })
             buffer?.Destroy();
+        foreach (var readback in _readbacks) readback.Buffer.Destroy();
+        _querySet?.Destroy();
     }
 }

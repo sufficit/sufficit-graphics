@@ -22,6 +22,8 @@ internal readonly record struct PacketLayout
         (Spots, SpotSize, SpotLayers) = ((int)words[27], words[28], words[29]);
         (LocalLights, LightSize, ClusterWords) = ((int)words[30], (int)words[31], (int)words[32]);
         (TintLayers, TintSize, TintDraws, TintPassSize, TintTableSize) = ((int)words[33], words[34], (int)words[35], (int)words[36], (int)words[37]);
+        // Header word 38 (when the header has it): GPU timing requested for this frame.
+        GpuTiming = Header > 38 && words[38] != 0;
         PassOffset = (Header + Globals * (Mirrored ? 2 : 1)) * 4;
         ObjectOffset = PassOffset + Passes * 64;
         JointOffset = ObjectOffset + (Runs * 2 + Objects * ObjectSize) * 4;
@@ -40,6 +42,9 @@ internal readonly record struct PacketLayout
         TintDrawOffset = TintTableOffset + (TintLayers > 0 ? TintTableSize * 4 : 0);
         Length = TintDrawOffset + (TintLayers > 0 ? TintDraws * ShadowDrawSize * 4 : 0);
     }
+
+    /// <summary>C# asks for timestamp queries on every render pass of this frame (header word 38).</summary>
+    internal bool GpuTiming { get; }
 
     /// <summary>Shadow passes with transmissive casters (tint layers this frame; 0: no tint) and the layer size in texels.</summary>
     internal int TintLayers { get; }

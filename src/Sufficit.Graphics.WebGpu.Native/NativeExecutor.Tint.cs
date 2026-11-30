@@ -50,7 +50,7 @@ internal sealed partial class NativeExecutor
     // Draws one shadow pass's transmissive casters into its tint layer (they test against the opaque maps in the shader).
     private int TintPass(CommandEncoder encoder, TextureView target, int passIndex, ReadOnlySpan<uint> words, int o, int count, int shadowDrawSize)
     {
-        var pass = encoder.BeginRenderPass(new RenderPassDescriptor
+        var pass = BeginPass(encoder, RenderPassKind.TransmissiveShadow, new RenderPassDescriptor
         {
             ColorAttachments = [new() { View = target, ClearValue = new Color { R = 1, G = 1, B = 1, A = 1 }, LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store }]
         });

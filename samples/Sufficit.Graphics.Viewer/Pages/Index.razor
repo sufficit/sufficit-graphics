@@ -138,6 +138,8 @@
         _query = query;
         _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
         if (int.TryParse(query.GetValueOrDefault("msaa"), out var samples)) _gpuOptions.SampleCount = samples;
+        // GPU time per pass (timestamp queries when the adapter has them); gputiming=0 turns it off.
+        _gpuOptions.GpuTiming = query.GetValueOrDefault("gputiming") != "0";
         if (query.GetValueOrDefault("demo") == "night")
         {
             _demo = null;
@@ -377,7 +379,9 @@
         var s = await gpu.StatsAsync();
         // "IBL ready": the requested environment (env=) is decoded and in use; captures wait for it.
         var ready = !_environmentPending && gpu.EnvironmentReady ? " · IBL ready" : "";
-        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{ready}");
+        // "GPU n ms (pass ms, ...)": timestamp queries; tools/bench/gpu-bench.mjs reads both.
+        var gpuTime = s.GpuMs is { } gpuMs ? FormattableString.Invariant($" · GPU {gpuMs:0.00} ms ({string.Join(", ", s.Passes ?? [])})") : "";
+        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{ready}");
     }
 
     private async ValueTask Frame(double seconds)

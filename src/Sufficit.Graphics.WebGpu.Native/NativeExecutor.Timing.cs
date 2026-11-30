@@ -1,0 +1,112 @@
+using WebGpuSharp;
+using Buffer = WebGpuSharp.Buffer;
+
+namespace Sufficit.Graphics.WebGpu.Native;
+
+// Port of the timing part of sufficit-graphics-webgpu.js (initTiming, beginPass, resolveTiming, readTiming): C# owns the
+// pass table and asks for timing per frame (header word 38); every render pass of a timed frame writes a begin and an end
+// timestamp, resolved into a free buffer of a small ring that is mapped without waiting.
+internal sealed partial class NativeExecutor
+{
+    private QuerySet? _querySet;
+    private Buffer? _resolveBuffer;
+    private TimingReadback[] _readbacks = [];
+    private TimingReadback? _timing;
+    private readonly object _timingGate = new();
+    private readonly double[] _lastTiming = new double[GpuTimings.QueryCapacity];
+    private int _lastTimingLength;
+
+    /// <summary>The device has timestamp queries (the renderer asked for them and the adapter had them).</summary>
+    internal bool TimingSupported => _querySet is not null;
+
+    private void InitTiming()
+    {
+        if (!_device.HasFeature(FeatureName.TimestampQuery)) return;
+        var querySet = new QuerySetDescriptor { Type = QueryType.Timestamp, Count = GpuTimings.QueryCapacity, Label = "pass timestamps" };
+        _querySet = _device.CreateQuerySet(in querySet);
+        _resolveBuffer = CreateBuffer(GpuTimings.QueryCapacity * 8, BufferUsage.QueryResolve | BufferUsage.CopySrc);
+        _readbacks = new TimingReadback[GpuTimings.Ring];
+        for (var i = 0; i < _readbacks.Length; i++)
+        {
+            TimingReadback? readback = null;
+            readback = new TimingReadback(this, CreateBuffer(GpuTimings.QueryCapacity * 8, BufferUsage.MapRead | BufferUsage.CopyDst),
+                (status, _) => Read(readback!, status));
+            _readbacks[i] = readback;
+        }
+    }
+
+    // Begins a render pass of the given kind: timestamps when this frame is timed (until the query set is full).
+    private RenderPassEncoder BeginPass(CommandEncoder encoder, RenderPassKind kind, RenderPassDescriptor descriptor)
+    {
+        if (_timing is { } timing && timing.Count * 2 < GpuTimings.QueryCapacity)
+        {
+            var i = (uint)timing.Count * 2;
+            timing.Kinds[timing.Count++] = (int)kind;
+            descriptor.TimestampWrites = new PassTimestampWrites { QuerySet = _querySet!, BeginningOfPassWriteIndex = i, EndOfPassWriteIndex = i + 1 };
+        }
+        return encoder.BeginRenderPass(in descriptor);
+    }
+
+    // Picks a free readback buffer when the packet asks for timing (none free: this frame is not timed).
+    private void StartTiming(bool requested)
+    {
+        _timing = null;
+        if (!requested) return;
+        foreach (var readback in _readbacks)
+            if (!readback.Busy) { (_timing = readback).Count = 0; return; }
+    }
+
+    // After the frame's passes: resolve its timestamps into the chosen readback buffer.
+    private void ResolveTiming(CommandEncoder encoder)
+    {
+        if (_timing is not { Count: > 0 } timing) return;
+        var n = (uint)timing.Count * 2;
+        encoder.ResolveQuerySet(_querySet!, 0, n, _resolveBuffer!, 0);
+        encoder.CopyBufferToBuffer(_resolveBuffer!, 0, timing.Buffer, 0, n * 8);
+    }
+
+    // After submit: map without waiting; the callback keeps the frame as raw (kind, nanoseconds) pairs.
+    private void ReadTiming()
+    {
+        var timing = _timing;
+        _timing = null;
+        if (timing is not { Count: > 0 }) return;
+        timing.Busy = true;
+        timing.Buffer.Map(MapMode.Read, 0, (nuint)(timing.Count * 16), timing.Callback);
+    }
+
+    // WebGPUSharp completes maps on its own event thread; the span of the callback is the status message, not the data.
+    private void Read(TimingReadback timing, MapAsyncStatus status)
+    {
+        if (status == MapAsyncStatus.Success)
+        {
+            // The range is counted in elements of the span type, here 64-bit ticks.
+            timing.Buffer.GetConstMappedRange<ulong, TimingReadback>(0, (nuint)(timing.Count * 2), static (ticks, t) => t.Owner.Store(t, ticks), timing);
+            timing.Buffer.Unmap();
+        }
+        timing.Busy = false;
+    }
+
+    private void Store(TimingReadback timing, ReadOnlySpan<ulong> ticks)
+    {
+        lock (_timingGate)
+        {
+            for (var i = 0; i < timing.Count; i++)
+            {
+                _lastTiming[i * 2] = timing.Kinds[i];
+                _lastTiming[i * 2 + 1] = ticks[i * 2 + 1] > ticks[i * 2] ? ticks[i * 2 + 1] - ticks[i * 2] : 0;
+            }
+            _lastTimingLength = timing.Count * 2;
+        }
+    }
+
+    /// <summary>Copies the last frame read back as (kind, nanoseconds) pairs into <paramref name="destination"/>; returns the length.</summary>
+    internal int CopyTimings(Span<double> destination)
+    {
+        lock (_timingGate)
+        {
+            _lastTiming.AsSpan(0, _lastTimingLength).CopyTo(destination);
+            return _lastTimingLength;
+        }
+    }
+}

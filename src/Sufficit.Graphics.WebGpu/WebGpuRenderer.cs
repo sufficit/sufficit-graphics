@@ -67,6 +67,12 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
             options.SampleCount,
             options.Interactive,
             options.ShadowMapSize,
+            // Timestamp queries per pass (requested only when the adapter has them) and the pass table C# owns.
+            options.GpuTiming,
+            PassKinds = GpuTimings.PassKinds,
+            PassLabels = GpuTimings.PassLabels,
+            TimingQueries = GpuTimings.QueryCapacity,
+            TimingRing = GpuTimings.Ring,
             // KTX2 textures: GPU formats to transcode to, in order of preference (the executor checks device features).
             CompressedTextures = CompressedTextureFormat.Preferred,
             // C# decides the scene depth convention: reverse-Z in a float buffer.
@@ -94,7 +100,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
         var resources = new GpuResources(drawn, scene.Water);
-        var frame = new FrameBuilder(drawn, resources, scene);
+        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming };
         frame.Sync();
         _uploaded = default;
         await UploadPendingAsync(resources);
@@ -125,8 +131,16 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
 
     internal void Report(WebGpuDiagnostic diagnostic) => _callbacks.Value.Log.Report(diagnostic);
 
-    /// <summary>Adapter, draw calls, frame rate, packet size and the estimated GPU memory.</summary>
-    public async ValueTask<WebGpuStats> StatsAsync() => await _handle.InvokeAsync<WebGpuStats>("stats") with { Memory = Memory };
+    /// <summary>Adapter, draw calls, frame rate, packet size, the estimated GPU memory and, with <see cref="WebGpuViewOptions.GpuTiming"/>, GPU time per pass.</summary>
+    public async ValueTask<WebGpuStats> StatsAsync()
+    {
+        var stats = await _handle.InvokeAsync<WebGpuStats>("stats") with { Memory = Memory };
+        if (!_options.GpuTiming) return stats;
+        // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.
+        var raw = await _handle.InvokeAsync<double[]?>("timings");
+        var (total, passes) = GpuTimings.Aggregate(raw);
+        return stats with { GpuMs = total, Passes = passes };
+    }
 
     /// <summary>
     /// Estimated GPU memory per category, computed in C# from the uploaded resources, the lighting sizes and the last canvas

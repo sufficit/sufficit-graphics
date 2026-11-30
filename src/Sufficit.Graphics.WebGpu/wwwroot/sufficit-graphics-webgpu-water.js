@@ -1,6 +1,6 @@
 // Purpose: water and planar-reflection resources for the Sufficit.Graphics WebGPU executor (C# decides; this only builds GPU objects).
 // Usage: imported by sufficit-graphics-webgpu.js.
-// Last modified: 2026-11-29
+// Last modified: 2026-11-30 (passes begin through the executor's beginPass: timing and labels)
 
 const HDR = "rgba16float";
 
@@ -83,13 +83,13 @@ export function sceneMips(x, encoder) {
         entries: [{ binding: 0, resource: view(level - 1) }, { binding: 1, resource: sampler }] }) });
   }
   for (const step of x.sceneMipPasses) {
-    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: step.target, loadOp: "clear", storeOp: "store" }] });
+    const pass = x.beginPass(encoder, x.kinds.sceneCopy, { colorAttachments: [{ view: step.target, loadOp: "clear", storeOp: "store" }] });
     pass.setPipeline(step.pipeline); pass.setBindGroup(0, step.group); pass.draw(3); pass.end();
   }
 }
 
 export function reflectionPass(x, encoder, words, from, count, DRAW) {
-  const pass = encoder.beginRenderPass({
+  const pass = x.beginPass(encoder, x.kinds.reflection, {
     colorAttachments: [{ view: x.reflection.createView(), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: "clear", storeOp: "store" }],
     depthStencilAttachment: { view: x.reflectionDepth.createView(), depthClearValue: x.depthState.clear, depthLoadOp: "clear", depthStoreOp: "discard" } });
   pass.setBindGroup(0, x.bindGroup0Reflection);
@@ -147,7 +147,7 @@ export function bloomPasses(x, encoder, mips) {
   const run = (pipe, source, sourceWidth, sourceHeight, target, first, load) => {
     const params = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(params, 0, new Float32Array([1 / sourceWidth, 1 / sourceHeight, first ? 1 : 0, 0]));
-    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target, loadOp: load ? "load" : "clear", storeOp: "store" }] });
+    const pass = x.beginPass(encoder, x.kinds.bloom, { colorAttachments: [{ view: target, loadOp: load ? "load" : "clear", storeOp: "store" }] });
     pass.setPipeline(pipe);
     pass.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: x.globalsBuffer } }] }));
     pass.setBindGroup(1, device.createBindGroup({ layout: pipe.getBindGroupLayout(1), entries: [

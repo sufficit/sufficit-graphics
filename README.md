@@ -222,6 +222,8 @@ Telemetry and debugging, in the browser and natively:
   `WebGpuDiagnosticCode` values from `WebGpuRenderer.Diagnostic` and `NativeRenderer.Diagnostic`.
 - `SceneLighting.DebugView` shows a material, geometry or lighting channel (names follow the glTF Sample Renderer).
 - `WebGpuStats.Memory` and `NativeRenderer.Memory` estimate GPU bytes per category, computed in C#.
+- With `GpuTiming = true` in the options, `WebGpuStats.GpuMs` and `Passes` (and `NativeRenderer.GpuMs` and `Passes`) give
+  the GPU time per pass kind from timestamp queries, when the adapter has `timestamp-query`.
 
 | | WebGPU renderer |
 |---|---|

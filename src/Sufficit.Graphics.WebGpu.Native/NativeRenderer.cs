@@ -36,10 +36,12 @@ public sealed partial class NativeRenderer : IDisposable
             .Where(part => !string.IsNullOrWhiteSpace(part)));
         var log = _log;
         // Compressed texture formats are optional features: ask for the ones of the C# table the adapter has (KTX2).
-        var features = CompressedTextureFormat.Preferred.Select(f => GpuEnums.FeatureOf(f.Feature)).Where(adapter.HasFeature).Distinct().ToArray();
+        var features = CompressedTextureFormat.Preferred.Select(f => GpuEnums.FeatureOf(f.Feature)).Where(adapter.HasFeature).Distinct().ToList();
+        // GPU timing is optional too: asked for only when the options want it and the adapter has it.
+        if (options.GpuTiming && adapter.HasFeature(FeatureName.TimestampQuery)) features.Add(FeatureName.TimestampQuery);
         _device = adapter.RequestDeviceSync(new DeviceDescriptor
         {
-            RequiredFeatures = features,
+            RequiredFeatures = features.ToArray(),
             DeviceLostCallback = (reason, message) =>
             {
                 // Dispose destroys the device on purpose.
@@ -141,7 +143,7 @@ public sealed partial class NativeRenderer : IDisposable
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
         var resources = new GpuResources(drawn, scene.Water);
-        var frame = new FrameBuilder(drawn, resources, scene);
+        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming };
         frame.Sync();
         _uploaded = default;
         Scoped(() => UploadPending(resources));
