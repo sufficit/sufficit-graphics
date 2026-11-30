@@ -10,6 +10,10 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal static class VertexStreams
 {
+    /// <summary>Bytes of the streams and indices built by <see cref="Build"/> (upload metrics).</summary>
+    internal static long Bytes((byte[] Positions, byte[] Normals, byte[] Uvs, byte[] Colors, byte[] Joints, byte[] Weights, byte[] Tangents, byte[] Indices, int IndexCount) s) =>
+        (long)s.Positions.Length + s.Normals.Length + s.Uvs.Length + s.Colors.Length + s.Joints.Length + s.Weights.Length + s.Tangents.Length + s.Indices.Length;
+
     internal static (byte[] Positions, byte[] Normals, byte[] Uvs, byte[] Colors, byte[] Joints, byte[] Weights, byte[] Tangents, byte[] Indices, int IndexCount)
         Build(MeshPrimitive p)
     {

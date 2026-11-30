@@ -29,6 +29,7 @@ public sealed partial class GltfReader
         DracoDecodedMesh mesh;
         try
         {
+            using var activity = GltfTelemetry.Source.StartActivity("graphics.draco.decode");
             mesh = decoder.Decode(view.Span);
         }
         catch (Exception e) when (e is not GltfException)

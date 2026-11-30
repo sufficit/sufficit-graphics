@@ -18,7 +18,8 @@ internal sealed partial class NativeExecutor
         _compressed ??= [.. CompressedTextureFormat.Preferred.Where(f => _device.HasFeature(GpuEnums.FeatureOf(f.Feature)))];
         var targets = new int[_compressed.Length];
         for (var i = 0; i < targets.Length; i++) targets[i] = _compressed[i].Basis;
-        var image = transcoder.Transcode(data, targets);
+        Ktx2Image image;
+        using (WebGpuTelemetry.Source.StartActivity("graphics.ktx2.transcode")) image = transcoder.Transcode(data, targets);
         var chosen = image.Target >= 0 ? _compressed[image.Target] : null;
         var format = chosen is null ? srgb ? TextureFormat.RGBA8UnormSrgb : TextureFormat.RGBA8Unorm : GpuEnums.CompressedFormatOf(chosen.Format, srgb);
         var (width, height, levels) = ((uint)image.Width, (uint)image.Height, (uint)image.Levels.Count);

@@ -33,7 +33,7 @@ public sealed partial class WebGpuRenderer
         frame.Sync();
         if (HasPending(resources)) return -1;
         SetSize(width, height);
-        LastPacket = frame.BuildPacket(Camera, _aspect, Lighting, full);
+        LastPacket = WebGpuTelemetry.Build(frame, Camera, _aspect, Lighting, full);
         return LastPacket.Count;
     }
 }

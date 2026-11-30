@@ -354,8 +354,22 @@ Published as a separate MIT repository so it can be shared publicly.
       `DeviceRecovering (loss 1, attempt 1 of 3)` and `DeviceRestored`, and the screenshot afterwards showed the helmet
       with its textures, IBL and shadow. Not exercised: the failure path in a browser (every attempt failing) and a real
       driver reset.
-  - [ ] T7. `Meter` and `ActivitySource` named `Sufficit.Graphics` (frame build, GPU time, uploads, loads, decoders,
+  - [x] T7. `Meter` and `ActivitySource` named `Sufficit.Graphics` (frame build, GPU time, uploads, loads, decoders,
     native renders), allocation-free on steady frames.
+    - Delivered (2026-11-30): `GraphicsTelemetry.Name` (`Sufficit.Graphics`, core); each package creates its own meter
+      and source under that name (`WebGpuTelemetry`, `GltfTelemetry`). Instruments: histograms `graphics.frame.build`
+      (C# ms, both renderers, through `WebGpuTelemetry.Build` at the three call sites) and `graphics.frame.gpu` (ms; native
+      per frame with timestamp queries, browser on each `StatsAsync`), counters `graphics.packet.bytes`,
+      `graphics.uploads.bytes` (encoded textures, vertex streams and indices) and `graphics.diagnostics` (tag `code`,
+      repeats included). Activities: `graphics.load`, `graphics.upload` (only when something is pending),
+      `graphics.environment.prepare`, `graphics.render` (native), `graphics.ktx2.transcode`, `graphics.gltf.read`,
+      `graphics.draco.decode`, `graphics.meshopt.decode`. Per-frame instruments have no tags and record only when
+      enabled. Not done: observable gauges for resident bytes and draws (they need a registry of live renderers).
+    - Evidence: `GraphicsTelemetryTests` (with a `MeterListener` attached, 500-tree frames allocate 336 bytes each with
+      and without telemetry, the builder's existing baseline, so the instruments add 0 in Debug and Release; diagnostics
+      counted by code with repeats; glTF read and environment preparation traced) and the GPU test
+      `NativeTelemetryTests` on RADV (load, upload, environment and four render activities; `graphics.frame.gpu`
+      recorded 0.66 to 0.98 ms).
   - [x] T8. GPU object labels and per-pass debug groups; `NativeRenderer.CaptureNextFrame` through the RenderDoc API.
     - Delivered (2026-11-30): `WebGpuViewOptions.Labels` and `NativeRendererOptions.Labels` (off by default). C# words the
       labels (`GpuLabels`: `texture 3 <name>`, `material 1 <name>`, `mesh 0 (24 vertices)`, `pipeline 2 (blend, triangle-list,

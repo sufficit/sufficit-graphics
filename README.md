@@ -226,6 +226,8 @@ Telemetry and debugging, in the browser and natively:
   `WebGpuDiagnosticCode` values from `WebGpuRenderer.Diagnostic` and `NativeRenderer.Diagnostic`.
 - `SceneLighting.DebugView` shows a material, geometry or lighting channel (names follow the glTF Sample Renderer).
 - `WebGpuStats.Memory` and `NativeRenderer.Memory` estimate GPU bytes per category, computed in C#.
+- .NET `Meter` and `ActivitySource` named `Sufficit.Graphics`: frame build and GPU time, packet and upload bytes,
+  diagnostics by code, and traces of loads, uploads, glTF reads and decoders (OpenTelemetry or `dotnet-counters`).
 - `Labels = true` names GPU objects and groups passes by kind for validation messages and captures;
   `NativeRenderer.CaptureNextFrame` writes a RenderDoc capture when RenderDoc is loaded.
 - `Scene.LoadNotes` lists what the glTF reader ignored, required or derived (extensions, normals, tangents, KTX2,

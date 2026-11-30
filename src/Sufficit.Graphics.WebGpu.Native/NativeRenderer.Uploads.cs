@@ -8,10 +8,13 @@ public sealed partial class NativeRenderer
     // pipelines (see WebGpuRenderer.UploadPendingAsync).
     private void UploadPending(GpuResources resources)
     {
+        using var activity = HasPending(resources) ? WebGpuTelemetry.Source.StartActivity("graphics.upload") : null;
+        long bytes = 0;
         for (var i = _uploaded.Textures; i < resources.Textures.Count; i++)
         {
             if (resources.IsTextureReleased(i)) continue;
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
+            bytes += texture.Image.Data.Length;
             _executor.CreateTexture(i, texture.Image.Data.Span, texture.Image.MimeType, srgb, (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT,
                 texture.Sampler.MagFilter == Assets.TextureFilter.Nearest, Label(GpuLabels.Texture, i, resources));
         }
@@ -25,6 +28,7 @@ public sealed partial class NativeRenderer
         {
             if (resources.IsMeshReleased(i)) continue;
             var s = VertexStreams.Build(resources.Meshes[i]);
+            bytes += VertexStreams.Bytes(s);
             _executor.CreateMesh(i, [s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents], s.Indices, s.IndexCount, Label(GpuLabels.Mesh, i, resources));
         }
         // Morph deltas live in one buffer: it is sent again whenever it grew (and once after a load, even when empty).
@@ -39,9 +43,15 @@ public sealed partial class NativeRenderer
         resources.PendingMeshReleases.Clear();
         resources.PendingMaterialReleases.Clear();
         resources.PendingTextureReleases.Clear();
+        WebGpuTelemetry.Uploaded(bytes);
         _uploaded = (resources.Textures.Count, resources.Materials.Count, resources.Meshes.Count, resources.Pipelines.Count, resources.MorphDeltas.Count);
     }
 
     // Debug labels only when NativeRendererOptions.Labels is on.
     private string? Label(Func<int, GpuResources, string> label, int id, GpuResources resources) => _options.Labels ? label(id, resources) : null;
+
+    // Something is beyond the cursors (the upload trace starts only then, so steady frames start nothing).
+    private bool HasPending(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
+        || r.Meshes.Count != _uploaded.Meshes || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph
+        || r.ChangedMaterials.Count > 0 || _uploaded.Meshes == 0;
 }

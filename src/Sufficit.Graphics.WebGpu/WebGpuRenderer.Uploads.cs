@@ -25,12 +25,15 @@ public sealed partial class WebGpuRenderer
     // Uploads everything beyond the cursors, in dependency order: textures, materials, meshes, morph deltas, pipelines.
     private async ValueTask UploadPendingAsync(GpuResources resources)
     {
+        using var activity = WebGpuTelemetry.Source.StartActivity("graphics.upload");
+        long bytes = 0;
         // Textures decode in parallel (image decoders, KTX2 workers); materials need all of them, so wait for the batch.
         var textures = new List<Task>();
         for (var i = _uploaded.Textures; i < resources.Textures.Count; i++)
         {
             if (resources.IsTextureReleased(i)) continue;
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
+            bytes += texture.Image.Data.Length;
             textures.Add(_handle.InvokeVoidAsync("createTexture", i, texture.Image.Data.ToArray(), texture.Image.MimeType, srgb,
                 (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest,
                 _options.Labels ? GpuLabels.Texture(i, resources) : null).AsTask());
@@ -48,6 +51,7 @@ public sealed partial class WebGpuRenderer
         {
             if (resources.IsMeshReleased(i)) continue;
             var s = VertexStreams.Build(resources.Meshes[i]);
+            bytes += VertexStreams.Bytes(s);
             await _handle.InvokeVoidAsync("createMesh", i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount,
                 Label(GpuLabels.Mesh, i, resources));
         }
@@ -65,6 +69,7 @@ public sealed partial class WebGpuRenderer
             resources.PendingMaterialReleases.Clear();
             resources.PendingTextureReleases.Clear();
         }
+        WebGpuTelemetry.Uploaded(bytes);
         _uploaded = (resources.Textures.Count, resources.Materials.Count, resources.Meshes.Count, resources.Pipelines.Count, resources.MorphDeltas.Count);
         if (_frame is not null) CheckBudget();
     }

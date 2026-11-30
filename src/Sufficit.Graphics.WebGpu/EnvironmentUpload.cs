@@ -17,6 +17,7 @@ internal sealed record EnvironmentUpload(int Width, int Height, byte[] Equirect,
     /// <summary>Downsamples large maps to 1024 texels wide, projects the irradiance and lists the specular roughness levels.</summary>
     internal static EnvironmentUpload Prepare(EnvironmentMap environment)
     {
+        using var activity = WebGpuTelemetry.Source.StartActivity("graphics.environment.prepare");
         var source = environment;
         while (source.Width > 1024) source = source.Downsample();
         var sh = source.Width > 256 ? source.Downsample().IrradianceSH9() : source.IrradianceSH9();

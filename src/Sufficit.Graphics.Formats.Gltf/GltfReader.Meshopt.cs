@@ -20,6 +20,7 @@ public sealed partial class GltfReader
         if (offset < 0 || length < 0 || offset + length > buffer.Length) throw new GltfException($"bufferViews[{index}] compressed data exceeds its buffer.");
         if (count < 0 || stride <= 0 || (long)count * stride != Required(view, "byteLength").GetInt32())
             throw new GltfException($"bufferViews[{index}] byteLength does not match the meshopt count and stride.");
+        using var activity = GltfTelemetry.Source.StartActivity("graphics.meshopt.decode");
         var source = buffer.AsSpan(offset, length);
         var decoded = new byte[count * stride];
         var mode = Required(extension, "mode").GetString();

@@ -94,6 +94,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     /// </summary>
     public async Task LoadAsync(Scene scene, bool frameCamera = true)
     {
+        using var activity = WebGpuTelemetry.Source.StartActivity("graphics.load");
         ArgumentNullException.ThrowIfNull(scene);
         (_frame, _resources) = (null, null);
         foreach (var note in AssetDiagnostics.From(scene, WebGpuDiagnosticSource.Browser)) Report(note);
@@ -144,6 +145,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.
         var raw = await _handle.InvokeAsync<double[]?>("timings");
         var (total, passes) = GpuTimings.Aggregate(raw);
+        if (total is { } gpu) WebGpuTelemetry.FrameGpu.Record(gpu);
         return stats with { GpuMs = total, Passes = passes };
     }
 
@@ -197,6 +199,6 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     private byte[] BuildFrame(int width, int height, bool full)
     {
         SetSize(width, height);
-        return _frame?.Build(Camera, _aspect, Lighting, full) ?? [];
+        return _frame is { } frame ? WebGpuTelemetry.Build(frame, Camera, _aspect, Lighting, full).ToArray() : [];
     }
 }

@@ -113,6 +113,7 @@ public sealed partial class NativeRenderer : IDisposable
     /// </summary>
     public void Load(Scene scene, bool frameCamera = true)
     {
+        using var activity = WebGpuTelemetry.Source.StartActivity("graphics.load");
         ArgumentNullException.ThrowIfNull(scene);
         (_frame, _resources) = (null, null);
         ProcessEvents();
@@ -177,6 +178,7 @@ public sealed partial class NativeRenderer : IDisposable
     /// <param name="seconds">Elapsed time for the weather (wind, rain).</param>
     public RenderedImage Render(int width, int height, double seconds = 0)
     {
+        using var activity = WebGpuTelemetry.Source.StartActivity("graphics.render");
         byte[] pixels = [];
         Frame(width, height, seconds, () => pixels = _executor.ReadOutput());
         return new RenderedImage(Math.Max(1, width), Math.Max(1, height), pixels);
@@ -201,11 +203,12 @@ public sealed partial class NativeRenderer : IDisposable
                 UploadPending(resources);
                 _executor.Resize(width, height);
                 var full = _executor.NeedFull;
-                var packet = frame.BuildPacket(Camera, height > 0 ? (float)width / height : 1, Lighting, full);
+                var packet = WebGpuTelemetry.Build(frame, Camera, height > 0 ? (float)width / height : 1, Lighting, full);
                 _executor.Execute(packet, full);
                 finish();
             }));
             AfterFrame(resized, uploaded != _uploaded);
+            if (WebGpuTelemetry.FrameGpu.Enabled && GpuMs is { } gpu) WebGpuTelemetry.FrameGpu.Record(gpu);
         }
         catch (Exception e)
         {

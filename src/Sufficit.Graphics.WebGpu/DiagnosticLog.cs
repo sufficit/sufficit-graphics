@@ -38,6 +38,7 @@ internal sealed class DiagnosticLog
             fresh = !_counts.TryGetValue(key, out var seen);
             var total = Math.Max(seen + 1, count);
             Total += total - seen;
+            WebGpuTelemetry.Reported(diagnostic.Code, total - seen);
             // A long session with ever-new messages (validation text with changing ids) must not grow without bound.
             if (fresh && _counts.Count >= 16 * Capacity) _counts.Clear();
             _counts[key] = total;
