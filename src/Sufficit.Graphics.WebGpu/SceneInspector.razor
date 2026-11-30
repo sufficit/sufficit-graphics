@@ -1,0 +1,118 @@
+@namespace Sufficit.Graphics.WebGpu
+@implements IDisposable
+@using System.Globalization
+@using Sufficit.Graphics.Assets
+
+@if (Renderer?.Scene is not null && _inspection is { } inspection)
+{
+    var scene = inspection.Scene;
+    <div class="sg-inspector @Class" style="@(PanelStyle + Style)">
+        <div style="display:flex;gap:.6em;align-items:center">
+            <span style="cursor:pointer" title="@(_open ? "Collapse" : "Expand")" @onclick="() => _open = !_open">@(_open ? "▾" : "▸") Scene</span>
+            <span style="opacity:.7">@(scene.Name ?? "") @_nodes nodes · @_materials.Count materials</span>
+            <span style="margin-left:auto;cursor:pointer" title="Read the scene again (transforms of moving nodes, added content)" @onclick="Refresh">↻</span>
+        </div>
+        @if (_open)
+        {
+            var rows = inspection.Rows(MaxNodes, out var hidden);
+            <details open style="margin-top:.3em">
+                <summary>Nodes</summary>
+                <div style="max-height:16em;overflow:auto">
+                    @foreach (var (node, depth) in rows)
+                    {
+                        var selected = ReferenceEquals(node, inspection.Selected);
+                        <div class="sg-node@(selected ? " sg-selected" : "")" style="display:flex;gap:.35em;align-items:center;padding-left:@(depth * 12)px;@(selected ? "background:rgba(255,140,30,.28)" : "")">
+                            @if (node.Children.Count > 0)
+                            {
+                                <span style="cursor:pointer;width:1em" @onclick="() => inspection.Toggle(node)">@(inspection.IsExpanded(node) ? "▾" : "▸")</span>
+                            }
+                            else
+                            {
+                                <span style="width:1em"></span>
+                            }
+                            <input type="checkbox" title="Visible" checked="@node.Visible" @onchange="e => node.Visible = e.Value is true" />
+                            <span class="sg-node-name" style="cursor:pointer" @onclick="() => SelectAsync(node)">@(node.Name ?? "(node)")</span>
+                            <span style="opacity:.55">@Badges(node)</span>
+                        </div>
+                    }
+                    @if (hidden > 0) { <div style="opacity:.6">… @hidden more (MaxNodes @MaxNodes)</div> }
+                </div>
+            </details>
+            @if (inspection.Selected is { } current)
+            {
+                var transform = SceneInspection.Transform(current);
+                <details open class="sg-selection">
+                    <summary>Selected: @(current.Name ?? "(node)")</summary>
+                    <div style="display:grid;grid-template-columns:auto 1fr;gap:.1em .8em">
+                        <span>Translation</span><span>@transform.Translation</span>
+                        <span>Rotation (°)</span><span>@transform.Rotation</span>
+                        <span>Scale</span><span>@transform.Scale</span>
+                        <span>World position</span><span>@transform.World</span>
+                        @if (current.Instances is { } instances) { <span>Instances</span><span>@instances.Count</span> }
+                        @if (current.Light is { } light) { <span>Light</span><span>@LightText(light)</span> }
+                        @foreach (var primitive in current.Mesh?.Primitives ?? [])
+                        {
+                            <span>@(inspection.Unhighlighted(primitive)?.Name ?? "default material")</span><span>@SceneInspection.Primitive(primitive)</span>
+                        }
+                    </div>
+                    <button type="button" style="@ButtonStyle" @onclick="() => SelectAsync(null)">Clear selection</button>
+                </details>
+            }
+            <details>
+                <summary>Materials (@_materials.Count)</summary>
+                <div style="max-height:16em;overflow:auto">
+                    @foreach (var material in _materials)
+                    {
+                        <div style="margin:.25em 0;border-top:1px solid #2c323b">
+                            <div style="display:flex;gap:.4em;align-items:center">
+                                <span style="display:inline-block;width:.9em;height:.9em;border:1px solid #555;background:@SceneInspection.Css(new(material.BaseColorFactor.X, material.BaseColorFactor.Y, material.BaseColorFactor.Z))"></span>
+                                <span>@(material.Name ?? "(material)")</span>
+                                <span style="opacity:.6">@material.AlphaMode@(material.DoubleSided ? " · double-sided" : "")@(material.EmissiveFactor != default ? " · emissive" : "")</span>
+                            </div>
+                            <label style="display:flex;gap:.4em">metallic <input type="range" min="0" max="1" step="0.01" value="@Number(material.MetallicFactor)" @oninput="e => Edit(() => material.MetallicFactor = Parse(e))" /> @Number(material.MetallicFactor)</label>
+                            <label style="display:flex;gap:.4em">roughness <input type="range" min="0" max="1" step="0.01" value="@Number(material.RoughnessFactor)" @oninput="e => Edit(() => material.RoughnessFactor = Parse(e))" /> @Number(material.RoughnessFactor)</label>
+                            @foreach (var (slot, texture) in SceneInspection.Textures(material))
+                            {
+                                <div style="opacity:.75;padding-left:1em">@slot: @texture</div>
+                            }
+                        </div>
+                    }
+                </div>
+            </details>
+            @if (_lights.Count > 0)
+            {
+                <details>
+                    <summary>Lights (@_lights.Count)</summary>
+                    @foreach (var node in _lights)
+                    {
+                        <div style="cursor:pointer" @onclick="() => SelectAsync(node)">@(node.Name ?? "(node)"): @LightText(node.Light!)</div>
+                    }
+                </details>
+            }
+            @if (scene.MaterialVariants.Count > 0)
+            {
+                <details open>
+                    <summary>Variants (@scene.MaterialVariants.Count)</summary>
+                    <div style="display:flex;flex-wrap:wrap;gap:.3em">
+                        @for (var v = 0; v < scene.MaterialVariants.Count; v++)
+                        {
+                            var index = v;
+                            <button type="button" style="@VariantStyle(scene.ActiveVariant == index)" @onclick="() => Edit(() => scene.SelectVariant(index))">@scene.MaterialVariants[index]</button>
+                        }
+                        <button type="button" style="@ButtonStyle" @onclick="() => Edit(() => scene.ResetVariant())">default</button>
+                    </div>
+                </details>
+            }
+            @if (scene.Annotations.Count > 0)
+            {
+                <details>
+                    <summary>Annotations (@scene.Annotations.Count)</summary>
+                    @foreach (var annotation in scene.Annotations)
+                    {
+                        <div style="cursor:pointer" @onclick="() => SelectAsync(annotation.Node)">@(annotation.Name ?? "(annotation)") on @(annotation.Node?.Name ?? "the scene")</div>
+                    }
+                </details>
+            }
+        }
+    </div>
+}

@@ -64,6 +64,11 @@
             @* stats=1: the overlay (fps, timings, memory, diagnostics, debug-view picker); stats=open starts it expanded. *@
             <WebGpuDiagnostics Renderer="_gpu" Expanded="@(_query.GetValueOrDefault("stats") == "open")" />
         }
+        @if (_query.ContainsKey("inspector"))
+        {
+            @* inspector=1: the scene inspector (node tree, materials, lights, variants, annotations); a click selects. *@
+            <SceneInspector Renderer="_gpu" />
+        }
     </main>
     <footer class="status">
         @if (_error is not null) { <span class="error">@_error</span> }

@@ -480,7 +480,28 @@ Published as a separate MIT repository so it can be shared publicly.
         `replay` on RADV drew the textured, IBL-lit helmet at mean 0.25 and 0.15% off against the browser golden, the same
         as the native/browser parity of that model. Unit tier 818 and GPU tier 48 (8 skipped) in Debug and Release, visual
         regression 12 of 12 at 0.00.
-    - [ ] T10 `<SceneInspector>`.
+    - [x] T10 `<SceneInspector>`.
+      - Delivered: `<SceneInspector Renderer="r" />` (opt-in Blazor component, no JavaScript): the node tree (expandable,
+        a row limit `MaxNodes`, visibility checkboxes, badges for meshes, instances, lights, skins and hidden nodes), the
+        selected node's local translation, XYZ Euler rotation in degrees, scale, world position, instances, light and
+        primitives (triangles, vertices, attributes, morph targets, material), the scene's materials (base colour swatch,
+        alpha mode, metallic and roughness sliders that edit the material live, each texture slot with its size and format
+        read from the header), lights, material variant buttons and annotations. A click on the canvas (`Picked`) or on a row
+        selects; the selected node's parts get an emissive `Material.Clone()` without the emissive map, and clearing the
+        selection, a new scene or disposing the component puts the original back only where the clone is still assigned,
+        so a variant chosen meanwhile stays; variant buttons and material edits rehighlight from the originals. The logic
+        is in plain C# (`SceneInspection`); the component hooks `Picked` only while it exists and never polls (`↻` reads the
+        scene again). Viewer option `inspector=1`.
+      - Evidence: `SceneInspectionTests` (the highlight clone and its removal, a variant chosen while selected survives,
+        the clone is registered by the next frame like any material edit, tree rows with expanded branches and the limit,
+        ancestors expanded on selection, materials listed once without clones, transform, Euler at the 90° gimbal lock,
+        primitive and texture readouts). Headless Chrome (SwiftShader), `model=DamagedHelmet.glb&annotations=1&inspector=1`:
+        a click on the helmet selected `node_damagedHelmet_-6514` (rotation 90, 0, 0; 15,452 triangles, 14,556 vertices,
+        normals, uv0), lit it orange with its details visible, listed `Material_MR` with its five 2048×2048 JPEG maps and
+        the five annotations, and unticking its row took the frame to 0 draws, with no console error. The first browser run
+        showed no highlight on this model: its emissive map multiplied the colour away, so the clone drops the map. Unit
+        tier 829 and GPU tier 48 (8 skipped) in Debug and Release at a load average of 106; visual regression 12 of 12.
+        `NativeTimingTests` was made to wait until late readbacks settle (it failed twice under that load).
     - [ ] T11 WGSL hot reload.
 - [x] C19. Configurator: material variants and annotations (2026-11-30). Gaps 1 and 2 of
   [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md).
