@@ -57,6 +57,23 @@ public class EnvironmentMapTests
     }
 
     [Fact]
+    public void NeutralStudioSoftboxesAreCompactAndTheHorizonIsSmooth()
+    {
+        // Large bright discs reflected as blobs that swam over glossy curved surfaces (DamagedHelmet's visor, 2026-11-30).
+        var map = EnvironmentMap.Neutral(256, 128);
+        var bright = 0.0;
+        for (var y = 0; y < map.Height; y++)
+            for (var x = 0; x < map.Width; x++)
+                if (map.Rgb[(y * map.Width + x) * 3] > 2)
+                    bright += 2 * Math.PI / map.Width * Math.PI / map.Height * Math.Sin((y + .5) * Math.PI / map.Height);
+        Assert.InRange(bright, .2, .7); // steradians of softbox; the old discs covered about 1.7
+        // No step between floor and walls: neighbouring rows across the horizon differ only by the gradient.
+        var below = map.Sample(new Vector3(.3f, -.01f, -1)).X;
+        var above = map.Sample(new Vector3(.3f, .01f, -1)).X;
+        Assert.True(Math.Abs(above - below) < .02f, $"horizon step {above - below}");
+    }
+
+    [Fact]
     public void DecodesFlatAndRunLengthRadianceFiles()
     {
         var header = Encoding.ASCII.GetBytes("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 2\n");

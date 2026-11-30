@@ -131,6 +131,7 @@ Work from the outside in.
 | Every HDR lit the model the same way | The environment was assigned after `LoadAsync` and never uploaded (now synced per frame). |
 | A dark studio rendered as bright fog | The RGBE decoder added half a step to each mantissa, so black pixels with an exponent became light. |
 | The lake had no water | `smoothstep(0.5, 0.0, x)`: WGSL rejects reversed constant edges. |
+| Big bright blobs on glossy curved surfaces that warp while orbiting | The default neutral studio used huge circular softboxes; it now uses compact rectangles with a smooth horizon (2026-11-30). |
 | A black frame in tiny canvases | Bloom asked for 6 mips below 64 px. |
 | Saturated colours off against Cycles | The tone curve: Cycles is not linear. The fidelity preset uses ACES at 1/0.6. |
 | A "real GPU" benchmark on NVIDIA reported `google swiftshader` | Chrome needs `--use-vulkan=native` to give WebGPU the Vulkan adapter; ANGLE alone only moves compositing to the GPU. |
