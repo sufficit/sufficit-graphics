@@ -133,7 +133,10 @@ Work from the outside in.
    - `MemoryBudgetExceeded` (the `MemoryBudget` option of the view or native options; once per crossing);
    - `DeviceRecovering`, `DeviceRestored`, `DeviceRecoveryFailed`: after `DeviceLost` both renderers recreate the device
      and upload everything again (`DeviceRecoveryAttempts`, 3). Force it in the browser with
-     `window.__sufficitGraphicsWebGpu.loseDevice()`; natively the GPU test uses the internal `NativeRenderer.LoseDevice()`.
+     `window.__sufficitGraphicsWebGpu.loseDevice()`; natively the GPU test uses the internal `NativeRenderer.LoseDevice()`;
+   - `UnsupportedExtension` (warning) and `AssetInfo` (info), from `Scene.LoadNotes` on load: ignored or required
+     extensions, derived normals or tangents, KTX2 images, decoded Draco or meshopt. "Why does my model look different"
+     starts here; `sufficit-graphics inspect <file>` prints the same notes.
 
    The executor only reports raw facts; C# words them (`BrowserDiagnosticFacts`, `NativeDiagnosticFacts`). Repeats are
    raised once and counted. The browser console still has the same lines, and the viewer logs every diagnostic.

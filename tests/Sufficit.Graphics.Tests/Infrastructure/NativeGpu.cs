@@ -20,6 +20,13 @@ internal static class NativeGpu
 
     internal static bool Required => Environment.GetEnvironmentVariable(RequireVariable) == "1";
 
+    /// <summary>
+    /// Warnings and errors of a renderer, leaving out informational reports such as the load notes of a glTF file
+    /// (derived tangents, required extensions), which real assets legitimately produce.
+    /// </summary>
+    internal static List<Sufficit.Graphics.WebGpu.WebGpuDiagnostic> Problems(NativeRenderer renderer) =>
+        renderer.Diagnostics.Where(d => d.Severity != Sufficit.Graphics.WebGpu.WebGpuDiagnosticSeverity.Info).ToList();
+
     internal static NativeRenderer Create(ITestOutputHelper output, NativeRendererOptions? options = null)
     {
         if (NativeRenderer.TryCreate(out var renderer, out var reason, options))

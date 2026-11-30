@@ -33,6 +33,11 @@ public sealed partial class Scene
     public List<Effects.WaterSurface> Water { get; } = [];
     /// <summary>Points of interest anchored to the model (hotspots), projected by <see cref="AnnotationLayout"/>.</summary>
     public List<Annotation> Annotations { get; } = [];
+    /// <summary>
+    /// What the reader noticed while loading the asset (ignored or required extensions, derived normals and tangents, KTX2
+    /// textures, decoded compressed geometry). Renderers report them as diagnostics when the scene is loaded.
+    /// </summary>
+    public List<AssetNote> LoadNotes { get; } = [];
     /// <summary>Metadata such as the generator or copyright.</summary>
     public Dictionary<string, string> Metadata { get; } = new(StringComparer.Ordinal);
 

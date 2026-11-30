@@ -24,6 +24,7 @@ public sealed partial class GltfReader
     {
         ClearDecoded();
         var decoder = _options.DracoDecoder ?? throw new GltfException(DracoMissingMessage);
+        _dracoPrimitives++;
         var view = BufferView(Required(extension, "bufferView").GetInt32(), out _);
         DracoDecodedMesh mesh;
         try

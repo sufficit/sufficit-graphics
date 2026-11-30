@@ -3,7 +3,7 @@
 // Usage: sufficit-graphics inspect <file|directory>...
 //        sufficit-graphics convert <input> [output.glb] [--no-animations] [--blender <path>]
 //        sufficit-graphics render <model> <output.png> [options]   (native WebGPU, offscreen; see RenderCommand.Usage)
-// Last modified: 2026-11-29
+// Last modified: 2026-11-30 (inspect prints load notes)
 using System.Diagnostics;
 using Sufficit.Graphics;
 using Sufficit.Graphics.Formats.Blender;
@@ -76,6 +76,8 @@ if (options.Count >= 2 && options[0] == "inspect")
             Console.WriteLine($"OK   {Path.GetFileName(file)}: nodes={scene.Traverse().Count()} meshes={scene.Meshes.Count} tris={scene.CountTriangles()} " +
                 $"materials={scene.Materials.Count} textures={scene.Textures.Count} skins={scene.Skins.Count} joints={scene.Skins.Sum(s => s.Joints.Count)} " +
                 $"clips={scene.Animations.Count} size={bounds.Size.X:0.##}x{bounds.Size.Y:0.##}x{bounds.Size.Z:0.##} {(clock.Elapsed - start).TotalMilliseconds:0}ms");
+            // Load-time notes (C18 T12): ignored or required extensions, derived normals and tangents, KTX2, compressed geometry.
+            foreach (var note in scene.LoadNotes) Console.WriteLine($"     note {note}");
             // Every asset must also survive a GLB round trip.
             var round = GltfReader.Read(GltfWriter.ToGlb(scene));
             if (round.CountTriangles() != scene.CountTriangles() || round.Animations.Count != scene.Animations.Count)

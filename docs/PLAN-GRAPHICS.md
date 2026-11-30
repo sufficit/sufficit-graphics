@@ -357,7 +357,20 @@ Published as a separate MIT repository so it can be shared publicly.
   - [ ] T7. `Meter` and `ActivitySource` named `Sufficit.Graphics` (frame build, GPU time, uploads, loads, decoders,
     native renders), allocation-free on steady frames.
   - [ ] T8. GPU object labels and per-pass debug groups; `NativeRenderer.CaptureNextFrame` through the RenderDoc API.
-  - [ ] T12. Load-time asset diagnostics (ignored or required extensions, derived tangents, missing KTX2 package).
+  - [x] T12. Load-time asset diagnostics (ignored or required extensions, derived tangents, missing KTX2 package).
+    - Delivered (2026-11-30): the reader collects facts in C# into `Scene.LoadNotes` (core `AssetNote`, `AssetNoteKind`):
+      `IgnoredExtension` (in `extensionsUsed`, not implemented), `RequiredExtension` (supported), `DerivedNormals`,
+      `DerivedTangents` (normal map without `TANGENT`: the shader's screen-derivative frame), `Ktx2Textures` (naming the
+      native package) and `CompressedGeometry` (Draco primitives, meshopt buffer views). Both renderers report them on
+      load through the diagnostics API: `UnsupportedExtension` (15, warning) and `AssetInfo` (16, info); a native renderer
+      without a transcoder also reports one `Ktx2Unavailable` at load for KTX2 images. `sufficit-graphics inspect` prints
+      the notes. A missing Draco package stays a read failure (`GltfException` naming the package): there is no scene to
+      attach a note to. Oversized textures for the device are not checked (the reader does not know the device).
+    - Evidence: `GltfLoadNoteTests` (a hand-written glTF with an imaginary extension, a required one, no normals, a normal
+      map without tangents and a KTX2 image gives the five notes in order; their codes and severities; a clean round trip
+      has none), `WebGpuDiagnosticTests` (codes 15 and 16). `inspect` on the visual models: DamagedHelmet and
+      ClearCoatCarPaint note derived tangents, ClearCoatCarPaint its two required extensions. GPU tests that load glTF files
+      now assert no warnings or errors (`NativeGpu.Problems`), since real assets legitimately carry info notes.
   - Later, as consumers ask: T9 frame capture and replay (`.sgcap`), T10 `<SceneInspector>`, T11 WGSL hot reload,
     T13 overdraw and wireframe views.
 - [x] C19. Configurator: material variants and annotations (2026-11-30). Gaps 1 and 2 of

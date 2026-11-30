@@ -63,7 +63,10 @@ public sealed partial class GltfReader
             Validate(primitive);
             if (primitive.Normals is null && _options.GenerateMissingNormals &&
                 primitive.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan)
+            {
                 primitive.ComputeNormals();
+                _derivedNormals++;
+            }
             mesh.Primitives.Add(primitive);
         }
         ClearDecoded();

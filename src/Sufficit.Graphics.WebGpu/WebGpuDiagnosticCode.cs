@@ -51,4 +51,14 @@ public enum WebGpuDiagnosticCode
     DeviceRestored = 13,
     /// <summary>Every recovery attempt failed: the view stops drawing and shows why (<c>WebGpuView</c> switches to its unavailable panel).</summary>
     DeviceRecoveryFailed = 14,
+    /// <summary>
+    /// The loaded asset uses an extension the reader ignores (<see cref="Sufficit.Graphics.Assets.AssetNoteKind.IgnoredExtension"/>):
+    /// it may look different from other viewers. <see cref="WebGpuDiagnostic.Detail"/> is the extension name.
+    /// </summary>
+    UnsupportedExtension = 15,
+    /// <summary>
+    /// Another load-time fact about the asset (<see cref="Scene.LoadNotes"/>): a required extension, derived normals or
+    /// tangents, KTX2 textures, decoded Draco or meshopt geometry. <see cref="WebGpuDiagnostic.Detail"/> is the note kind or extension.
+    /// </summary>
+    AssetInfo = 16,
 }

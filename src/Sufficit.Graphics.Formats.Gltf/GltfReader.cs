@@ -154,6 +154,7 @@ public sealed partial class GltfReader
             // Libraries may omit scenes; expose every parentless node.
             _scene.Nodes.AddRange(_nodes.Where(n => n.Parent is null));
         }
+        CollectNotes();
         return _scene;
     }
 

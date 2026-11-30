@@ -95,6 +95,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(scene);
         (_frame, _resources) = (null, null);
+        foreach (var note in AssetDiagnostics.From(scene, WebGpuDiagnosticSource.Browser)) Report(note);
         if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) await ApplyEnvironmentAsync();
         await _handle.InvokeVoidAsync("clear");
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);

@@ -36,7 +36,7 @@ public class NativeTextureRenderTests(ITestOutputHelper output)
         }
         var expected = Draw(reference);
         var actual = Draw(model);
-        Assert.Empty(renderer.Messages);
+        Assert.Empty(NativeGpu.Problems(renderer));
         var result = actual.Compare(expected);
         output.WriteLine($"{variant}{(rgbaOnly ? " (RGBA8)" : "")}: mean {result.MeanDifference:0.00}, off {result.OffShare:P2}");
         Assert.InRange(result.MeanDifference, 0, tolerance);

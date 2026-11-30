@@ -59,7 +59,7 @@ public class NativeDiffuseTransmissionTests(ITestOutputHelper output)
         using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
         renderer.Load(GltfReader.Load(SampleAssets.Require("khronos", "DiffuseTransmissionTeacup", "glTF-Binary", "DiffuseTransmissionTeacup.glb")));
         var image = renderer.Render(96, 96, 0);
-        Assert.Empty(renderer.Diagnostics);
+        Assert.Empty(NativeGpu.Problems(renderer));
         Assert.True(image.Rgba.Where((_, i) => i % 4 == 3).Count(a => a > 0) > 500);
     }
 }

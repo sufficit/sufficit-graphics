@@ -51,7 +51,7 @@ public class NativeVariantTests(ITestOutputHelper output)
             scene.SelectVariant(v);
             images.Add(renderer.Render(96, 96));
         }
-        Assert.Empty(renderer.Messages);
+        Assert.Empty(NativeGpu.Problems(renderer));
         for (var a = 0; a < images.Count; a++)
             for (var b = a + 1; b < images.Count; b++)
             {

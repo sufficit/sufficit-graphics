@@ -116,6 +116,8 @@ public sealed partial class NativeRenderer : IDisposable
         (_frame, _resources) = (null, null);
         ProcessEvents();
         if (_lost && DeviceRecoveryAttempts > 0) RecoverDevice();
+        foreach (var note in AssetDiagnostics.From(scene, WebGpuDiagnosticSource.Native)) _log.Report(note);
+        if (AssetDiagnostics.MissingKtx2(scene, _executor.Ktx2Transcoder is not null, WebGpuDiagnosticSource.Native) is { } ktx2) _log.Report(ktx2);
         if (!_environmentUploaded || !ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);

@@ -81,7 +81,7 @@ public class NativeRendererTests(ITestOutputHelper output)
         (camera.Target, camera.Radius, camera.Alpha, camera.Beta, camera.FieldOfView) = (Vector3.Zero, 3, MathF.PI / 2, MathF.PI / 2, MathF.PI / 4);
         (camera.Near, camera.Far) = (.03f, 300);
         var image = renderer.Render(640, 440);
-        Assert.Empty(renderer.Messages);
+        Assert.Empty(NativeGpu.Problems(renderer));
         // The golden is the raw 640x440 canvas (integer CSS height since C13c9), so the images compare pixel for pixel.
         var result = image.Compare(RenderedImage.Load(RepositoryPaths.VisualGoldens("damaged-helmet.png")));
         output.WriteLine($"mean {result.MeanDifference:0.00}, off {result.OffShare:P2}");
