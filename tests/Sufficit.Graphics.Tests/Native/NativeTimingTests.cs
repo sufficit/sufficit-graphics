@@ -24,7 +24,16 @@ public class NativeTimingTests(ITestOutputHelper output)
             Assert.Empty(renderer.Passes);
             return;
         }
+        // The other frames' readbacks may still land on the event thread between two reads (a failure under heavy load,
+        // 2026-11-30): read once the figures stop changing.
         var passes = renderer.Passes;
+        for (var settle = 0; settle < 50; settle++)
+        {
+            Thread.Sleep(20);
+            var again = renderer.Passes;
+            if (again.SequenceEqual(passes)) break;
+            passes = again;
+        }
         foreach (var pass in passes) output.WriteLine(pass.ToString());
         output.WriteLine($"GPU {renderer.GpuMs:0.000} ms");
         Assert.NotNull(renderer.GpuMs);
