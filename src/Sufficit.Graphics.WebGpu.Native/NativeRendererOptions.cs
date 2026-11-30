@@ -14,10 +14,17 @@ public sealed class NativeRendererOptions
     /// <summary>Ask for the CPU fallback adapter (SwiftShader) when the Dawn build provides one.</summary>
     public bool ForceFallbackAdapter { get; set; }
     /// <summary>
-    /// Transcoder for KTX2 / Basis Universal textures. <c>UseKtx2()</c> from the package
-    /// <c>Sufficit.Graphics.WebGpu.Native.Ktx2</c> sets it; without one they are drawn white with a message.
+    /// Transcoder for KTX2 / Basis Universal textures, owned by the caller: renderers use it but never dispose it, so one
+    /// instance can serve several renderers. When null, <see cref="Ktx2TranscoderFactory"/> is used. Without either, KTX2
+    /// textures are drawn white with a message.
     /// </summary>
     public IKtx2Transcoder? Ktx2Transcoder { get; set; }
+    /// <summary>
+    /// Creates a transcoder for each renderer built with these options; that renderer owns it and disposes it (if it is
+    /// <see cref="IDisposable"/>) in <see cref="NativeRenderer.Dispose"/>. <c>UseKtx2()</c> from the package
+    /// <c>Sufficit.Graphics.WebGpu.Native.Ktx2</c> sets it. Ignored when <see cref="Ktx2Transcoder"/> is set.
+    /// </summary>
+    public Func<IKtx2Transcoder>? Ktx2TranscoderFactory { get; set; }
     /// <summary>
     /// Window renderers only (<see cref="NativeRenderer.CreateForWindow"/>): wait for the display's vertical blank. When false, the
     /// renderer presents through mailbox or immediate mode where the surface offers one.

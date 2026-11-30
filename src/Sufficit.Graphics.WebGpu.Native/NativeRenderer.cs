@@ -23,6 +23,9 @@ public sealed partial class NativeRenderer : IDisposable
     // How much of each resource list the executor already has.
     private (int Textures, int Materials, int Meshes, int Pipelines, int Morph) _uploaded;
     private bool _environmentUploaded;
+    // A transcoder created from NativeRendererOptions.Ktx2TranscoderFactory belongs to this renderer.
+    private readonly IKtx2Transcoder? _ownedTranscoder;
+    private bool _disposed;
 
     private NativeRenderer(Instance instance, Adapter adapter, NativeRendererOptions options, Surface? surface)
     {
@@ -43,7 +46,9 @@ public sealed partial class NativeRenderer : IDisposable
         NativeExecutor? executor = null;
         Scoped(() => executor = new NativeExecutor(_device, options.SampleCount, options.ShadowMapSize, _messages));
         _executor = executor!;
-        _executor.Ktx2Transcoder = options.Ktx2Transcoder;
+        var transcoder = options.Ktx2Transcoder;
+        if (transcoder is null && options.Ktx2TranscoderFactory is { } factory) transcoder = _ownedTranscoder = factory();
+        _executor.Ktx2Transcoder = transcoder;
     }
 
     /// <summary>Adapter description: vendor, architecture, device, driver and backend.</summary>
@@ -174,7 +179,10 @@ public sealed partial class NativeRenderer : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _executor.Dispose();
+        (_ownedTranscoder as IDisposable)?.Dispose();
         _surface?.Unconfigure();
         // The managed wrappers release their handles when collected; destroying the device frees its memory now.
         WebGPUMarshal.GetHandle(_device).Destroy();

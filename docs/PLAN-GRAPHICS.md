@@ -582,6 +582,11 @@ Published as a separate MIT repository so it can be shared publicly.
       transcoder pinned to the browser commit, every level of an ETC1S and a UASTC file to RGBA8 (matching the source
       PNG) and to BC7, and the three GPU comparisons above. The sample-based ones skip without
       `tests/samples/fetch-samples.sh`, which now downloads ChronographWatch.
+  - Transcoder lifetime (2026-11-30): `UseKtx2()` now sets `NativeRendererOptions.Ktx2TranscoderFactory`, so each
+    renderer creates its own `BasisKtx2Transcoder` (with its Wasmtime store) and disposes it in `Dispose`, which is now
+    idempotent. Before, the instance lived in the options and nothing released it. A transcoder passed in
+    `Ktx2Transcoder` stays owned by the caller. `NativeKtx2OwnershipTests` checks both on the GPU (RADV): 508 tests
+    pass in Debug and Release.
 
 - C13c5 (2026-11-29, windowed presentation):
   - API (no new dependency in the packages): `NativeWindowHandle` carries Win32, Xlib, Wayland or Metal-layer pointers;

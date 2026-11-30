@@ -23,7 +23,8 @@ public class NativeTextureRenderTests(ITestOutputHelper output)
         // BC7 where the adapter has it (RADV, lavapipe, Direct3D 12, Apple silicon), and the RGBA8 path a device without
         // block formats takes.
         var options = new NativeRendererOptions().UseKtx2();
-        if (rgbaOnly) options.Ktx2Transcoder = new RgbaOnlyKtx2Transcoder(options.Ktx2Transcoder!);
+        using var basis = new BasisKtx2Transcoder();
+        if (rgbaOnly) options.Ktx2Transcoder = new RgbaOnlyKtx2Transcoder(basis);
         using var renderer = NativeGpu.Create(output, options);
         RenderedImage Draw(string path)
         {
