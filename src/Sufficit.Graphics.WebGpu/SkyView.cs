@@ -31,19 +31,20 @@ internal sealed class SkyView
     /// <summary>Integrates rows <paramref name="from"/> to <paramref name="to"/> (exclusive) for the light of <see cref="Begin"/>.</summary>
     internal void ComputeRows(SkyAtmosphere atmosphere, int from, int to)
     {
+        for (var cell = from * Columns; cell < to * Columns; cell++) ComputeCell(atmosphere, cell);
+    }
+
+    /// <summary>Integrates one cell (row * <see cref="Columns"/> + column): the unit of work of a generation spread over frames.</summary>
+    internal void ComputeCell(SkyAtmosphere atmosphere, int cell)
+    {
+        var (row, column) = (cell / Columns, cell % Columns);
         var light = new Vector3(MathF.Sqrt(1 - LightSine * LightSine), LightSine, 0);
-        for (var row = from; row < to; row++)
-        {
-            var (sinE, cosE) = MathF.SinCos(Elevation(row));
-            for (var column = 0; column < Columns; column++)
-            {
-                var (sinA, cosA) = MathF.SinCos(Azimuth(column));
-                var (rayleigh, mie, throughput, ground) = atmosphere.March(new Vector3(cosE * cosA, sinE, cosE * sinA), light, Steps);
-                _rayleigh[row * Columns + column] = rayleigh;
-                _mie[row * Columns + column] = mie;
-                if (column == 0) _ground[row] = ground ? throughput : Vector3.Zero;
-            }
-        }
+        var (sinE, cosE) = MathF.SinCos(Elevation(row));
+        var (sinA, cosA) = MathF.SinCos(Azimuth(column));
+        var (rayleigh, mie, throughput, ground) = atmosphere.March(new Vector3(cosE * cosA, sinE, cosE * sinA), light, Steps);
+        _rayleigh[cell] = rayleigh;
+        _mie[cell] = mie;
+        if (column == 0) _ground[row] = ground ? throughput : Vector3.Zero;
     }
 
     /// <summary>

@@ -1131,6 +1131,91 @@ Published as a separate MIT repository so it can be shared publicly.
     stop one step under the scale it reached from above when fixed costs are large (the 15% band is deliberate). Captures
     record only module choices made at creation; a capture taken after `ReloadShadersAsync` replays with the built-in
     sources. The worker host was not run on the phone.
+- [x] C27. Procedural sky, sun and moon, day and night (2026-12-01). `SceneLighting.Sky` (`Sky`) replaces the environment
+  map while set; null (the default) changes nothing, and setting it back to null restores the previous lighting byte for byte.
+  - Model choice. Hillaire 2020 ("A Scalable and Production Ready Sky and Atmosphere Rendering Technique"): Rayleigh and Mie
+    scattering with exponential density, an absorbing ozone layer, a transmittance table (Bruneton's parameterisation) and his
+    multiple-scattering table ψ_ms (isotropic, with the ground's bounce), over a 6360 km planet with a 100 km atmosphere. It is
+    physically based, handles twilight and the earth's shadow (Preetham fails below about 5° of sun elevation and has no night;
+    Hosek-Wilkie needs large fitted tables and also stops at the horizon), and its cost is all in C#: the sky is evaluated into
+    a 48 x 24 sky-view table per light (elevation finer near the horizon, azimuth from the light finer near it; single Mie stored
+    without its phase, applied exactly per direction so the halo stays round) and a 256 x 128 map, which goes through the
+    ordinary environment upload as a 128-texel cube (`EnvironmentMap.CubeSize`, a quarter of the default prefilter work and of
+    its memory: 1.0 MiB instead of 4.1). The background is therefore one cube sample per pixel, as the environment skybox was,
+    and the image-based lighting follows the sky. No per-pixel atmosphere and no new pass on the GPU, so the executors need no
+    new code (the environment pipelines are now compiled once per executor, JS and native, since the sky rebuilds the
+    environment as the sun moves).
+  - Sun and moon. `CelestialPositions`: a circular orbit on the ecliptic (obliquity 23.44°), local solar time, latitude, day of
+    year and a north angle (north -Z, east +X by default), about a degree for the sun; the moon sits `MoonPhase` x 360° east of
+    the sun on the ecliptic, so its lit side faces the sun; the star field turns about the pole by the sidereal angle.
+    `SunDirection`/`MoonDirection` override them. Presets `Noon`, `Morning`, `Sunset` (3.2° of elevation at 40° N in June),
+    `Dusk` (civil twilight), `Night` (full moon at 25°), `Sky.Preset(name)`.
+  - Light. The default sun becomes `SunIlluminance` (2.6, about the old default sun at noon) times the transmittance towards
+    the sun (2.44, 2.25, 1.97 at noon; 1.14, 0.40, 0.06 at 3°), with the earth's shadow smoothed over the sun's size; below
+    -3° of sun elevation the key light is the moon (`MoonIlluminance` 0.05 times the Lambert-sphere phase law and the
+    transmittance, tinted `MoonColor`), fading in until -9°, so the switch happens where both are zero. With a sky the key
+    light stays lit when the scene only has point and spot lights (lanterns); a scene directional light still replaces it.
+    `AdaptExposure` multiplies `Exposure` by (ground illuminance under a 70° sun / ground illuminance now)^0.6, from 1 to
+    `MaxExposureBoost` (16): 1 at noon, 7.3 at the sunset preset, 16 at night. Every term depends only on the sun and moon
+    positions (a 32-entry table of sky irradiance per light elevation), so it changes smoothly.
+  - Background. The output pass's skybox branch adds, behind a uniform `sky` word: the sun disc with limb darkening, the moon as
+    a sphere lit from the sun's direction (so its phase follows the sun; drawn at a readable brightness, 1.5 times the moon's
+    illuminance, not its physical radiance) and opaque to the stars, and stars hashed on a 96-cell grid of the celestial
+    sphere (one cell in 25, sized by the angle between neighbouring pixels, faded by the sun's depth below the horizon and near
+    the horizon). They are not in the map: they would blur in the cube, and the sun's beam is already the directional light.
+    Fog and the other weather run on top unchanged (the volumetric pass reads the sky's key light and the generated SH).
+  - Update policy. The map is generated again when the sun (until 20° below the horizon) or, at night, the moon moved
+    `EnvironmentUpdateAngle` (1°), or an atmosphere setting changed, at most once per `EnvironmentUpdateInterval` (0.5 s of frame
+    time). A generation is resumable and spread over frames within `GenerationBudget` (2 ms of C# per frame; units of one ray
+    march or one map row); the previous map stays meanwhile. The half-float texels and the SH9 of the upload are produced row by
+    row too (`EnvironmentUpload.Remember`), so the upload itself costs no C# when the map completes. The first map of a sky,
+    the first frame of a load and offscreen native renders (`NativeRenderer.Render`, which must return the exact frame) generate
+    at once. The atmosphere tables are built once per haze and ground albedo (the last four are kept). Steady and slowly moving
+    skies allocate nothing per frame (`SkyTests`).
+  - Telemetry and options. `WebGpuStats.SkyEnvironments` and `SkyGenerationMs` (C# time of the last map), the activity
+    `graphics.sky.generate`, the viewer status `sky h, n env, x ms`. Globals gain 24 words (`sky`: sun, moon, discs, stars,
+    pole). Viewer and CLI: `sky=noon|morning|sunset|dusk|night|<hours>`, `lat=`, `day=`, `haze=`, `moonphase=`, `stars=`,
+    `adapt=0`, `skybg=0`; the viewer's `daycycle=<seconds per day>` runs the clock.
+  - Desktop (native CLI, AMD RDNA 2 integrated, RADV, 1280x720, forest of 20 trees looking at the sunset): output pass 0.98 ms
+    with the environment skybox, 1.11 ms with the sky at sunset, 1.18 ms at night (discs and stars on background pixels); the
+    rest of the frame unchanged. C# per generation (Release, a loaded machine): 6 ms for the sky-view table, 5 ms for the map,
+    11 to 12 ms in total; atmosphere tables 33 to 40 ms once; a steady frame 0.7 µs.
+  - Phone (Galaxy A51, Mali-G72 MP3, Chrome 158, CDP over `adb`, 411x650 fixed with `dynres=0&dpr=1`, interpreted WebAssembly
+    publish): main (`05eedcf`) against C27/C30 interleaved, two rounds of three samples: DamagedHelmet GPU 15.0 to 16.3 ms
+    (output 1.51 to 1.70) against 14.9 to 16.3 (output 1.51 to 1.90); forest of 20 trees 11.4 to 14.4 (output 1.64 to 2.03)
+    against 13.4 to 14.4 (output 1.70 to 1.84): no measurable change without a sky. With the sky: output pass 2.56 to 2.82 ms
+    with the environment skybox, 2.75 to 3.34 ms with the sky at sunset or night (the forest view is about half sky), all at
+    57 to 60 fps. First generation on the phone (interpreted, done at once): 312 to 349 ms by day, 564 ms at night (two tables).
+    Moving sun (`daycycle=`, a time-lapse far faster than a game day). First version (a generation step was a whole table row
+    or eight map rows, the upload prepared in one go): a day in 120 s at 411x650 fixed held 42 to 54 fps with C# per frame
+    7.6 to 21 ms (3.4 steady): the 2 ms budget overshot by a row per frame. Final version (one ray march or one map row per
+    unit, half floats and SH9 written row by row, a later session on a warmer phone): C# per frame 6.8 to 10.7 ms against 3.7
+    to 4.7 for a still sunset, 38 to 41 fps against 52 to 55, most of the difference being the cascades, which a moving sun
+    redraws every frame (cascade shadow up to 5.6 ms x2, GPU 24 ms against 17). On interpreted WebAssembly a generation then
+    totals 0.69 to 0.81 s of C# spread over about 9 s at 2 ms a frame, so in that time-lapse (3° a second) the image-based
+    lighting lags the sun by up to about 25°; at a game's pace (a 24-minute day is 0.25° a second) the lag stays near the
+    1° update angle, and an AOT build (the published viewer, Ultima) is several times faster.
+  - Evidence: `SkyTests` (transmittance reddens towards the horizon and vanishes below it; the noon sky is blue and the horizon
+    brighter, the sunset horizon warm towards the sun; the sky gives 8% of the noon ground illuminance and twilight fades; key
+    light, colour and exposure at noon, sunset and night, a moonless night at the cap; the Lambert phase law; the throttle;
+    generation spread over 1280 one-unit frames with the old map kept, an exact frame finishing it; the prepared upload equal
+    to `Prepare` byte for byte (SH within 1e-5); the map's sky and ground; zero allocations), `CelestialPositionsTests` (zenith
+    sun at the equinox equator, sunrise east and sunset west, solstice noon at 90 - 40 + 23.44°, the southern hemisphere, the
+    north angle, full and new moon, the pole and the sidereal day, the presets), `SkyBenchmarkTests`, `NativeSkyTests` on RADV
+    (noon: blue zenith over a paler horizon; sunset towards the sun: a warm horizon and the white disc; night: a dark blue sky
+    with 71 bright pixels of stars and moon; a box at noon and at 18.9 h warmer with exactly one more generation, none for the
+    same time again; sky off gives the image of before byte for byte), visual regression scenarios `sky-noon`, `sky-sunset`
+    and `sky-night` (goldens checked by eye: blue sky with a pale horizon; long shadows, orange horizon and the sun; moonlit
+    forest with the moon and stars), the twelve older scenarios at a mean difference of 0.00. `PacketGoldenTests` regenerated
+    once (every packet 96 bytes longer: the `sky` globals, zero without a sky). Fidelity: DamagedHelmet, ClearCoatCarPaint and
+    DispersionTest with `--preset fidelity` render byte for byte the same PNG natively with `05eedcf` and this build, as the
+    three fidelity-preset visual scenarios do in the browser.
+  - Limitations: the IBL and the background lag the analytic sun by up to the update angle and the generation time; the map is
+    256 x 128, so the sky near the sun is softer than the disc (the halo is exact per texel, not per pixel); the cube's
+    roughness-1 mip is 8x8 (smooth skies only). Clouds, aerial perspective on distant geometry and an altitude other than 50 m
+    are not modelled. On interpreted WebAssembly a generation costs 0.3 to 0.6 s of C# (spread over frames; AOT is several
+    times faster), and the GPU prefilter of the 128 cube still runs in one frame. Ultima (checkpoint 6 of its renderer plan)
+    can drive `Sky.TimeOfDay` from `WorldLighting` and drop its sky and ground tint.
 - [x] C28. Skinned crowds and labels in a worker (2026-12-01). Ultima's renderer plan (checkpoint 5) needs many animated
   characters and their name labels in its rendering worker.
   - Instanced skinning. The renderer already batches every part sharing (pipeline, material, mesh) into one instanced draw,
@@ -1235,6 +1320,49 @@ Published as a separate MIT repository so it can be shared publicly.
     (water) do not draw GPU-culled sets; the shadow list is a distance test, so every shadow pass draws all GPU casters within
     the shadow distance; instance counts drawn are known only on the GPU (`Instances` counts C#'s); a capture with sets needs
     `indirect-first-instance` where it is replayed.
+- [x] C30. Layered terrain material (2026-12-01). `Material.Terrain` (`TerrainLayers`): a splat texture whose RGBA are the
+  weights of up to four `TerrainLayer`s (base colour with height in alpha, normal map with a roughness multiplier in alpha,
+  colour, roughness, metallic, repeats across `TEXCOORD_0`, height scale and offset), and an optional `HeightBlend` depth
+  (within it the higher layer wins, so rock pokes through sand). A chunk sends a small splat and shares the layer textures,
+  instead of a large texture composed on the CPU (Ultima's 512-texel ground per chunk, checkpoint 3 of its plan).
+  - Packing. The layers ride in the texture slots the scene fragment shader samples anyway: base colours in core slots 0 to 3
+    (they share the sampler of layer 0's base colour, so use repeat), the normal of layer 0 in core slot 4, those of layers 1
+    to 3 in extension slots 5, 6 and 9, the splat in 12 (each with its own unit and sampler); the core "has" flags stay zero
+    and the factors those slots feed are zero for a terrain material, so the standard paths leave the texels alone and the
+    blend adds arithmetic, not samples (nine samples, the same as a material with five core and four extension maps). Each
+    layer's repeats multiply its slots' transforms. Nine vec4 of terrain words follow the slot table in the material uniform
+    (`MaterialBlock.TerrainTable`: count, height-blend depth, splat flag, base colour mask; per layer colour and roughness,
+    metallic, normal scale, height scale and offset): 144 bytes more per material. Base colours upload as sRGB, normals and the
+    splat as data. The blend is written for four layers without a loop or private array (the C25 rule for Mali) and sits
+    behind the new `ShaderFeatures.Terrain` bit (`ShaderFeatureSet.Of`), so pipelines of other materials compile none of it;
+    reflection pipelines, which keep every bit, check the terrain words at run time. No executor or packet change.
+  - Scene model, not glTF: `GltfWriter` ignores `Terrain` (documented on `TerrainLayers`). `Image.FromRgba(w, h, rgba)` encodes
+    procedural textures as PNG for it (the renderers upload encoded images).
+  - Viewer `demo=terrain`: a hilly 2 x 2 chunk heightfield (64 x 64 quads per 32 m chunk), each chunk with a 32 x 32 splat
+    computed from height and slope and one terrain material sharing four procedural 128-texel layers (sand, grass, rock with a
+    height offset, dirt; height blend 0.25); `composed=1` bakes the same ground per chunk into a 512-texel base colour on the
+    CPU with a standard material, for A/B. CLI `demo:terrain` (`--composed 1`).
+  - Memory (`TerrainMaterialTests`, the estimator): the four chunks need 704 KiB of textures layered (eight shared layer maps
+    and four splats, any number of chunks sharing the layer maps) against 5461 KiB composed.
+  - Cost. Desktop (native CLI, AMD RDNA 2 integrated, 1280x720, the demo from above): opaque 6.0 ms layered against 3.6 ms
+    composed. Phone (A51, 411x650 fixed, interleaved, two rounds): opaque 31.6 to 32.9 and 36.9 to 38.2 ms layered (21 to
+    24 fps) against 14.8 to 14.9 and 16.5 to 19.7 ms composed (31 to 43 fps): on the Mali-G72 the nine samples and the normal
+    blend of a full-screen terrain cost about twice a single composed texture, while the image is sharper (per-layer detail and
+    normals at any distance instead of 16 texels per metre) and the memory a seventh. With the default dynamic resolution the
+    layered demo ran at 9 to 14 fps in its first 20 s.
+  - Evidence: `TerrainMaterialTests` (slots, units, repeats, terrain words and zero "has" flags for four layers; missing maps and
+    a fifth layer; sRGB base colours and linear normals and splat; the feature bit only for terrain materials and the WGSL
+    pieces; the memory comparison; steady terrain frames allocate 0 bytes), `NativeTerrainTests` on RADV (a quadrant splat puts
+    red, green, blue and white where it says; one layer draws exactly like the standard material with the same texture (mean
+    difference 0.000); height blending turns an even 50/50 mix (229, 229, 2) into the higher layer (81, 249, 81); the demo
+    draws without diagnostics with the 16-tap, 4-tap and half-precision modules), visual regression scenario `terrain-layers`
+    (golden checked by eye: grass slopes, a sand patch, rock ridges with dirt tops, height-blended edges). After rebasing on C28 and C29: unit tier 1155 passed in
+    Debug and Release (`FrameAllocationTests`, `TestCategoryTests`, `SourceLayoutTests` included), Gpu tier 70 passed and 8
+    skipped (Blender, RenderDoc, models) in Debug and Release on RADV, visual regression 18 of 18 at a mean difference of 0.00.
+  - Limitations: four layers per draw; more kinds of ground need more materials (one per chunk). Unused layers of a material
+    still bind white textures and are sampled. Layer textures' rotations do not turn the derivative tangent frame (it follows
+    layer 2's UV), and the albedo maps share one sampler. On a phone the terrain path costs about twice the composed texture's
+    opaque time; a mobile option that drops the normal maps or uses fewer layers was not measured.
 
 ## Evidence (2026-11-28)
 

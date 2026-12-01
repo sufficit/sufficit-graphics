@@ -47,6 +47,29 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   counter, the overlay's "Shadow maps" row or the status line (`shadow maps n drawn, m cached`). A map that never stops being
   drawn means a caster in it changes every frame (wind, an animated character, an orbiting camera for the cascades).
   `SceneLighting.ShadowMapCaching = false` (viewer `shadowcache=0`) draws every map every frame, to measure their cost.
+- **Procedural sky (C27).** `renderer.Lighting.Sky = Sky.Sunset()` (or `Noon`, `Morning`, `Dusk`, `Night`,
+  `Sky.Preset(name)`, or `new Sky { TimeOfDay = 17.5f, Latitude = -23, DayOfYear = 355 }`; `SunDirection`/`MoonDirection`
+  override the positions) replaces the environment map: the atmosphere (Hillaire 2020: Rayleigh, Mie with `Haze`, ozone,
+  multiple-scattering table, `GroundAlbedo`) is evaluated in C# into a sky-view table and a 256x128 map that goes through the
+  ordinary environment upload as a 128-texel cube (`EnvironmentMap.CubeSize`), so the background is one cube sample per
+  pixel and the image-based lighting follows the sky. The output pass adds sharp sun and moon discs (the moon's phase comes
+  from the sun's direction) and stars that turn about the pole (`sky` globals, `SkyState.Write`). The default sun becomes
+  the sun through the atmosphere, the moon below -3° of sun elevation; it stays lit with only point and spot lights (a scene
+  directional light still replaces it). `AdaptExposure` multiplies `Exposure` by (noon / ground illuminance)^0.6 up to
+  `MaxExposureBoost` (16). The map is regenerated when the sun or moon moved `EnvironmentUpdateAngle` (1°), at most every
+  `EnvironmentUpdateInterval` (0.5 s), spread over frames within `GenerationBudget` ms (2; the first map and offscreen
+  native renders are made at once). Telemetry: `WebGpuStats.SkyEnvironments`, `SkyGenerationMs` (C# time of the last map),
+  the activity `graphics.sky.generate`, viewer status `sky h, n env, x ms`. Setting `Sky = null` restores the previous
+  lighting exactly. Viewer/CLI: `sky=noon|morning|sunset|dusk|night|<hours>`, `lat=`, `day=`, `haze=`, `moonphase=`,
+  `stars=`, `adapt=0`, `skybg=0`, and in the viewer `daycycle=<seconds per day>`.
+- **Layered terrain (C30).** `material.Terrain = new TerrainLayers { Splat = splatRef, HeightBlend = .25f }` with up to four
+  `TerrainLayer` (`BaseColor` RGB + height in alpha, `Normal` RGB + roughness multiplier in alpha, `Color`, `Roughness`,
+  `Metallic`, `Scale` repeats across TEXCOORD_0, `HeightScale`, `HeightOffset`). Splat RGBA = weights of layers 0-3 (clamp
+  its sampler; no splat = layer 0 only). The layers occupy shader slots the fragment already samples (base colours in core
+  slots 0-3, sharing the sampler of layer 0's base colour; normals in slots 4, 5, 6 and 9; the splat in 12), so the blend adds
+  arithmetic and no sample; the terrain words follow the slot table (`MaterialBlock.TerrainTable`) and the code sits behind
+  `ShaderFeatures.Terrain`. Not glTF: the writer ignores it. `Image.FromRgba(w, h, rgba)` encodes procedural textures as PNG.
+  Viewer `demo=terrain` (`composed=1`: the same ground baked per chunk on the CPU, for A/B), CLI `demo:terrain`.
 - **Quality per device class (C23).** `RenderQualityDecision` decides once at creation, from the options and the
   adapter's facts (`adapterFacts()`: description and optional features, before the device exists): `DeviceClass`
   (`Automatic` recognises ARM Mali, Qualcomm Adreno and PowerVR; override with `WebGpuViewOptions.DeviceClass`), then the

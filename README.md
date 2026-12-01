@@ -209,7 +209,9 @@ ray-traced occlusion in deep creases (SciFiHelmet). Per-scenario numbers are in
 [renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md).
 
 Viewer query options: `demo=live` (a scene edited four times a second; click a shape to pick it), `demo=forest&count=N` (instancing and culling stress test), `demo=crowd&count=N` (skinned characters as one `SkinnedCrowd`; `nodes=1` one node hierarchy each, `names=1` a name label each), `demo=meadow&count=N` (grass culled on the GPU; `culling=cpu` for the CPU path), `demo=lake` (water, `calm=1` for
-a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
+a mirror), `demo=night` (fog, spot and point lights), `demo=terrain` (layered terrain material; `composed=1` bakes it on
+the CPU instead), `sky=noon|morning|sunset|dusk|night|<hours>` (procedural sky; `lat=`, `day=`, `haze=`, `moonphase=`,
+`daycycle=<seconds per day>`), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
 `skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), `bg=r,g,b` (background, 0..1),
 `embed=1` (canvas only), `still=1` (rest pose), `debug=<DebugView>` (for example `basecolor`, `roughness`,
 `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`), `stats=1` or `stats=open` (the diagnostics overlay), `variant=<name or index>`
@@ -259,12 +261,14 @@ Telemetry and debugging, in the browser and natively:
 | Skinning | Joint matrices computed in C#, applied on the GPU; crowds (`SkinnedCrowd`): one instanced draw per mesh and material for many characters, a joint palette per instance (`NodeInstances.Poses`), poses evaluated in C# less often far away and outside the view, simpler meshes by distance |
 | Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) |
 | Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, diffuse from the roughness-1 prefiltered mip, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox |
+| Sky | Physically based procedural sky (`SceneLighting.Sky`: Rayleigh, Mie and ozone with multiple scattering, after Hillaire 2020) from time of day, latitude and date: background, sun and moon discs with lunar phase, stars, sun or moon as the directional light, exposure adaptation, and image-based lighting regenerated from it as the sun moves (evaluated in C#, throttled and spread over frames) |
 | Output | Linear HDR target (MSAA), specular anti-aliasing, alpha-to-coverage, SSAO (its own pass, at half resolution on mobile GPUs), bloom, output pass with PBR Neutral, AgX or ACES and the exact sRGB curve |
 | Lights | glTF punctual lights (candela/lux per spec): up to 8 directional lights, and up to 4,096 point and spot lights with clustered forward shading (16x9x24 clusters built in C#) |
 | Morph targets | Yes (GPU, weights per frame from C#) |
 | Nature | Wind (GPU vegetation sway shared with physics drag), rain streaks, wet surfaces, water with Gerstner waves, planar mirror, refraction and foam |
 | Light effects | Cascaded sun shadows (up to 4, texel-snapped), shadows for the strongest spot (up to 8) and point lights (up to 4, cube maps) with Poisson filtering, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
 | Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing and `EXT_mesh_gpu_instancing`, GPU culling of large instance sets (a compute pass writing `drawIndexedIndirect` arguments, with draw distance and fade), delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
+| Terrain | Layered terrain material (`Material.Terrain`): up to four tiling layers (base colour with height, normal, roughness, metallic, repeats) blended per pixel by a small splat map, with optional height blending; layers shared by every chunk, no extra texture samples, behind its own shader feature bit (scene-model extension, not glTF) |
 | Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume`, `iridescence`, `anisotropy`, `dispersion`, `diffuse_transmission`, `unlit`, `emissive_strength`, with their textures; `pbrSpecularGlossiness` converted on load; `texCoord` and `KHR_texture_transform` on every slot, two UV sets |
 | Configurators | `KHR_materials_variants`: every variant's materials stay resident and switching only changes material ids (no geometry upload, no object resent, nothing allocated on later frames). Annotations (hotspots): `scene.Annotations` anchored to nodes, projected in C# each frame, hidden by a facing test and an occlusion test against the C# scene spread over frames, rendered as HTML over the canvas through `<WebGpuView AnnotationTemplate>` with click events; a renderer in a worker posts the placements to its page (`SendAnnotations`, page side `receiveAnnotations`) |
 | Missing | cube and array KTX2, render bundles |

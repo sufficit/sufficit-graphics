@@ -155,7 +155,7 @@ public class SkyTests(ITestOutputHelper output)
     [Fact]
     public void AGenerationIsSpreadOverFramesWithinTheBudget()
     {
-        // A budget this small runs one table row (or eight map rows) per frame.
+        // A budget this small runs one unit per frame: a table cell (one ray march) or a map row.
         var sky = new Sky { TimeOfDay = 10, EnvironmentUpdateInterval = 0, GenerationBudget = 1e-6f };
         var state = new SkyState();
         state.Advance(sky, 0, exact: false);
@@ -163,15 +163,15 @@ public class SkyTests(ITestOutputHelper output)
         Assert.Equal(1, state.Generations); // the first map is made at once
         sky.TimeOfDay += .5f;
         var frames = 0;
-        while (state.Generations == 1 && frames < 1000)
+        while (state.Generations == 1 && frames < 5000)
         {
             state.Advance(sky, 1 / 60.0, exact: false);
             frames++;
             if (state.Generations == 1) Assert.Same(first, state.Environment); // the previous map stays meanwhile
         }
         output.WriteLine($"{frames} frames for one generation");
-        // By day: 48 sun table rows, then 128 map rows eight at a time.
-        Assert.Equal(SkyView.Rows + SkyEnvironment.Height / 8, frames);
+        // By day: every cell of the sun's table, then the 128 map rows.
+        Assert.Equal(SkyView.Rows * SkyView.Columns + SkyEnvironment.Height, frames);
         Assert.NotSame(first, state.Environment);
         // An exact frame finishes a generation under way, then makes the current one.
         sky.TimeOfDay += .5f;
@@ -199,6 +199,21 @@ public class SkyTests(ITestOutputHelper output)
         // Maps without a cube size keep the default cube.
         var neutral = EnvironmentUpload.Prepare(Sufficit.Graphics.Assets.EnvironmentMap.Neutral(64, 32));
         Assert.Equal((EnvironmentUpload.BaseCubeSize, EnvironmentUpload.SpecularCubeSize), (neutral.BaseSize, neutral.SpecularSize));
+    }
+
+    [Fact]
+    public void TheUploadPreparedDuringGenerationMatchesPrepare()
+    {
+        // The generator writes the half floats and the SH9 row by row, so the upload costs nothing when the map is done.
+        var state = new SkyState();
+        state.Advance(Sky.Sunset(), 0, exact: true);
+        var map = state.Environment!;
+        var remembered = EnvironmentUpload.Prepare(map);
+        Assert.Same(remembered, EnvironmentUpload.Prepare(map));
+        var fresh = EnvironmentUpload.Prepare(new Sufficit.Graphics.Assets.EnvironmentMap(map.Width, map.Height, map.Rgb) { CubeSize = map.CubeSize });
+        Assert.Equal(fresh.Equirect, remembered.Equirect);
+        Assert.Equal((fresh.Width, fresh.Height, fresh.BaseSize, fresh.SpecularSize), (remembered.Width, remembered.Height, remembered.BaseSize, remembered.SpecularSize));
+        for (var k = 0; k < 9; k++) Assert.True(Vector3.Distance(fresh.Irradiance[k], remembered.Irradiance[k]) < 1e-5f, $"SH {k}");
     }
 
     [Fact]
