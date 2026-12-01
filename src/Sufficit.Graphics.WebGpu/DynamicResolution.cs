@@ -13,7 +13,15 @@ public sealed class DynamicResolution
 {
     /// <summary>The frame time to hold, in milliseconds (default 33.3, 30 frames per second).</summary>
     public double TargetFrameTime { get; set; } = 1000.0 / 30;
-    /// <summary>The smallest render scale per axis (default 0.5, a quarter of the pixels).</summary>
+    /// <summary>
+    /// The smallest render scale per axis (default 0.5, a quarter of the pixels; at least 0.1). Lower floors are allowed and
+    /// trade sharpness for frame time: the pixel cost follows the square of the scale (0.375 shades 56% of the pixels of 0.5,
+    /// 0.25 a quarter of them), but once the canvas has reached <see cref="MinPixelRatio"/> the rest of the reduction is on the
+    /// render targets and the output pass scales the scene up bilinearly, so edges, thin lines and text in textures blur, and
+    /// small or thin features shimmer while the camera moves. Fixed costs per frame (shadow maps, the output pass at the
+    /// canvas size, C# and JavaScript time) do not shrink. Measure on the target device before lowering it (C25 in
+    /// <c>docs/PLAN-GRAPHICS.md</c>).
+    /// </summary>
     public float MinScale { get; set; } = .5f;
     /// <summary>The largest render scale per axis (default 1, the canvas resolution).</summary>
     public float MaxScale { get; set; } = 1;

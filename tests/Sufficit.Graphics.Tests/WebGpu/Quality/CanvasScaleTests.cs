@@ -51,6 +51,25 @@ public partial class CanvasScaleTests
     }
 
     [Fact]
+    public void AFloorBelowHalfGoesPastTheCanvasOntoTheRenderTargets()
+    {
+        // C25: MinScale 0.25 on a canvas whose floor is half its full ratio (minPixelRatio 1 on a ratio of 2).
+        var settings = new DynamicResolution { TargetFrameTime = 33.3, MinScale = .25f, MaxScale = 1, Step = .125f };
+        var quality = RenderQualityDecision.Decide(new WebGpuViewOptions { Mobile = new MobileQuality { DynamicResolution = settings } }, "arm bifrost", null);
+        Assert.Equal(.25f, quality.DynamicResolution!.MinScale);
+        Assert.Contains("dynamic 25-100%", quality.Summary, StringComparison.Ordinal);
+        var scale = new RenderScale(quality.DynamicResolution);
+        // 2 + 270 * s² ms: 0.5 takes 69.5 ms and 0.375 40 ms, still over the target; 0.25 gives 18.9 ms.
+        var executor = new Executor(scale, .5f, 2, 270, 0);
+        executor.Frames(1500);
+        Assert.Equal(.25f, scale.Scale);
+        Assert.Equal(.5f, executor.Applied);                 // the canvas stops at its floor
+        Assert.Equal(.5f, scale.TargetScale);                // and the render targets take the rest
+        Assert.Equal((200, 300), executor.Render);
+        Assert.Equal(1, executor.Resizes);
+    }
+
+    [Fact]
     public void AStepUpBeyondTheCanvasRaisesItAtOnce()
     {
         var scale = new RenderScale(Settings);
