@@ -12,6 +12,9 @@ internal sealed class CascadeShadows(FrameScene scene)
     /// <summary>Most cascades.</summary>
     internal const int MaxCascades = 4;
 
+    /// <summary>The most cascades the renderer's quality allows (<see cref="RenderQuality.MaxShadowCascades"/>).</summary>
+    internal int MaxCount { get; set; } = MaxCascades;
+
     private Matrix4x4[] _matrices = [];
     private float[] _splits = [], _texels = [], _bands = [];
 
@@ -39,7 +42,7 @@ internal sealed class CascadeShadows(FrameScene scene)
     /// </summary>
     private ShadowSetup Cascades(int index, Vector3 direction, OrbitCamera camera, float aspect, SceneLighting lighting, BoundingBox casters)
     {
-        var count = Math.Clamp(lighting.ShadowCascades, 1, MaxCascades);
+        var count = Math.Clamp(lighting.ShadowCascades, 1, Math.Clamp(MaxCount, 1, MaxCascades));
         var near = Math.Max(camera.Near, .01f);
         var far = Math.Min(camera.Far, lighting.ShadowDistance);
         if (far <= near) far = near * 2;

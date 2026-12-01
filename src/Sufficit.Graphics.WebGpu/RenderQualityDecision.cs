@@ -1,0 +1,64 @@
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// The one place that turns options and adapter facts into a <see cref="RenderQuality"/>: the device class (from
+/// <see cref="WebGpuViewOptions.DeviceClass"/> or the adapter description), then the desktop options as they are or
+/// <see cref="WebGpuViewOptions.Mobile"/> in their place. Half precision also needs the adapter's <c>shader-f16</c>.
+/// </summary>
+internal static class RenderQualityDecision
+{
+    /// <summary>The WebGPU feature half precision needs.</summary>
+    internal const string ShaderF16 = "shader-f16";
+
+    /// <summary>Desktop bloom mip levels (header word 22 when bloom is on).</summary>
+    internal const int DesktopBloomMips = 6;
+
+    internal static RenderQuality Decide(WebGpuViewOptions options, string? adapter, IReadOnlyCollection<string>? features)
+    {
+        var mobileClass = options.DeviceClass == DeviceClass.Mobile
+            || (options.DeviceClass == DeviceClass.Automatic && OcclusionSettings.IsMobileAdapter(adapter));
+        var f16 = features is not null && features.Contains(ShaderF16);
+        if (mobileClass && options.Mobile is { } m)
+            return new RenderQuality(DeviceClass.Mobile, m.SampleCount == 1 ? 1 : 4, Math.Max(16, m.ShadowMapSize), Math.Clamp(m.MaxShadowCascades, 1, CascadeShadows.MaxCascades),
+                Math.Clamp(m.BloomMips, 1, DesktopBloomMips), m.MaxPixelRatio, Concrete(m.AmbientOcclusion, AmbientOcclusionQuality.Medium),
+                m.HalfPrecision && f16, Valid(m.DynamicResolution));
+        return new RenderQuality(mobileClass ? DeviceClass.Mobile : DeviceClass.Desktop, options.SampleCount == 1 ? 1 : 4, options.ShadowMapSize,
+            CascadeShadows.MaxCascades, DesktopBloomMips, options.MaxPixelRatio,
+            mobileClass ? AmbientOcclusionQuality.Medium : AmbientOcclusionQuality.High, options.HalfPrecision && f16, Valid(options.DynamicResolution));
+    }
+
+    /// <summary>
+    /// The native renderer's quality: its options as they are (it renders at the size it is given, without a mobile
+    /// profile or dynamic resolution), and automatic ambient occlusion by device class.
+    /// </summary>
+    internal static RenderQuality Native(string adapter, int sampleCount, int shadowMapSize, bool halfPrecision)
+    {
+        var mobile = OcclusionSettings.IsMobileAdapter(adapter);
+        return new RenderQuality(mobile ? DeviceClass.Mobile : DeviceClass.Desktop, sampleCount == 1 ? 1 : 4, shadowMapSize, CascadeShadows.MaxCascades,
+            DesktopBloomMips, 0, mobile ? AmbientOcclusionQuality.Medium : AmbientOcclusionQuality.High, halfPrecision, null);
+    }
+
+    /// <summary>The options the executor is created with: <paramref name="options"/> with the quality's values in place.</summary>
+    internal static WebGpuViewOptions Apply(WebGpuViewOptions options, RenderQuality quality)
+    {
+        var applied = options.Clone();
+        applied.SampleCount = quality.SampleCount;
+        applied.ShadowMapSize = quality.ShadowMapSize;
+        applied.MaxPixelRatio = quality.MaxPixelRatio;
+        applied.HalfPrecision = quality.HalfPrecision;
+        applied.DynamicResolution = quality.DynamicResolution;
+        return applied;
+    }
+
+    private static AmbientOcclusionQuality Concrete(AmbientOcclusionQuality quality, AmbientOcclusionQuality fallback) =>
+        quality == AmbientOcclusionQuality.Automatic ? fallback : quality;
+
+    // Dynamic resolution with a usable range, or none.
+    private static DynamicResolution? Valid(DynamicResolution? settings)
+    {
+        if (settings is null || settings.TargetFrameTime <= 0) return null;
+        var max = Math.Clamp(settings.MaxScale, .1f, 1);
+        var min = Math.Clamp(settings.MinScale, .1f, max);
+        return new DynamicResolution { TargetFrameTime = settings.TargetFrameTime, MinScale = min, MaxScale = max, Step = Math.Clamp(settings.Step, .01f, 1) };
+    }
+}

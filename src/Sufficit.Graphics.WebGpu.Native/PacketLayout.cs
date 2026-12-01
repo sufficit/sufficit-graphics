@@ -47,11 +47,19 @@ internal readonly record struct PacketLayout
         SceneFeatures = Header > 41 ? words[41] : uint.MaxValue;
         // Header word 42: scene features that may turn on soon; their pipelines are compiled in the background.
         LikelyFeatures = Header > 42 ? words[42] : 0;
+        // Header words 43 and 44: the render size (dynamic resolution); 0 means the output size.
+        (RenderWidth, RenderHeight) = Header > 44 ? (words[43], words[44]) : (0u, 0u);
         Length = GraphOffset + GraphEntries * GraphEntrySize * 4;
     }
 
     /// <summary>Shader features of the scene (header word 41), or-ed into every scene pipeline's <c>features</c> constant.</summary>
     internal uint SceneFeatures { get; }
+
+    /// <summary>The render size (header words 43 and 44; 0: the output size), below it with dynamic resolution.</summary>
+    internal uint RenderWidth { get; }
+
+    /// <inheritdoc cref="RenderWidth" />
+    internal uint RenderHeight { get; }
 
     /// <summary>Scene features that may turn on (header word 42): the executor prepares those pipelines ahead of time.</summary>
     internal uint LikelyFeatures { get; }

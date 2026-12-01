@@ -33,7 +33,7 @@ public sealed partial class WebGpuRenderer
         if (NeedsRebuild) return -1;
         frame.Sync();
         if (HasPending(resources)) return -1;
-        SetSize(width, height);
+        frame.RenderSize = SetSize(seconds, width, height);
         // A capture starts with a packet that carries every object slot.
         full |= _recorder?.TakeFull() ?? false;
         LastPacket = WebGpuTelemetry.Build(frame, Camera, _aspect, Lighting, full);

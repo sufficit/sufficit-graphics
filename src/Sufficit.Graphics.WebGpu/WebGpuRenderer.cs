@@ -21,9 +21,10 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     // Canvas size of the last frame, for the render-target estimate.
     private (int Width, int Height) _size;
 
-    private WebGpuRenderer(ExecutorChannel executor, DotNetObjectReference<Callbacks> callbacks, WebGpuViewOptions options, int id)
+    private WebGpuRenderer(ExecutorChannel executor, DotNetObjectReference<Callbacks> callbacks, WebGpuViewOptions options, int id, RenderQuality quality)
     {
-        (_executor, _callbacks, _options, _id) = (executor, callbacks, options, id);
+        (_executor, _callbacks, _options, _id, Quality) = (executor, callbacks, options, id, quality);
+        _scale = new RenderScale(quality.DynamicResolution);
         Live[id] = this;
         WebGpuTelemetry.Track(this);
         callbacks.Value.Owner = this;
@@ -55,6 +56,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     {
         options ??= new WebGpuViewOptions();
         var module = await js.InvokeAsync<IJSObjectReference>("import", ModulePath);
+        // Quality is decided in C# from the adapter's facts before the device exists (sample count, shadow size, f16).
+        (options, var quality) = Decide(options, await module.InvokeAsync<AdapterFacts?>("adapterFacts"));
         var callbacks = DotNetObjectReference.Create(new Callbacks(onFrame));
         var id = NextId();
         var handle = await module.InvokeAsync<IJSObjectReference>("create", canvas, new
@@ -72,6 +75,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             // Timestamp queries per pass (requested only when the adapter has them) and the pass table C# owns.
             options.GpuTiming,
             options.Labels,
+            // Optional device features C# decided to use (half precision); the executor asks for those the adapter has.
+            Features = options.HalfPrecision ? new[] { RenderQualityDecision.ShaderF16 } : [],
             PassKinds = GpuTimings.PassKinds,
             PassLabels = GpuTimings.PassLabels,
             TimingQueries = GpuTimings.QueryCapacity,
@@ -83,13 +88,10 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             // And the shadow map formats: 16-bit cascades, 32-bit float for spot and point lights, rgba8 transmissive tint.
             ShadowFormats = new { Cascade = FrameBuilder.CascadeShadowFormat, Local = FrameBuilder.LocalShadowFormat, Tint = FrameBuilder.TintShadowFormat },
             // Every WGSL module by name (scene, mipmap, output, equirect, prefilter, water, rain, bloom); ReloadShadersAsync replaces them.
-            Shaders = WgslSources.Resolve(null, options.SampleCount)
+            Shaders = WgslSources.Resolve(null, options.SampleCount, options.HalfPrecision)
         }, callbacks);
         var executor = new BlazorExecutorChannel(module, handle);
-        return new WebGpuRenderer(executor, callbacks, options, id)
-        {
-            _maxTextureDimension = await executor.MaxTextureDimensionAsync(), _mobileGpu = await IsMobileAsync(executor)
-        };
+        return new WebGpuRenderer(executor, callbacks, options, id, quality) { _maxTextureDimension = await executor.MaxTextureDimensionAsync() };
     }
 
     /// <summary>
@@ -123,7 +125,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
         var resources = new GpuResources(drawn, scene.Water, DebugGeometryOf(Lighting.DebugView));
-        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming, MobileGpu = _mobileGpu };
+        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming, Quality = Quality };
         frame.Sync();
         _uploaded = default;
         await UploadPendingAsync(resources);
@@ -162,10 +164,10 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
 
     internal void Report(WebGpuDiagnostic diagnostic) => _callbacks.Value.Log.Report(diagnostic);
 
-    /// <summary>Adapter, draw calls, frame rate, packet size, the estimated GPU memory and, with <see cref="WebGpuViewOptions.GpuTiming"/>, GPU time per pass.</summary>
+    /// <summary>Adapter, draw calls, frame rate, packet size, the estimated GPU memory, the quality choices and render scale and, with <see cref="WebGpuViewOptions.GpuTiming"/>, GPU time per pass.</summary>
     public async ValueTask<WebGpuStats> StatsAsync()
     {
-        var stats = await _executor.StatsAsync() with { Memory = Memory };
+        var stats = await _executor.StatsAsync() with { Memory = Memory, Quality = Quality, RenderScale = RenderScale };
         CheckBudget();
         if (!_options.GpuTiming) return stats;
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.
@@ -236,10 +238,11 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
         };
     }
 
-    private byte[] BuildFrame(int width, int height, bool full)
+    private byte[] BuildFrame(double seconds, int width, int height, bool full)
     {
-        SetSize(width, height);
+        var render = SetSize(seconds, width, height);
         if (_frame is not { } frame) return [];
+        frame.RenderSize = render;
         // A capture starts with a packet that carries every object slot.
         full |= _recorder?.TakeFull() ?? false;
         var packet = WebGpuTelemetry.Build(frame, Camera, _aspect, Lighting, full);

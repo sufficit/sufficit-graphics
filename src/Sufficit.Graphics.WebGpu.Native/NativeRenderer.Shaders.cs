@@ -5,6 +5,12 @@ public sealed partial class NativeRenderer
     // The WGSL overrides in use (every module by name), or null for the built-in sources.
     private IReadOnlyDictionary<string, string>? _shaders;
 
+    /// <summary>The scene shader shades colour and BRDF terms in half precision (<see cref="NativeRendererOptions.HalfPrecision"/> and the device has <c>shader-f16</c>).</summary>
+    public bool HalfPrecision { get; private set; }
+
+    /// <summary>The quality in use: device class, MSAA, shadow map size and what automatic ambient occlusion means (see <see cref="RenderQuality"/>).</summary>
+    public RenderQuality Quality => RenderQualityDecision.Native(Adapter, _options.SampleCount, _options.ShadowMapSize, HalfPrecision);
+
     /// <summary>
     /// Development aid: replaces the WGSL modules the executor compiles (by <see cref="WgslSources.Names"/>; modules left out
     /// use the built-in source, and null restores every built-in one), recreates the executor on the same device and
@@ -16,7 +22,7 @@ public sealed partial class NativeRenderer
     /// <exception cref="ArgumentException">A name that is not a module.</exception>
     public void ReloadShaders(IReadOnlyDictionary<string, string>? sources = null)
     {
-        _shaders = sources is null || sources.Count == 0 ? null : WgslSources.Resolve(sources, _options.SampleCount);
+        _shaders = sources is null || sources.Count == 0 ? null : WgslSources.Resolve(sources, _options.SampleCount, HalfPrecision);
         var transcoder = _executor.Ktx2Transcoder;
         _executor.Dispose();
         _executor = CreateExecutor(transcoder);

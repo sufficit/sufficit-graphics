@@ -45,6 +45,8 @@ internal sealed partial class NativeExecutor : IDisposable
     private Buffer? _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _localLightBuffer, _clusterBuffer;
     private BindGroup? _bindGroup0, _bindGroup0Shadow, _bindGroup0Reflection, _shadowPassGroup, _tintPassGroup;
     private BindGroup[]? _outputGroup;
+    // Dynamic resolution: the output pipeline that scales the scene up (compiled on first use), and the pipeline the output groups belong to.
+    private RenderPipeline? _outputScaledPipeline, _outputGroupPipeline;
     // A new executor (first load or after a lost device) has no object slots: its first packet must carry all of them.
     private bool _needFull = true;
 

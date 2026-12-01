@@ -41,7 +41,7 @@ public sealed partial class WebGpuRenderer
             if (Owner is { NeedsRebuild: true, Scene: { } scene } rebuilt) await rebuilt.LoadResourcesAsync(scene, frameCamera: false);
             // The scene is live: pick up added, removed or edited content and upload what it needs before drawing.
             if (Owner is { } live) await live.SyncSceneAsync();
-            return Owner?.BuildFrame(width, height, full) ?? [];
+            return Owner?.BuildFrame(seconds, width, height, full) ?? [];
         }
 
         /// <summary>Pointer drag in pixels.</summary>

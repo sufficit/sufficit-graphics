@@ -36,10 +36,23 @@ export async function probe() {
   return result;
 }
 
+// The adapter as one line (vendor, architecture, description); C# recognises mobile GPUs from it.
+const describeAdapter = (info) => [info?.vendor, info?.architecture, info?.description].filter(Boolean).join(" ") || "webgpu";
+
+// Facts only, before a device exists: the adapter's description and optional features. C# decides the quality from them
+// (RenderQualityDecision): sample count, shadow map size, half precision. Null without an adapter.
+export async function adapterFacts() {
+  if (!navigator.gpu) return null;
+  try {
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+    return adapter ? { adapter: describeAdapter(adapter.info), features: [...adapter.features] } : null;
+  } catch { return null; }
+}
+
 class Executor {
   constructor(device, adapterInfo, canvas, context, format, options, callbacks) {
     Object.assign(this, { device, adapterInfo, canvas, context, format, options, callbacks });
-    this.adapter = [adapterInfo?.vendor, adapterInfo?.architecture, adapterInfo?.description].filter(Boolean).join(" ") || "webgpu";
+    this.adapter = describeAdapter(adapterInfo);
     this.samples = options.sampleCount === 1 ? 1 : 4;
     this.textures = []; this.materials = []; this.meshes = []; this.pipelines = [];
     // Scene pipelines per variant of the scene's shader features (see sceneShaderFeatures); this.pipelines is the table in use.
@@ -75,6 +88,8 @@ class Executor {
     this.watchShader(this.outputModule, "output");
     this.outputPipeline = device.createRenderPipeline({ layout: "auto", vertex: { module: this.outputModule, entryPoint: "vsOutput" },
       fragment: { module: this.outputModule, entryPoint: "fsOutput", targets: [{ format }] } });
+    // Dynamic resolution: the output pass scales a smaller scene up to the canvas (fsOutputScaled), compiled on first use.
+    this.outputScaledPipeline = null;
     this.shadowSize = options.shadowMapSize || 2048;
     // Shadow arrays are sized from the packet header (cascade layers; spot and point-light sizes and layers): see shadowTargets().
     this.shadowMap = null; this.pointShadowMap = null; this.spotShadowMap = null;
@@ -269,12 +284,20 @@ class Executor {
     const w = Math.max(1, Math.round(host.width * ratio)), h = Math.max(1, Math.round(host.height * ratio));
     if (this.canvas.width === w && this.canvas.height === h && this.depth) return;
     this.canvas.width = w; this.canvas.height = h;
+    // The render targets follow the size of the next packet (header words 43 and 44); until then, the canvas size.
+    if (!this.depth) this.renderTargets(w, h);
+  }
+
+  // Render targets at the size the scene renders at: the canvas size, or the smaller size C# picked for dynamic resolution
+  // (header words 43 and 44). Reallocated only when that size changes.
+  renderTargets(w, h) {
+    if (this.depth && this.depth.width === w && this.depth.height === h) return;
     this.depth?.destroy(); this.msaa?.destroy(); this.hdr?.destroy();
     // Sampled by the water shader (thickness behind the surface) through a read-only depth attachment.
     this.depth = this.device.createTexture({ size: [w, h], format: this.depthState.format, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
     resizeWater(this, w, h);
     resizeBloom(this, w, h);
-    // The occlusion target follows the canvas size; the next occlusion pass allocates it again.
+    // The occlusion target follows the render size; the next occlusion pass allocates it again.
     this.occlusion?.destroy(); this.occlusion = null; this.occlusionGroup = null;
     // Scene renders linear HDR; the output pass tone maps into the canvas.
     this.msaa = this.samples > 1 ? this.device.createTexture({ size: [w, h], format: HDR, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
@@ -692,20 +715,27 @@ class Executor {
   }
 
   // The output pass: fog, ambient occlusion (from the occlusion target), bloom composite and tone mapping into the canvas.
+  // A scene rendered below the canvas size (dynamic resolution) is scaled up by the fsOutputScaled entry point.
   outputPass(encoder, hdrView) {
     const device = this.device;
-    this.outputGroup ??= [
-      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
+    const scaled = this.hdr.width !== this.canvas.width || this.hdr.height !== this.canvas.height;
+    if (scaled) this.outputScaledPipeline ??= device.createRenderPipeline({ layout: "auto", vertex: { module: this.outputModule, entryPoint: "vsOutputScaled" },
+      fragment: { module: this.outputModule, entryPoint: "fsOutputScaled", targets: [{ format: this.format }] } });
+    const pipeline = scaled ? this.outputScaledPipeline : this.outputPipeline;
+    // Each pipeline has its own automatic layout, so its own bind groups.
+    if (this.outputGroup && this.outputGroup.pipeline !== pipeline) this.outputGroup = null;
+    this.outputGroup ??= Object.assign([
+      device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
         { binding: 5, resource: this.shadowView(this.shadowMap) }, { binding: 6, resource: this.shadowSampler },
         { binding: 7, resource: this.envCube.createView({ dimension: "cube" }) }, { binding: 8, resource: this.envSampler },
         { binding: 12, resource: this.shadowView(this.pointShadowMap) },
         { binding: 13, resource: this.shadowView(this.spotShadowMap) },
         { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
-      device.createBindGroup({ layout: this.outputPipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
+      device.createBindGroup({ layout: pipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
         { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) },
-        { binding: 3, resource: (this.occlusion ?? this.occlusionStandIn).createView() }] })];
+        { binding: 3, resource: (this.occlusion ?? this.occlusionStandIn).createView() }] })], { pipeline });
     const output = this.beginPass(encoder, this.kinds.output, { colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
-    output.setPipeline(this.outputPipeline);
+    output.setPipeline(pipeline);
     output.setBindGroup(0, this.outputGroup[0]);
     output.setBindGroup(1, this.outputGroup[1]);
     output.draw(3);
@@ -758,6 +788,8 @@ class Executor {
     // Header word 41 (when the header has it): the scene's shader features; without it, every feature.
     // Header word 42: features that may turn on soon, prepared in the background.
     this.sceneShaderFeatures(HEADER > 41 ? words[41] : 0xFFFFFFFF, HEADER > 42 ? words[42] : 0);
+    // Header words 43 and 44: the render size (dynamic resolution); 0 means the canvas size.
+    this.renderTargets(HEADER > 44 && words[43] ? words[43] : this.canvas.width, HEADER > 44 && words[44] ? words[44] : this.canvas.height);
     // Header word 38 (when the header has it): C# asks for GPU timing this frame.
     this.timing = HEADER > 38 && words[38] && this.readbacks ? this.readbacks.find((r) => !r.busy) ?? null : null;
     if (this.timing) this.timing.kinds.length = 0;
@@ -936,6 +968,8 @@ async function start(canvas, options, callbacks) {
   if (!adapter) throw new Error("No WebGPU adapter.");
   // Compressed texture formats are optional features: ask for the ones C# listed that this adapter has.
   const wanted = [...new Set((options.compressedTextures ?? []).map((f) => f.feature))].filter((f) => adapter.features.has(f));
+  // Optional features C# decided to use (half precision: shader-f16), when the adapter has them.
+  for (const feature of options.features ?? []) if (adapter.features.has(feature) && !wanted.includes(feature)) wanted.push(feature);
   // GPU timing is optional too: asked for only when C# wants it and the adapter has it.
   if (options.gpuTiming && adapter.features.has("timestamp-query")) wanted.push("timestamp-query");
   const device = await adapter.requestDevice({ requiredFeatures: wanted });

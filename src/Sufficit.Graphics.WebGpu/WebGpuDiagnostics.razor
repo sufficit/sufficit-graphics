@@ -16,6 +16,10 @@
                 @if (_stats is { } s)
                 {
                     <span>Adapter</span><span>@s.Adapter</span>
+                    @if (s.Quality is { } q)
+                    {
+                        <span>Quality</span><span>@q.Summary@(s.RenderScale < 1 ? $" · render scale {s.RenderScale * 100:0}%" : "")</span>
+                    }
                     <span>Draws</span><span>@s.Draws draws · @s.Instances instances · @s.UpdatedObjects objects updated</span>
                     <span>Frame</span><span>@Kib(s.FrameBytes) KiB/frame · C# @Ms(s.CSharpMs) ms · JS @Ms(s.EncodeMs) ms</span>
                     @if (s.GpuMs is { } gpu)

@@ -93,7 +93,21 @@ internal static partial class WgslShaders
     /// </summary>
     internal static string Output(bool multisampled) => Common + (multisampled
         ? "@group(1) @binding(1) var sceneDepth: texture_depth_multisampled_2d;\n"
-        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + DepthWorld + OcclusionUpsample + OutputBody;
+        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + DepthWorld + OcclusionUpsample
+        + OutputBody.Replace("$FRAGMENTS$\n", OutputFragments, StringComparison.Ordinal);
+
+    // Two entry points from one body (C# writes it twice rather than calling a WGSL function: a Mali-G72 ran the shared
+    // function about 0.7 ms slower at full resolution). fsOutput reads one texel per pixel at the canvas resolution;
+    // fsOutputScaled (dynamic resolution) samples the smaller scene bilinearly and reads depth, occlusion and bloom at the
+    // matching position of the render targets.
+    private static string OutputFragments => field ??=
+        OutputFragment.Replace("$NAME$", "fsOutput", StringComparison.Ordinal).Replace("$IN$", "OutVOut", StringComparison.Ordinal)
+            .Replace("$TEXEL$", "textureLoad(hdr, vec2i(in.pos.xy), 0)", StringComparison.Ordinal).Replace("$POS$.x", "in.pos.x", StringComparison.Ordinal)
+            .Replace("$POS$.y", "in.pos.y", StringComparison.Ordinal).Replace("$POS$", "in.pos.xy", StringComparison.Ordinal) + "\n"
+        + OutputFragment.Replace("$NAME$", "fsOutputScaled", StringComparison.Ordinal).Replace("$IN$", "OutScaledVOut", StringComparison.Ordinal)
+            .Replace("$TEXEL$", "textureSampleLevel(hdr, envSampler, in.uv, 0.0)", StringComparison.Ordinal)
+            .Replace("$POS$", "scaledPos", StringComparison.Ordinal)
+            .Replace("let texel = textureSampleLevel(hdr, envSampler, in.uv, 0.0);", "let texel = textureSampleLevel(hdr, envSampler, in.uv, 0.0);\n  let scaledPos = in.uv * vec2f(textureDimensions(hdr));", StringComparison.Ordinal) + "\n";
 
     private const string OutputBody = """
         @group(1) @binding(0) var hdr: texture_2d<f32>;
@@ -108,6 +122,13 @@ internal static partial class WgslShaders
         @vertex fn vsOutput(@builtin(vertex_index) i: u32) -> OutVOut {
           let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
           return OutVOut(vec4f(p[i], 0.0, 1.0));
+        }
+        // Dynamic resolution: uv is the canvas position in [0, 1] (top left origin). A separate vertex stage keeps the
+        // varying out of the full-resolution path.
+        struct OutScaledVOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
+        @vertex fn vsOutputScaled(@builtin(vertex_index) i: u32) -> OutScaledVOut {
+          let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
+          return OutScaledVOut(vec4f(p[i], 0.0, 1.0), vec2f(p[i].x * 0.5 + 0.5, 0.5 - p[i].y * 0.5));
         }
         fn neutral(c: vec3f) -> vec3f {
           let start = 0.8 - 0.04;
@@ -145,8 +166,23 @@ internal static partial class WgslShaders
         fn srgb(c: vec3f) -> vec3f {
           return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
         }
-        @fragment fn fsOutput(in: OutVOut) -> @location(0) vec4f {
-          let texel = textureLoad(hdr, vec2i(in.pos.xy), 0);
+        $FRAGMENTS$
+        fn display(linear: vec3f) -> vec3f {
+          var c = max(linear * g.params.x, vec3f(0.0));
+          let mode = i32(g.skyColor.w);
+          if (mode == 1) { c = neutral(c); } else if (mode == 2) { c = agx(c); } else if (mode >= 3) { c = aces(c); }
+          if (mode == 4) {
+            // Render Fidelity harness: pow(clip(c, 0, 0.9999), 1 / 2.2), then truncation to 8 bits (half a step down,
+            // since the 8-bit target rounds).
+            return max(pow(clamp(c, vec3f(0.0), vec3f(0.9999)), vec3f(1.0 / 2.2)) - 0.5 / 255.0, vec3f(0.0));
+          }
+          return srgb(clamp(c, vec3f(0.0), vec3f(1.0)));
+        }
+        """;
+
+    private const string OutputFragment = """
+        @fragment fn $NAME$(in: $IN$) -> @location(0) vec4f {
+          let texel = $TEXEL$;
           var background = g.clear.rgb;
           // DebugView.Overdraw: red counts the surfaces shaded at the pixel (additive pipelines); one is dark blue, eight red.
           if (g.debug.y > 1.5) {
@@ -162,7 +198,7 @@ internal static partial class WgslShaders
           if (g.clear.w > 0.5 && g.ibl.z > 0.5) {
             // Skybox: environment radiance along the view ray, tone mapped like the scene.
             let size = vec2f(textureDimensions(hdr));
-            let ndc = vec2f(in.pos.x / size.x * 2.0 - 1.0, 1.0 - in.pos.y / size.y * 2.0);
+            let ndc = vec2f($POS$.x / size.x * 2.0 - 1.0, 1.0 - $POS$.y / size.y * 2.0);
             // Reverse-Z: depth 0 is the far plane.
             let far = g.inverseViewProj * vec4f(ndc, 0.0, 1.0);
             let dir = normalize(far.xyz / far.w - g.cameraPos.xyz);
@@ -172,47 +208,36 @@ internal static partial class WgslShaders
           }
           // Fog and light shafts: march the view ray to the scene (or 150 m for the sky).
           var scene = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);
-          if (texel.a > 0.0) { scene *= occlusionAt(vec2i(in.pos.xy), vec2f(textureDimensions(hdr))); }
+          if (texel.a > 0.0) { scene *= occlusionAt(vec2i($POS$), vec2f(textureDimensions(hdr))); }
           if (g.fog.w > 0.0) {
-            let pixel = vec2i(in.pos.xy);
+            let pixel = vec2i($POS$);
             let z = textureLoad(sceneDepth, pixel, 0);
             let size = vec2f(textureDimensions(hdr));
-            let ndc = vec4f(in.pos.x / size.x * 2.0 - 1.0, 1.0 - in.pos.y / size.y * 2.0, z, 1.0);
+            let ndc = vec4f($POS$.x / size.x * 2.0 - 1.0, 1.0 - $POS$.y / size.y * 2.0, z, 1.0);
             let p = g.inverseViewProj * ndc;
             var rayEnd = p.xyz / p.w;
             let dir = normalize(rayEnd - g.cameraPos.xyz);
             if (z <= 0.0 || texel.a <= 0.0) { rayEnd = g.cameraPos.xyz + dir * 150.0; }
-            let fogged = volumetrics(g.cameraPos.xyz, rayEnd, in.pos.xy);
+            let fogged = volumetrics(g.cameraPos.xyz, rayEnd, $POS$);
             if (texel.a <= 0.0) {
               // Sky: fog over the (already display-encoded) background colour, approximated in linear light.
               let sky = pow(background, vec3f(2.2)) * fogged.a + fogged.rgb;
-              return vec4f(display(sky + bloomAt(in.pos.xy)), 1.0);
+              return vec4f(display(sky + bloomAt($POS$)), 1.0);
             }
             scene = scene * fogged.a + fogged.rgb;
           }
           if (texel.a <= 0.0) {
             // Keep the background colour exact unless a glow spills over it.
-            let glow = bloomAt(in.pos.xy);
+            let glow = bloomAt($POS$);
             // Add only the glow's own contribution in display space, so the untouched background stays exact.
             let linear = pow(background, vec3f(2.2));
             return vec4f(background + max(display(linear + glow) - display(linear), vec3f(0.0)), 1.0);
           }
-          scene += bloomAt(in.pos.xy);
+          scene += bloomAt($POS$);
           // Over the background the colour is premultiplied by coverage (glass, rain): undo it before tone mapping.
           let shaded = display(scene);
           // Partially covered background pixels (blended edges) mix with the background.
           return vec4f(mix(background, shaded, clamp(texel.a, 0.0, 1.0)), 1.0);
-        }
-        fn display(linear: vec3f) -> vec3f {
-          var c = max(linear * g.params.x, vec3f(0.0));
-          let mode = i32(g.skyColor.w);
-          if (mode == 1) { c = neutral(c); } else if (mode == 2) { c = agx(c); } else if (mode >= 3) { c = aces(c); }
-          if (mode == 4) {
-            // Render Fidelity harness: pow(clip(c, 0, 0.9999), 1 / 2.2), then truncation to 8 bits (half a step down,
-            // since the 8-bit target rounds).
-            return max(pow(clamp(c, vec3f(0.0), vec3f(0.9999)), vec3f(1.0 / 2.2)) - 0.5 / 255.0, vec3f(0.0));
-          }
-          return srgb(clamp(c, vec3f(0.0), vec3f(1.0)));
         }
         """;
 }

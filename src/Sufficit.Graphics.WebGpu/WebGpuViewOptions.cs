@@ -44,4 +44,25 @@ public sealed class WebGpuViewOptions
     public float MaxPixelRatio { get; set; } = 2;
     /// <summary>Let the user orbit and zoom with pointer and wheel.</summary>
     public bool Interactive { get; set; } = true;
+    /// <summary>
+    /// The device class whose quality defaults apply. <see cref="DeviceClass.Automatic"/> (the default) recognises mobile
+    /// GPUs from the adapter; <see cref="RenderQuality"/> (<see cref="WebGpuRenderer.Quality"/>) reports the choices made.
+    /// </summary>
+    public DeviceClass DeviceClass { get; set; }
+    /// <summary>
+    /// On a mobile GPU these values replace <see cref="SampleCount"/>, <see cref="ShadowMapSize"/>, <see cref="MaxPixelRatio"/>,
+    /// <see cref="HalfPrecision"/> and <see cref="DynamicResolution"/>, and set the shadow cascades, bloom levels and what
+    /// <see cref="AmbientOcclusionQuality.Automatic"/> means. Null uses this object's values on every device.
+    /// </summary>
+    public MobileQuality? Mobile { get; set; } = new();
+    /// <summary>
+    /// Shade colour and BRDF terms of the scene shader in half precision (WGSL <c>f16</c>) when the adapter has
+    /// <c>shader-f16</c>; positions, depth, shadow lookups and light radiance stay in single precision. Off by default
+    /// (on a Mali-G72 it was slower, see <see cref="MobileQuality.HalfPrecision"/>, which applies on mobile GPUs instead).
+    /// </summary>
+    public bool HalfPrecision { get; set; }
+    /// <summary>Dynamic resolution on desktop-class GPUs (null, the default: always the canvas resolution). See <see cref="Sufficit.Graphics.WebGpu.DynamicResolution"/>.</summary>
+    public DynamicResolution? DynamicResolution { get; set; }
+
+    internal WebGpuViewOptions Clone() => (WebGpuViewOptions)MemberwiseClone();
 }

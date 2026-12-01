@@ -31,6 +31,12 @@ public sealed class NativeRendererOptions
     /// </summary>
     public bool GpuTiming { get; set; }
     /// <summary>
+    /// Shade colour and BRDF terms of the scene shader in half precision (WGSL <c>f16</c>) when the adapter has
+    /// <c>shader-f16</c>, as <see cref="WebGpuViewOptions.HalfPrecision"/>; <see cref="NativeRenderer.HalfPrecision"/> says
+    /// whether it is in use. Off by default.
+    /// </summary>
+    public bool HalfPrecision { get; set; }
+    /// <summary>
     /// Optional GPU memory budget in bytes, as <see cref="WebGpuViewOptions.MemoryBudget"/>: the renderer reports
     /// <see cref="WebGpuDiagnosticCode.MemoryBudgetExceeded"/> once when <see cref="NativeRenderer.Memory"/> goes above it
     /// after a load, an upload or a size change. Null or 0 disables the check.

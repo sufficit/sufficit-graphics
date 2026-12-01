@@ -18,9 +18,17 @@ public static class WgslSources
 
     /// <summary>The built-in source of module <paramref name="name"/> for a renderer with <paramref name="sampleCount"/> samples.</summary>
     /// <exception cref="ArgumentException">Not one of <see cref="Names"/>.</exception>
-    public static string Get(string name, int sampleCount = 4) => name switch
+    public static string Get(string name, int sampleCount = 4) => Get(name, sampleCount, halfPrecision: false);
+
+    /// <summary>
+    /// The built-in source of module <paramref name="name"/>; with <paramref name="halfPrecision"/> the scene module is its
+    /// half-precision variant (<c>enable f16</c>, compiled only on devices with <c>shader-f16</c>; see
+    /// <see cref="WebGpuViewOptions.HalfPrecision"/>). Other modules are the same either way.
+    /// </summary>
+    /// <exception cref="ArgumentException">Not one of <see cref="Names"/>.</exception>
+    public static string Get(string name, int sampleCount, bool halfPrecision) => name switch
     {
-        "scene" => WgslShaders.Scene,
+        "scene" => halfPrecision ? WgslShaders.SceneHalf : WgslShaders.Scene,
         "mipmap" => WgslShaders.Mipmap,
         "output" => WgslShaders.Output(sampleCount > 1),
         "equirect" => WgslShaders.Equirect,
@@ -63,13 +71,13 @@ public static class WgslSources
     }
 
     /// <summary>Every module: the overrides where given, the built-in source otherwise.</summary>
-    internal static Dictionary<string, string> Resolve(IReadOnlyDictionary<string, string>? overrides, int sampleCount)
+    internal static Dictionary<string, string> Resolve(IReadOnlyDictionary<string, string>? overrides, int sampleCount, bool halfPrecision = false)
     {
         if (overrides is not null)
             foreach (var name in overrides.Keys)
                 if (!Names.Contains(name)) throw new ArgumentException($"Unknown WGSL module '{name}'; the names are {string.Join(", ", Names)}.", nameof(overrides));
         var sources = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var name in Names) sources[name] = overrides?.GetValueOrDefault(name) ?? Get(name, sampleCount);
+        foreach (var name in Names) sources[name] = overrides?.GetValueOrDefault(name) ?? Get(name, sampleCount, halfPrecision);
         return sources;
     }
 }

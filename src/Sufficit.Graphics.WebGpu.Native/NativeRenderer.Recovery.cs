@@ -65,6 +65,9 @@ public sealed partial class NativeRenderer
         var features = CompressedTextureFormat.Preferred.Select(f => GpuEnums.FeatureOf(f.Feature)).Where(adapter.HasFeature).Distinct().ToList();
         // GPU timing is optional too: asked for only when the options want it and the adapter has it.
         if (_options.GpuTiming && adapter.HasFeature(FeatureName.TimestampQuery)) features.Add(FeatureName.TimestampQuery);
+        // Half precision too (the f16 scene module): asked for only when the options want it and the adapter has it.
+        HalfPrecision = _options.HalfPrecision && adapter.HasFeature(FeatureName.ShaderF16);
+        if (HalfPrecision) features.Add(FeatureName.ShaderF16);
         Device? created = null;
         created = adapter.RequestDeviceSync(new DeviceDescriptor
         {
@@ -83,7 +86,7 @@ public sealed partial class NativeRenderer
     private NativeExecutor CreateExecutor(IKtx2Transcoder? transcoder)
     {
         NativeExecutor? executor = null;
-        Scoped(() => executor = new NativeExecutor(_device, _options.SampleCount, _options.ShadowMapSize, _log, _shaders) { Compilations = _compilations });
+        Scoped(() => executor = new NativeExecutor(_device, _options.SampleCount, _options.ShadowMapSize, _log, _shaders ?? WgslSources.Resolve(null, _options.SampleCount, HalfPrecision)) { Compilations = _compilations });
         executor!.Ktx2Transcoder = transcoder;
         _maxTextureDimension = (int)WebGPUMarshal.GetHandle(_device).GetLimits().MaxTextureDimension2D;
         executor.Labels = _options.Labels;

@@ -9,13 +9,8 @@ public sealed partial class WebGpuRenderer
     private GpuResources? _resources;
     // The device's maxTextureDimension2D (read after the device is created or recreated).
     private int _maxTextureDimension = TextureSizeLimit.Default;
-    // The adapter is a mobile GPU (read with the texture limit): automatic qualities step down (OcclusionSettings).
-    private bool _mobileGpu;
     // How much of each resource list the executor already has.
     private (int Textures, int Materials, int Meshes, int Pipelines, int Morph) _uploaded;
-
-    // The executor's adapter description decides whether this is a mobile GPU (one call at creation and recovery).
-    private static async ValueTask<bool> IsMobileAsync(ExecutorChannel executor) => OcclusionSettings.IsMobileAdapter((await executor.StatsAsync()).Adapter);
 
     // Picks up scene changes and uploads what they need. Completes synchronously when nothing is pending.
     private ValueTask SyncSceneAsync()

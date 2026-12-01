@@ -824,6 +824,91 @@ Published as a separate MIT repository so it can be shared publicly.
     first variant of a load only covers the `createRenderPipeline` calls (Chrome compiles in the GPU process). `Automatic` decides from the adapter
     name only; a fast mobile GPU or a 4K desktop canvas keep the default of their class. The half-resolution pass still
     reads 17 depth texels per pixel; a depth mip or view-space samples would cut it further on the phone.
+- [x] C23. Mobile quality profile, dynamic resolution and half precision (2026-11-30). Same phone and method as C21 and C22
+  (Galaxy A51, Mali-G72 MP3 "arm bifrost", Chrome 158, CDP over `adb`, canvas 822x1300 at the pixel ratio cap of 2). The
+  phone drifts from cool to hot within minutes (the helmet's GPU frame went from 41 to 74 ms with nothing changed), and on
+  this tiler the timestamps of adjacent passes overlap (cascade shadows and opaque trade milliseconds between samples), so
+  builds and options were interleaved and compared by the sum of those two passes.
+  - Quality in one place: `RenderQualityDecision` (C#) turns the options and the adapter's facts into a `RenderQuality`
+    once at creation. The executor's new `adapterFacts()` (also exported by the worker host, `WorkerExecutorInterop.AdapterFacts`)
+    reports the adapter description and optional features before a device exists; C# picks the `DeviceClass`
+    (`WebGpuViewOptions.DeviceClass`, `Automatic` by `OcclusionSettings.IsMobileAdapter`) and, on a mobile GPU, replaces
+    the cost-related options with `WebGpuViewOptions.Mobile` (`MobileQuality`): MSAA 4, cascade shadow map 1024 (desktop
+    2048), at most 2 cascades, 4 bloom levels (6), pixel ratio cap 2, automatic AO `Medium`, half precision off, dynamic
+    resolution at 30 fps from 50% to 100%. Every value is overridable (one property, `Mobile = null`, or a forced class).
+    The executor is created with the applied options (sample count, shadow size, pixel ratio, the f16 scene module and the
+    `features` it should ask for); `FrameBuilder.Quality` caps the cascades (`CascadeShadows.MaxCount`), sets the bloom
+    levels and what `AmbientOcclusionQuality.Automatic` means (`OcclusionSettings.Of` now takes that quality). Reported in
+    `WebGpuRenderer.Quality` (`Summary`), `WebGpuStats.Quality` and `RenderScale`, a "Quality" row of the expanded
+    `<WebGpuDiagnostics>` and the viewer status line (`quality ...`, `scale n%`). `NativeRenderer.Quality` reports the
+    native renderer's (its options as they are; no mobile profile, no dynamic resolution). Viewer: `device=`, `f16=`,
+    `dynres=`, `shadowsize=`; `preset=fidelity` sets `Mobile = null`, no f16 and no dynamic resolution.
+  - Mobile profile against the desktop options on the phone (helmet, dynamic resolution off, the same AO quality, two
+    rounds): cascade shadows plus opaque 40.9 ms against 44.4, GPU frame 70 against 76 ms; the bloom levels save little
+    (6.0 against 6.3 ms, they are small).
+  - Dynamic resolution: `RenderScale` (C#, allocation-free) measures the time between frames (the `seconds` of every
+    frame) and moves the render scale in whole steps of `DynamicResolution.Step` (0.125) between `MinScale` and `MaxScale`:
+    down when the smoothed frame time is 15% over `TargetFrameTime` after the last change settled (4 frames ignored, 20
+    averaged), up when the time predicted at the next size (scaled by the pixel ratio) is 15% under it after 60 frames;
+    a step down that did not make frames 8% faster is undone and the scale stays at or above it for 600 frames (a frame
+    bound by something else). New header words 43 and 44 (`HeaderWords` 45) carry the render size (0: the canvas size).
+    Both executors size depth, MSAA, HDR, the opaque copy, mirror, bloom and occlusion targets to it (`renderTargets` in
+    JS, `RenderTargets` natively, reallocated only when a step changes the size) and the output pass scales the scene up
+    to the canvas with a second pair of entry points, `vsOutputScaled`/`fsOutputScaled` (bilinear HDR, depth, occlusion and
+    bloom read at the matching render position), compiled on first use. `fsOutput` stays textually identical to C22: C#
+    writes both fragment entry points from one template, because a shared WGSL function and an extra varying made the
+    full-resolution output pass about 1 ms slower on the Mali. Off on the desktop by default.
+  - Phone, `main` (`fa963d3`) against C23 defaults, GPU ms per frame and fps (warm phone, interleaved; final build):
+
+    | Scene | `main` | C23, dynamic resolution off | C23 default |
+    |---|---|---|---|
+    | DamagedHelmet | 68 to 78 ms (cascades plus opaque 43.5, output 9.0), 13 fps | 65 to 70 ms (cascades plus opaque 40.2, output 8.9), 14 fps | 31.6 ms at 50% (cascades plus opaque 18.5, output 8.5), 30 fps |
+    | forest, 20 trees | 63 to 65 ms, 15 to 16 fps | 59 ms, 16 fps | 27 ms at 50%, 34 fps |
+    | lights (8 lights, local shadows) | 182 to 189 ms (opaque 150), 5 fps | 183 to 187 ms, 5 to 6 fps | 81 ms at 50% (opaque 52), 12 fps |
+
+    Stability, helmet, C23 default, status line every 2 s for 70 s: 100% to 50% within 6 s of the first frame (88%, 63%,
+    50%), then 28 to 30 fps for 50 s with a single 22 fps sample and no further change of scale; `main` held 13 fps (GPU
+    67 to 80 ms). The lights demo cannot reach 30 fps even at 50% and stops there. At 50% the full-resolution output pass
+    (8.5 to 9.4 ms) is the largest single cost: the same scene with a canvas at a pixel ratio of 1 (`dpr=1`, the compositor
+    scales up) took 25 ms and ran at 38 fps, against 32 ms through `fsOutputScaled`. Shrinking the canvas instead of the
+    render targets is the next step if more headroom is needed.
+  - Half precision: `WgslShaders.SceneHalf` is the scene module with `enable f16` and the BRDF's Fresnel and diffuse terms
+    and the split-sum IBL colour terms in f16 (`BrdfHalf`); GGX D and visibility (whose peak exceeds the f16 range on
+    smooth surfaces), directions, positions, depth, shadow lookups and radiance stay f32. Chosen per device by C#
+    (`WebGpuViewOptions.HalfPrecision`, `MobileQuality.HalfPrecision`, `NativeRendererOptions.HalfPrecision`) and used only
+    when the adapter has `shader-f16` (the A51 has it; the executor asks for it through the `features` option and
+    `NativeRenderer.HalfPrecision` says whether it is in use). Measured on the A51 it is slower: a hot-reload experiment
+    gave opaque 32.5 to 33.3 ms against 32.8 to 33.8 (noise), and the built module, interleaved four times, cascade shadows
+    plus opaque 43.6 ms against 40.1 (8% slower; the conversions at the boundaries cost more than the packed arithmetic
+    saves). A bisect of the opaque pass (hot-reload, helmet, warm phone) explains why: 34 ms in total, 23.5 without the
+    cascade lookups (3x3 PCF, two cascades in the blend band), 22 without the BRDF and IBL, which are mostly their three
+    texture samples (BRDF LUT, specular and irradiance cubes); the arithmetic f16 can speed up is about 1 ms. Half
+    precision is therefore off by default on both classes and kept as an option. Image: phone canvas captures of the helmet
+    (fixed camera, `still=1`, no bloom) differ by a mean of 0.013 levels and at most 2 between f16 and f32 (two f32
+    captures: 0.000); natively on lavapipe 0.012 (`NativeQualityTests`).
+  - Desktop: unchanged by default (`Desktop` class, the options as they are, no f16, no dynamic resolution, the same WGSL
+    for every module except the added scaled entry points). `tools/bench/gpu-bench.mjs --gpu real --uncapped` on the AMD
+    RDNA 2 integrated GPU at 1280x720, `main` against C23 (machine load about 10): DamagedHelmet 131 and 122 fps (output
+    0.66 and 0.71 ms), forest 115 and 109, 104 lights 77 and 68, 260 lights 48 and 57, night 52 and 54: within the run-to-run
+    noise of a loaded machine, with the same passes. The twelve visual regression scenarios stay at a mean difference of
+    0.00; every one of the 86 Render Fidelity scenarios
+    renders byte for byte the same PNG with `main` and C23 (SwiftShader, `tools/fidelity/render.mjs` driven for both builds
+    into separate directories; 80 matched in the parallel run, the 5 that timed out under load and one capture that did
+    not reproduce, BarramundiFish, matched when rendered again one at a time), so every figure in
+    [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md) stands.
+  - Evidence: `RenderQualityTests` (desktop and mobile decisions, the f16 feature, overrides, ranges, header words 21, 22,
+    43 and 44 from the quality), `RenderScaleTests` (steps down to the size that holds the target and stays, steps back up,
+    undoes a step that did not help, whole steps only, no allocation), `NativeQualityTests` (f16 against f32 on lavapipe,
+    a half-size render scaled up to the output and exact again at full size, no diagnostics), `OcclusionPassTests`,
+    `WgslSourceTests` (the f16 scene module), the worker options JSON and adapter facts, `PacketGoldenTests` regenerated (all 69 packets 8 bytes longer: header words
+    43 and 44, zero; nothing else changed), `GpuTimingTests` and `ShaderFeatureTests` (45 header words). Unit tier 951
+    passed in Debug and Release (`FrameAllocationTests` included); Gpu and Samples 102 passed, 9 skipped (8 Blender and the
+    RenderDoc test) in Debug and Release on lavapipe, with the DamagedHelmet parity test.
+  - Limitations: dynamic resolution follows the frame time only (timestamp queries arrive late and only with
+    `GpuTiming`), so a CPU-bound frame is caught only by the undo rule; the output pass runs at the canvas resolution;
+    the native renderer renders at the size it is given (`NativeRenderer.RenderScale` is a test hook). The worker host
+    decides quality the same way but was not run on the phone. Frame captures do not record the f16 module (replays use
+    f32). The device class still comes from the adapter name.
 
 ## Evidence (2026-11-28)
 

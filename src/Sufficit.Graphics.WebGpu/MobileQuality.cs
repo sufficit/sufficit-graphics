@@ -1,0 +1,35 @@
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// The quality a renderer uses on a mobile, tile-based GPU (<see cref="DeviceClass.Mobile"/>), in place of the matching
+/// options of <see cref="WebGpuViewOptions"/>. The defaults come from measurements on a Galaxy A51 (Mali-G72 MP3, C23 in
+/// <c>docs/PLAN-GRAPHICS.md</c>); change a property to override one choice, or set <see cref="WebGpuViewOptions.Mobile"/>
+/// to null to use the desktop options everywhere. <see cref="WebGpuRenderer.Quality"/> reports what was chosen.
+/// </summary>
+public sealed class MobileQuality
+{
+    /// <summary>MSAA sample count (1 or 4). Default 4: on a tile-based GPU the samples stay in tile memory.</summary>
+    public int SampleCount { get; set; } = 4;
+    /// <summary>Directional shadow map resolution in texels. Default 1024 (desktop 2048): a quarter of the depth writes per cascade.</summary>
+    public int ShadowMapSize { get; set; } = 1024;
+    /// <summary>The most directional shadow cascades drawn, whatever <see cref="SceneLighting.ShadowCascades"/> asks. Default 2.</summary>
+    public int MaxShadowCascades { get; set; } = 2;
+    /// <summary>Bloom mip levels (1 to 6; desktop 6). Default 4: the two smallest levels add passes for little visible glow.</summary>
+    public int BloomMips { get; set; } = 4;
+    /// <summary>The largest device pixel ratio (see <see cref="WebGpuViewOptions.MaxPixelRatio"/>). Default 2.</summary>
+    public float MaxPixelRatio { get; set; } = 2;
+    /// <summary>
+    /// What <see cref="AmbientOcclusionQuality.Automatic"/> stands for. Default <see cref="AmbientOcclusionQuality.Medium"/>
+    /// (half resolution); the desktop uses <see cref="AmbientOcclusionQuality.High"/>.
+    /// </summary>
+    public AmbientOcclusionQuality AmbientOcclusion { get; set; } = AmbientOcclusionQuality.Medium;
+    /// <summary>
+    /// Shade colour and BRDF terms in half precision when the adapter has <c>shader-f16</c> (see
+    /// <see cref="WebGpuViewOptions.HalfPrecision"/>). Default false: on a Mali-G72 the opaque and shadow passes took about
+    /// 8% longer with it (the conversions cost more than the packed arithmetic saves; the pass is bound by texture
+    /// sampling and shadow lookups). Measure on the target device before turning it on.
+    /// </summary>
+    public bool HalfPrecision { get; set; }
+    /// <summary>Dynamic resolution on mobile GPUs (null: always the canvas resolution). Default: hold 30 frames per second, down to half the resolution per axis.</summary>
+    public DynamicResolution? DynamicResolution { get; set; } = new();
+}

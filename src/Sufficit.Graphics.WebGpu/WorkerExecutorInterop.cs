@@ -12,6 +12,10 @@ internal static partial class WorkerExecutorInterop
 {
     internal const string Module = "sufficit-graphics-webgpu-host";
 
+    /// <summary>The adapter's description and optional features as JSON (<c>adapterFacts()</c>), or <c>null</c> without an adapter.</summary>
+    [JSImport("adapterFacts", Module)]
+    internal static partial Task<string?> AdapterFacts();
+
     [JSImport("create", Module)]
     internal static partial Task<JSObject> Create(JSObject canvas, string optionsJson, int renderer);
 

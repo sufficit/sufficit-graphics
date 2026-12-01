@@ -16,20 +16,19 @@ internal static class OcclusionSettings
     /// The pass for <paramref name="lighting"/>: none (0, 0) when the strength is 0 or a debug view shows raw values
     /// (the output pass skips occlusion there), otherwise the divisor and the sample count of the quality.
     /// </summary>
-    internal static (uint Scale, uint Samples) Of(SceneLighting lighting, bool mobileGpu)
+    /// <param name="lighting">The lighting of the frame.</param>
+    /// <param name="automatic">What <see cref="AmbientOcclusionQuality.Automatic"/> stands for (<see cref="RenderQuality.AmbientOcclusion"/>).</param>
+    internal static (uint Scale, uint Samples) Of(SceneLighting lighting, AmbientOcclusionQuality automatic)
     {
         if (lighting.AmbientOcclusion <= 0 || SceneLighting.IsRawDebugView(lighting.DebugView)) return (0, 0);
-        return Resolve(lighting.AmbientOcclusionQuality, mobileGpu) switch
+        var quality = lighting.AmbientOcclusionQuality == AmbientOcclusionQuality.Automatic ? automatic : lighting.AmbientOcclusionQuality;
+        return quality switch
         {
             AmbientOcclusionQuality.Low => (2, LowSamples),
             AmbientOcclusionQuality.Medium => (2, Samples),
             _ => (1, Samples),
         };
     }
-
-    /// <summary>The quality <see cref="AmbientOcclusionQuality.Automatic"/> stands for on this adapter.</summary>
-    internal static AmbientOcclusionQuality Resolve(AmbientOcclusionQuality quality, bool mobileGpu) =>
-        quality != AmbientOcclusionQuality.Automatic ? quality : mobileGpu ? AmbientOcclusionQuality.Medium : AmbientOcclusionQuality.High;
 
     /// <summary>
     /// True for mobile, tile-based GPUs, from the adapter description the executor reports (vendor, architecture and

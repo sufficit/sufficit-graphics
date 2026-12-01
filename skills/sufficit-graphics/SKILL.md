@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.6.0"
+  version: "1.7.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -39,6 +39,23 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   `Bloom`, `AmbientOcclusion` (and `AmbientOcclusionQuality`: `Automatic` is half resolution on mobile GPUs, full
   elsewhere), `Background`. Transmissive materials cast coloured shadows
   (`TransmissiveShadows`, `TransmissiveShadowMapSize`).
+- **Quality per device class (C23).** `RenderQualityDecision` decides once at creation, from the options and the
+  adapter's facts (`adapterFacts()`: description and optional features, before the device exists): `DeviceClass`
+  (`Automatic` recognises ARM Mali, Qualcomm Adreno and PowerVR; override with `WebGpuViewOptions.DeviceClass`), then the
+  desktop options as they are or `WebGpuViewOptions.Mobile` (`MobileQuality`: MSAA 4, shadow map 1024, at most 2
+  cascades, 4 bloom levels, pixel ratio cap 2, automatic AO = `Medium`, f16 off, dynamic resolution at 30 fps from 50%
+  to 100%). Set one property of `Mobile` to override it, or `Mobile = null` for the same options everywhere.
+  `renderer.Quality` (`RenderQuality`, `Summary`) reports the choice; `WebGpuStats.Quality` and `RenderScale`, the
+  overlay's "Quality" row and the viewer status line (`scale n%`, `quality ...`) show it.
+- **Dynamic resolution.** `WebGpuViewOptions.DynamicResolution` / `MobileQuality.DynamicResolution` (`TargetFrameTime`,
+  `MinScale`, `MaxScale`, `Step`): `RenderScale` (C#) measures the time between frames and steps the render scale with
+  hysteresis (down at 15% over the target, up when the time predicted at the larger size is 15% under it, a step that
+  did not make frames 8% faster is undone); header words 43 and 44 carry the render size, the executors size the scene
+  targets to it and `fsOutputScaled` scales it up to the canvas. Off on the desktop by default. The output pass still
+  runs at the canvas resolution (about 9 ms on the A51), so a smaller canvas (`dpr=1`) is faster than the same scale.
+- **Half precision.** `WebGpuViewOptions.HalfPrecision` (and `MobileQuality.HalfPrecision`, `NativeRendererOptions.HalfPrecision`):
+  with `shader-f16` the scene module is `WgslShaders.SceneHalf` (`enable f16`; Fresnel, diffuse and split-sum colour terms
+  in f16, GGX D and visibility, positions, shadows and radiance in f32). Off by default: on the Mali-G72 it was 8% slower.
 - **Fidelity preset.** `UseFidelityPreset()` reproduces the Khronos Render Fidelity scene: the harness's own encode
   (`ToneMapping.AcesGamma22` at exposure 1/0.6, as `test/renderers/blender-cycles/render.py` applies to the linear
   render), no bloom, no SSAO, environment only.
@@ -120,7 +137,9 @@ Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/example
   822x1300, a warm phone).** DamagedHelmet 13 fps (GPU 71 ms: opaque 36, ambient occlusion 14 at half resolution,
   output 9), forest of 20 trees 15 fps, the 8-light demo 9 fps (opaque 78). Before C21 the opaque pass alone took 1 to
   2 s; before C22 full-resolution SSAO cost 55 to 60 ms in the output pass (helmet 10 fps). `ao=0` gives the helmet
-  16 fps, `aoq=low` 14. A cool phone runs the same scenes about 1.5 times faster: compare builds interleaved.
+  16 fps, `aoq=low` 14. A cool phone runs the same scenes about 1.5 times faster: compare builds interleaved. On a tiler the
+  timestamps of adjacent passes overlap (cascade shadows and opaque trade milliseconds from sample to sample): compare
+  their sum. Since C23 the mobile profile and dynamic resolution hold the helmet at about 30 fps (see C23 in the plan).
 
 ## 3. Debugging
 
@@ -240,7 +259,9 @@ Work from the outside in.
    adapter description by `OcclusionSettings.IsMobileAdapter`). A hitch when a light or a debug view turns on is a
    pipeline compile: `PipelineCompilations` (overlay row "Pipelines") says how long and whether it ran in the background.
    Shader edits through `shaders=` change the WGSL, so Chrome's pipeline cache misses: use a unique comment in the
-   module to measure a cold compile (C22).
+   module to measure a cold compile (C22). Quality experiments: `device=desktop|mobile`, `f16=0|1`, `dynres=0|<ms>`,
+   `shadowsize=`, `msaa=`, `dpr=`. Where the opaque pass goes on the A51 (C23 bisect): shadow lookups about a third, the
+   BRDF and image-based lighting (mostly its three texture samples) another third; f16 arithmetic does not help there.
 10. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
    `dotnet test` in Debug and Release.

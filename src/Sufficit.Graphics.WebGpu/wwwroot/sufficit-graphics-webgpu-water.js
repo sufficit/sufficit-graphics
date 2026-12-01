@@ -167,7 +167,7 @@ export function initOcclusion(x, options) {
   x.occlusion = null;
 }
 
-// The target is sized from the canvas and the divisor; a new one rebuilds the output group, which binds it.
+// The target is sized from the HDR target (the render size) and the divisor; a new one rebuilds the output group, which binds it.
 export function occlusionTarget(x, scale) {
   const [w, h] = [Math.max(1, Math.ceil(x.hdr.width / scale)), Math.max(1, Math.ceil(x.hdr.height / scale))];
   if (x.occlusion && x.occlusion.width === w && x.occlusion.height === h) return x.occlusion;

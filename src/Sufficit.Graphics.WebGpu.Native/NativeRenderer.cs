@@ -73,6 +73,9 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     // Compile times outlive executors replaced by device recovery or a shader reload.
     private readonly PipelineCompileLog _compilations = new();
 
+    // Tests: a fixed render scale (header words 43 and 44), as dynamic resolution sends it in the browser.
+    internal float RenderScale { get; set; } = 1;
+
     // Tests: offscreen frames that behave like a window's (background compilation, likely variants prepared).
     internal bool AsyncPipelines { get; set; }
     /// <summary>
@@ -151,7 +154,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
         var resources = new GpuResources(drawn, scene.Water, WebGpuRenderer.DebugGeometryOf(Lighting.DebugView));
-        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming, MobileGpu = OcclusionSettings.IsMobileAdapter(Adapter) };
+        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming, Quality = Quality };
         frame.Sync();
         _uploaded = default;
         Scoped(() => UploadPending(resources));
@@ -237,6 +240,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
                 _executor.Resize(width, height);
                 // A capture starts with a packet that carries every object slot.
                 var full = _executor.NeedFull | (_recorder?.TakeFull() ?? false);
+                frame.RenderSize = RenderScale < 1 ? (Math.Max(1, (int)MathF.Round(width * RenderScale)), Math.Max(1, (int)MathF.Round(height * RenderScale))) : default;
                 var packet = WebGpuTelemetry.Build(frame, Camera, height > 0 ? (float)width / height : 1, Lighting, full);
                 _executor.Execute(packet, full);
                 if (_recorder is { } recorder && recorder.Frame(Math.Max(1, width), Math.Max(1, height), full, packet)) _recorder = null;

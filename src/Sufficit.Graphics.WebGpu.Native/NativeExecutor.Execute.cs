@@ -14,6 +14,8 @@ internal sealed partial class NativeExecutor
         var words = MemoryMarshal.Cast<byte, uint>(packet);
         var p = new PacketLayout(words);
         SceneFeatures(p.SceneFeatures, p.LikelyFeatures);
+        // Header words 43 and 44: the render size (dynamic resolution); 0 means the output size.
+        RenderTargets(p.RenderWidth > 0 ? p.RenderWidth : _outputSize.Width, p.RenderHeight > 0 ? p.RenderHeight : _outputSize.Height);
         ShadowTargets(p.CascadeLayers, p.PointFaceSize, p.PointLayers, p.SpotSize, p.SpotLayers);
         EnsureGlobals((ulong)p.Globals * 4);
         _queue.WriteBuffer(_globalsBuffer, 0, packet.Slice(p.Header * 4, p.Globals * 4));
@@ -82,27 +84,39 @@ internal sealed partial class NativeExecutor
     }
 
     // The output pass: fog, ambient occlusion (from the occlusion target), bloom composite and tone mapping into the output texture.
+    // A scene rendered below the output size (dynamic resolution) is scaled up by the fsOutputScaled entry point.
     private void OutputPass(CommandEncoder encoder, TextureView hdrView)
     {
         var target2 = _target!;
+        var scaled = target2.Width != target2.OutputWidth || target2.Height != target2.OutputHeight;
+        if (scaled) _outputScaledPipeline ??= _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
+        {
+            Layout = null,
+            Vertex = new() { Module = _outputModule, EntryPoint = "vsOutputScaled" },
+            Fragment = new FragmentState { Module = _outputModule, EntryPoint = "fsOutputScaled", Targets = [new() { Format = OutputFormat }] }
+        });
+        var pipeline = scaled ? _outputScaledPipeline! : _outputPipeline;
+        // Each pipeline has its own automatic layout, so its own bind groups.
+        if (!ReferenceEquals(_outputGroupPipeline, pipeline)) _outputGroup = null;
+        _outputGroupPipeline = pipeline;
         _outputGroup ??= [
             _device.CreateBindGroup(new BindGroupDescriptor
             {
-                Layout = _outputPipeline.GetBindGroupLayout(0),
+                Layout = pipeline.GetBindGroupLayout(0),
                 Entries = [Entry(0, _globalsBuffer), Entry(5, ShadowView(_shadowMap)), Entry(6, _shadowSampler),
                     Entry(7, ViewOf(_envCube, TextureViewDimension.Cube)), Entry(8, _envSampler), Entry(12, ShadowView(_pointShadowMap)),
                     Entry(13, ShadowView(_spotShadowMap)), Entry(14, _localLightBuffer!), Entry(15, _clusterBuffer!)]
             }),
             _device.CreateBindGroup(new BindGroupDescriptor
             {
-                Layout = _outputPipeline.GetBindGroupLayout(1),
+                Layout = pipeline.GetBindGroupLayout(1),
                 Entries = [Entry(0, hdrView), Entry(1, target2.Depth.CreateView()), Entry(2, Level(target2.Bloom, 0, 0)), Entry(3, (_occlusion ?? _occlusionStandIn).CreateView())]
             })];
         var output = BeginPass(encoder, RenderPassKind.Output, new RenderPassDescriptor
         {
             ColorAttachments = [new() { View = target2.Output.CreateView(), LoadOp = LoadOp.Clear, StoreOp = StoreOp.Store, ClearValue = Transparent }]
         });
-        output.SetPipeline(_outputPipeline);
+        output.SetPipeline(pipeline);
         output.SetBindGroup(0, _outputGroup[0]);
         output.SetBindGroup(1, _outputGroup[1]);
         output.Draw(3);

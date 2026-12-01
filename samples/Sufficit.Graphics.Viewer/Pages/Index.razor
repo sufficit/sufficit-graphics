@@ -144,9 +144,21 @@
         _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
         if (int.TryParse(query.GetValueOrDefault("msaa"), out var samples)) _gpuOptions.SampleCount = samples;
         // dpr=<n>: the largest device pixel ratio the canvas renders at (0: the screen's own; WebGpuViewOptions.MaxPixelRatio).
-        if (float.TryParse(query.GetValueOrDefault("dpr"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dpr)) _gpuOptions.MaxPixelRatio = dpr;
+        if (float.TryParse(query.GetValueOrDefault("dpr"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dpr)) _gpuOptions.MaxPixelRatio = _gpuOptions.Mobile!.MaxPixelRatio = dpr;
         // GPU time per pass (timestamp queries when the adapter has them); gputiming=0 turns it off.
         _gpuOptions.GpuTiming = query.GetValueOrDefault("gputiming") != "0";
+        // Quality (C23): device=desktop|mobile forces the device class (WebGpuViewOptions.DeviceClass); f16=0|1 half precision
+        // on either class; dynres=0 turns dynamic resolution off, dynres=<ms> holds that frame time on either class;
+        // shadowsize=<texels> the directional shadow map size on either class. The fidelity preset renders the Render
+        // Fidelity scenario exactly: no mobile profile, no f16, no dynamic resolution.
+        if (Enum.TryParse<DeviceClass>(query.GetValueOrDefault("device"), true, out var deviceClass)) _gpuOptions.DeviceClass = deviceClass;
+        if (query.GetValueOrDefault("f16") is "0" or "1") _gpuOptions.HalfPrecision = _gpuOptions.Mobile!.HalfPrecision = query["f16"] == "1";
+        if (query.GetValueOrDefault("dynres") == "0") _gpuOptions.DynamicResolution = _gpuOptions.Mobile!.DynamicResolution = null;
+        else if (double.TryParse(query.GetValueOrDefault("dynres"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var target))
+            _gpuOptions.DynamicResolution = _gpuOptions.Mobile!.DynamicResolution = new DynamicResolution { TargetFrameTime = target };
+        if (int.TryParse(query.GetValueOrDefault("shadowsize"), out var shadowSize)) _gpuOptions.ShadowMapSize = _gpuOptions.Mobile!.ShadowMapSize = shadowSize;
+        if (query.GetValueOrDefault("msaa") is { } msaa && int.TryParse(msaa, out var mobileSamples)) _gpuOptions.Mobile!.SampleCount = mobileSamples;
+        if (query.GetValueOrDefault("preset") == "fidelity") (_gpuOptions.Mobile, _gpuOptions.HalfPrecision, _gpuOptions.DynamicResolution) = (null, false, null);
         // labels=1: GPU object labels and pass debug groups (for validation messages and capture tools).
         _gpuOptions.Labels = query.GetValueOrDefault("labels") == "1";
         // budget=<MiB>: report MemoryBudgetExceeded when the GPU memory estimate goes above it.
@@ -399,7 +411,10 @@
         var ready = !_environmentPending && gpu.EnvironmentReady ? " · IBL ready" : "";
         // "GPU n ms (pass ms, ...)": timestamp queries; tools/bench/gpu-bench.mjs reads both.
         var gpuTime = s.GpuMs is { } gpuMs ? FormattableString.Invariant($" · GPU {gpuMs:0.00} ms ({string.Join(", ", s.Passes ?? [])})") : "";
-        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{ready}");
+        // "scale n%": dynamic resolution below the canvas resolution; "quality ...": RenderQuality.Summary.
+        var scale = s.RenderScale < 1 ? FormattableString.Invariant($" · scale {s.RenderScale * 100:0}%") : "";
+        var quality = s.Quality is { } q ? $" · quality {q.Summary}" : "";
+        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{scale}{quality}{ready}");
     }
 
     private async ValueTask Frame(double seconds)

@@ -2,9 +2,12 @@
 // C# reaches these functions through [JSImport] (WorkerExecutorInterop) and the executor calls C# back through the
 // [JSExport] entry points of WorkerExports, keyed by renderer id. Byte arrays arrive as memory views that are valid only
 // during the call, so each one is copied before anything awaits.
-import { create as createExecutor } from "./sufficit-graphics-webgpu.js";
+import { create as createExecutor, adapterFacts as executorAdapterFacts } from "./sufficit-graphics-webgpu.js";
 
 const copy = (view) => view.slice();
+
+// The adapter's description and optional features as JSON ("null" without an adapter); C# decides the quality from them.
+export async function adapterFacts() { return JSON.stringify(await executorAdapterFacts()); }
 
 export async function create(canvas, optionsJson, renderer) {
   const options = JSON.parse(optionsJson);

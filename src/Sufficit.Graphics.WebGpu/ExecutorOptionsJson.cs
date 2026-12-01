@@ -27,6 +27,10 @@ internal static class ExecutorOptionsJson
             json.WriteNumber("maxPixelRatio", options.MaxPixelRatio);
             json.WriteBoolean("gpuTiming", options.GpuTiming);
             json.WriteBoolean("labels", options.Labels);
+            // Optional device features C# decided to use (RenderQualityDecision); the executor asks for those the adapter has.
+            json.WriteStartArray("features");
+            if (options.HalfPrecision) json.WriteStringValue(RenderQualityDecision.ShaderF16);
+            json.WriteEndArray();
             json.WriteStartObject("passKinds");
             foreach (var kind in Enum.GetValues<RenderPassKind>())
                 json.WriteNumber(JsonNamingPolicy.CamelCase.ConvertName(kind.ToString()), (int)kind);
@@ -58,7 +62,7 @@ internal static class ExecutorOptionsJson
             json.WriteString("tint", FrameBuilder.TintShadowFormat);
             json.WriteEndObject();
             json.WritePropertyName("shaders");
-            WriteShaders(json, WgslSources.Resolve(null, options.SampleCount));
+            WriteShaders(json, WgslSources.Resolve(null, options.SampleCount, options.HalfPrecision));
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

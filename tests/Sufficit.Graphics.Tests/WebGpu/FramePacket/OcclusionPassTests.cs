@@ -12,7 +12,7 @@ public class OcclusionPassTests
     {
         var scene = TestScenes.Box();
         var drawn = WebGpuRenderer.DrawnScene(scene, true, out _);
-        var builder = new FrameBuilder(drawn, new GpuResources(drawn, scene.Water), scene) { MobileGpu = mobile };
+        var builder = new FrameBuilder(drawn, new GpuResources(drawn, scene.Water), scene) { Quality = mobile ? RenderQualityDecision.Decide(new WebGpuViewOptions(), "arm bifrost", null) : null };
         return new PacketReader(builder.Build(new OrbitCamera { Target = Vector3.Zero, Radius = 9, Beta = 1.05f, Far = 200 }, 1.5f, lighting));
     }
 

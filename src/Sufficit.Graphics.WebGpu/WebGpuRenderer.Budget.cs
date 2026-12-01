@@ -14,11 +14,16 @@ public sealed partial class WebGpuRenderer
         if (_budget.Check(Memory, _options.MemoryBudget) is { } diagnostic) Report(diagnostic);
     }
 
-    // Records the canvas size of a frame; a new size (or the second frame after a load) triggers a budget check.
-    private void SetSize(int width, int height)
+    // Records the size of a frame: the canvas aspect for the camera and the size of the render targets (the canvas's, or
+    // the dynamic resolution's); a new target size (or the second frame after a load) triggers a budget check. Returns
+    // the render size for header words 43 and 44, (0, 0) when it is the canvas size.
+    private (int Width, int Height) SetSize(double seconds, int width, int height)
     {
-        var changed = _size != (width, height);
-        (_aspect, _size) = (height > 0 ? (float)width / height : 1, (width, height));
+        _aspect = height > 0 ? (float)width / height : 1;
+        var size = _scale.Next(seconds, width, height);
+        var changed = _size != size;
+        _size = size;
         if (changed || ++_budgetFrames == 2) CheckBudget();
+        return size == (width, height) ? default : size;
     }
 }
