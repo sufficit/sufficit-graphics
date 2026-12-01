@@ -8,7 +8,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// <see cref="DynamicResolution.MaxScale"/> down to <see cref="DynamicResolution.MinScale"/>, so render targets are only
 /// reallocated when a step changes. Hysteresis: a step down needs the smoothed frame time 15% above the target after the
 /// last change settled; a step up needs the time predicted at the larger size (scaled by the pixel ratio) 15% below it,
-/// after two seconds' worth of frames. Decisions read the median of the last <see cref="Settle"/> frame times, so a single
+/// after two seconds' worth of frames. Decisions read the mean of the last <see cref="Settle"/> frame times without the fastest and slowest tenth, so a single
 /// stall (a reallocation, a pipeline compiled on first use, a canvas reconfigured) does not move them. A step down that did
 /// not make frames at least 8% faster (a frame bound by something other than pixels) is undone and the scale stays at or
 /// above that step for a bounded back-off (C26): <see cref="BlockMs"/> of frame time, doubled for each further useless
@@ -25,8 +25,8 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed partial class RenderScale(DynamicResolution? settings)
 {
-    // Frames ignored after a change (the reallocation and the frames already in flight), then frames measured before deciding
-    // (the median of the last Settle frame times).
+    // Frames ignored after a change (the reallocation and the frames already in flight), then frames measured before deciding:
+    // a step down reads the trimmed mean of the last Settle frame times, a step up that of the last UpSettle.
     internal const int Warmup = 4, Settle = 20, UpSettle = 60;
     // Frames a scale below the canvas must hold before the canvas follows it (about three seconds at 30 fps).
     internal const int CanvasSettle = 90;
@@ -36,7 +36,7 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     private const double Down = 1.15, Up = .85, MinGain = .92, Rearm = 1.15;
     private const float Same = 1e-3f;
     private readonly int _levels = settings is null ? 0 : (int)Math.Ceiling((settings.MaxScale - settings.MinScale) / settings.Step - 1e-4);
-    private readonly FrameWindow _window = new(Settle);
+    private readonly FrameWindow _window = new(UpSettle);
     private int _level, _frames, _floor = -1, _blockedLevel = -1, _strikes, _held;
     private double _average = -1, _before = -1, _blockMs, _blockedAt;
     private float _applied = 1, _request = 1;
@@ -59,7 +59,7 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     /// <summary>The canvas scale per axis asked of the executor (header word 45; 1: the full pixel ratio).</summary>
     internal float CanvasRequest => _request;
 
-    /// <summary>The median time between frames over the last frames in milliseconds (negative before the first measurement).</summary>
+    /// <summary>The trimmed mean time between frames over the last frames in milliseconds (negative before the first measurement).</summary>
     internal double AverageMs => _average;
 
     private float ScaleOf(int level) => Math.Max(settings!.MinScale, settings.MaxScale - level * settings.Step);
@@ -97,7 +97,8 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     {
         if (ms > 0 && _floor >= 0 && (_blockMs -= Math.Min(ms, 250)) <= 0) _floor = -1;
         if (++_frames <= Warmup || ms <= 0) return;
-        _average = _window.Add(Math.Min(ms, 250));
+        _window.Add(Math.Min(ms, 250));
+        _average = _window.Mean(Settle);
         if (_frames < Warmup + Settle) return;
         var target = settings!.TargetFrameTime;
         if (_before > 0)
@@ -122,15 +123,16 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
         if (_floor >= 0 && _level == _floor && _average > _blockedAt * Rearm) (_floor, _strikes, _blockedLevel) = (-1, 0, -1);
         if (_average > target * Down && _level < _levels && (_floor < 0 || _level < _floor))
         {
-            // The time to beat: the newer half of the window too, so frames that just became slower (the median crossed
+            // The time to beat: the newer half of the window too, so frames that just became slower (the mean crossed
             // the threshold with older, faster frames still in it) do not make the step look useless.
-            _before = Math.Max(_average, _window.Median(Settle / 2));
+            _before = Math.Max(_average, _window.Mean(Settle / 2));
             Change(_level + 1);
         }
         else if (_level > 0 && _frames >= Warmup + UpSettle)
         {
+            // A step up reads the whole window (UpSettle frames): display intervals make a short window noisy.
             var ratio = ScaleOf(_level - 1) / ScaleOf(_level);
-            if (_average * ratio * ratio < target * Up)
+            if (_window.Mean(UpSettle) * ratio * ratio < target * Up)
             {
                 // Frames became fast: a later step down from here starts a fresh back-off.
                 (_strikes, _blockedLevel) = (0, -1);

@@ -24,6 +24,11 @@ internal sealed class FrameTimeModel(RenderScale scale, double fixedMs, double s
     internal int StallFrame { get; set; } = 6;
     /// <summary>Milliseconds added to every frame (a transient spike while non-zero).</summary>
     internal double ExtraMs { get; set; }
+    /// <summary>
+    /// The display's refresh interval in milliseconds (0: none). With it, the time between frames is a whole number of
+    /// intervals whose mean is the cost, as a GPU-bound browser presents (a 25 ms frame alternates 16.7 and 33.3 ms).
+    /// </summary>
+    internal double VsyncMs { get; set; }
     internal double SceneMs { get => sceneMs; set => sceneMs = value; }
     internal double FixedMs { get => fixedMs; set => fixedMs = value; }
     internal float Applied { get; private set; } = 1;
@@ -42,6 +47,11 @@ internal sealed class FrameTimeModel(RenderScale scale, double fixedMs, double s
             var s = scale.Scale;
             var ms = Cost(s, Applied) * (1 + Noise * (2 * _random.NextDouble() - 1)) + ExtraMs;
             if (++_sinceResize == StallFrame) ms += StallMs;
+            if (VsyncMs > 0)
+            {
+                var whole = Math.Floor(ms / VsyncMs);
+                ms = (whole + (_random.NextDouble() < ms / VsyncMs - whole ? 1 : 0)) * VsyncMs;
+            }
             var size = scale.Next(ms / 1000, (int)MathF.Round(800 * Applied), (int)MathF.Round(1200 * Applied), Applied);
             Frame++;
             if (size != _size || s != scale.Scale)

@@ -47,6 +47,28 @@ public class RenderScaleConvergenceTests(ITestOutputHelper output)
     [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void FramesQuantizedByTheDisplayAreJudgedByTheirMean(int seed)
+    {
+        // The phone's helmet at 60 Hz: 6 ms fixed and 72 ms of scene at the full canvas, 8 ms of output (24 ms at 0.5 once
+        // the canvas follows, presented as 16.7 and 33.3 ms intervals). A median of such intervals reads 16.7 ms when most
+        // are short and predicts 26 ms at 0.625, a step up into 34 ms frames (seen on the phone with the first C26 build);
+        // the trimmed mean predicts 37.5 ms and holds 0.5. Steps up read 60 frames: 20 such intervals are too noisy.
+        var scale = new RenderScale(Settings);
+        var model = new FrameTimeModel(scale, 6, 72, 8, .5f, seed) { VsyncMs = 1000.0 / 60, StallMs = 150, StallFrame = 5 };
+        model.Frames(600);
+        Assert.Equal(.5f, scale.Scale);
+        var seen = new List<(int Frame, float Scale)>();
+        model.Frames(5400, seen);
+        Log(seen);
+        Assert.Empty(seen);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
     public void ConvergesToTheSameScaleFromAboveAndBelow(int seed)
     {
         // From above: the full canvas is too slow; the scale steps down to 0.625 and stays.

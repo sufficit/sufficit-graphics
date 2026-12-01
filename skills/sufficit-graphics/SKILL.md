@@ -60,7 +60,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 - **Dynamic resolution.** `WebGpuViewOptions.DynamicResolution` / `MobileQuality.DynamicResolution` (`TargetFrameTime`,
   `MinScale`, `MaxScale`, `Step`): `RenderScale` (C#) measures the time between frames and steps the render scale with
   hysteresis (down at 15% over the target, up when the time predicted at the larger size is 15% under it, a step that
-  did not make frames 8% faster is undone). Decisions read the median of the last 20 frame times (C26: C23's exponential
+  did not make frames 8% faster is undone). Decisions read the mean of the last 20 frame times without the fastest and slowest two (C26: C23's exponential
   average took the first frame after a resize at full weight, so one stall there undid a useful step); an undone step
   holds the scale for a back-off of 4 s of frame time, doubled per further useless try from the same scale up to 32 s,
   lifted early when frames at the kept scale get 15% slower. `RenderScaleConvergenceTests` drive it with a synthetic
