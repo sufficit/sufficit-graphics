@@ -52,7 +52,15 @@ internal readonly record struct PacketLayout
         // Header word 45: the canvas scale the browser's dynamic resolution asks for (thousandths; 0: full). The native
         // executor ignores it: a window or an offscreen target is sized by its host (NativeRenderer is given the size).
         CanvasScaleRequest = Header > 45 ? words[45] : 0;
-        Length = GraphOffset + GraphEntries * GraphEntrySize * 4;
+        // Header words 46 to 51: GPU-culled instance sets (GpuInstanceSets); their sections follow the pass graph.
+        (CullSets, CullSetSize, CullArgs) = Header > 51 ? ((int)words[46], (int)words[47], (int)words[48]) : (0, 0, 0);
+        (InstanceCapacity, RecordCapacity, RecordRuns) = Header > 51 ? ((int)words[49], (int)words[50], (int)words[51]) : (0, 0, 0);
+        CullOffset = GraphOffset + GraphEntries * GraphEntrySize * 4;
+        ArgsOffset = CullOffset + CullSets * CullSetSize * 4;
+        RecordOffset = ArgsOffset + CullArgs * 20;
+        var end = RecordOffset;
+        for (var r = 0; r < RecordRuns; r++) end += 8 + (int)words[end / 4 + 1] * 48;
+        Length = end;
     }
 
     /// <summary>Shader features of the scene (header word 41), or-ed into every scene pipeline's <c>features</c> constant.</summary>
@@ -190,6 +198,24 @@ internal readonly record struct PacketLayout
     internal int LightOffset { get; }
     /// <inheritdoc cref="PassOffset" />
     internal int ClusterOffset { get; }
+    /// <summary>Header word 46: GPU-culled instance sets in this packet (their entries follow the pass graph).</summary>
+    internal int CullSets { get; }
+    /// <summary>Header word 47: words per set entry.</summary>
+    internal int CullSetSize { get; }
+    /// <summary>Header word 48: indirect argument records (5 words each).</summary>
+    internal int CullArgs { get; }
+    /// <summary>Header word 49: entries the instance buffer needs (the list sent, then the culling pass's regions).</summary>
+    internal int InstanceCapacity { get; }
+    /// <summary>Header word 50: records the shared instance record buffer holds (48 bytes each).</summary>
+    internal int RecordCapacity { get; }
+    /// <summary>Header word 51: record upload runs (first record, count, then the records).</summary>
+    internal int RecordRuns { get; }
+    /// <summary>Byte offsets of the set entries, the argument records and the record runs.</summary>
+    internal int CullOffset { get; }
+    /// <inheritdoc cref="CullOffset" />
+    internal int ArgsOffset { get; }
+    /// <inheritdoc cref="CullOffset" />
+    internal int RecordOffset { get; }
     /// <summary>Total bytes described by the header (equals the packet size).</summary>
     internal int Length { get; }
 }

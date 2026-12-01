@@ -93,6 +93,9 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     /// <summary>The last frame's shadow passes, drawn and reused (<see cref="SceneLighting.ShadowMapCaching"/>).</summary>
     public ShadowPassCounts ShadowPasses => _frame?.ShadowPasses ?? default;
 
+    /// <summary>Instances in sets culled on the GPU (<see cref="GpuCulling"/>), drawn or not, as <see cref="WebGpuStats.GpuCulledInstances"/>.</summary>
+    public long GpuCulledInstances => _frame?.CulledSets.Instances ?? 0;
+
     /// <summary>Creates a renderer on the default adapter.</summary>
     /// <exception cref="NativeGpuUnavailableException">No native WebGPU library or no adapter.</exception>
     public static NativeRenderer Create(NativeRendererOptions? options = null) => Create(options, null);
@@ -158,7 +161,10 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
         var resources = new GpuResources(drawn, scene.Water, WebGpuRenderer.DebugGeometryOf(Lighting.DebugView));
-        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming, Quality = Quality };
+        var frame = new FrameBuilder(drawn, resources, scene)
+        {
+            GpuTiming = _options.GpuTiming, Quality = Quality, GpuCulling = GpuCulling, GpuCullingThreshold = _options.GpuCullingThreshold,
+        };
         frame.Sync();
         _uploaded = default;
         Scoped(() => UploadPending(resources));

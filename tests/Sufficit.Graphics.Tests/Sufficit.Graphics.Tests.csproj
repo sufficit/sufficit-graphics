@@ -36,5 +36,8 @@
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/TerrainTextures.cs" Link="Demos/TerrainTextures.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/LightsDemo.cs" Link="Demos/LightsDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/LiveDemo.cs" Link="Demos/LiveDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/Mannequin.cs" Link="Demos/Mannequin.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/CrowdDemo.cs" Link="Demos/CrowdDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/MeadowDemo.cs" Link="Demos/MeadowDemo.cs" />
   </ItemGroup>
 </Project>

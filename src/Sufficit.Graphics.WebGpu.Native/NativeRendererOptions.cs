@@ -37,6 +37,13 @@ public sealed class NativeRendererOptions
     /// </summary>
     public bool HalfPrecision { get; set; }
     /// <summary>
+    /// Cull large instance sets on the GPU when the device has <c>indirect-first-instance</c>, as
+    /// <see cref="WebGpuViewOptions.GpuCulling"/> (default true); <see cref="NativeRenderer.GpuCulling"/> says whether it is in use.
+    /// </summary>
+    public bool GpuCulling { get; set; } = true;
+    /// <summary>Instance count from which an automatic node is culled on the GPU, as <see cref="WebGpuViewOptions.GpuCullingThreshold"/> (default 4096).</summary>
+    public int GpuCullingThreshold { get; set; } = 4096;
+    /// <summary>
     /// Percentage-closer filter taps of spot and point-light shadow lookups, as <see cref="WebGpuViewOptions.LocalShadowTaps"/>:
     /// 16 (the default) or 4.
     /// </summary>

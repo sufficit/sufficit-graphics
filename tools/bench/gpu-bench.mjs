@@ -4,9 +4,10 @@
 //          queries) and prints a Markdown table. Optionally clicks the centre of the canvas to check picking.
 //          --precise adds --enable-webgpu-developer-features, so Chrome does not round timestamps to 100 µs.
 // Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--seconds N] [--shots <dir>]
+//        [--only <text>] (scenarios whose name contains the text; the crowd and meadow scenarios run only when asked)
 //        (CHROME=<path> overrides /usr/bin/google-chrome; playwright-core is taken from tests/visual/node_modules,
 //        so run `npm ci --prefix tests/visual` first; DamagedHelmet needs tests/visual/fetch-models.sh <wwwroot>)
-// Last modified: 2026-11-30 (GPU time per pass)
+// Last modified: 2026-12-01 (crowd and meadow scenarios, --only)
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -31,7 +32,15 @@ const scenarios = [
   { name: "lights (104 moving lights, clustered)", query: "demo=lights" },
   { name: "lights (260 moving lights, clustered)", query: "demo=lights&count=256" },
   { name: "live (scene edited every 250 ms)", query: "demo=live", click: true },
-  { name: "DamagedHelmet", query: "model=models/DamagedHelmet.glb", model: "models/DamagedHelmet.glb", click: true }];
+  { name: "DamagedHelmet", query: "model=models/DamagedHelmet.glb", model: "models/DamagedHelmet.glb", click: true },
+  // C28: skinned characters as one crowd (instanced skinning, poses in C#) or as one node hierarchy each.
+  ...[50, 200, 500].map((n) => ({ name: `crowd ${n}`, query: `demo=crowd&count=${n}`, optional: true })),
+  ...[50, 200, 500].map((n) => ({ name: `crowd ${n} as nodes`, query: `demo=crowd&count=${n}&nodes=1`, optional: true })),
+  // C29: grass clumps culled on the GPU (compute pass, indirect draws) and, for comparison, on the CPU.
+  ...[100_000, 300_000, 1_000_000].map((n) => ({ name: `meadow ${n}`, query: `demo=meadow&count=${n}&radius=30&fov=50&elev=20&azim=40`, optional: true })),
+  { name: "meadow 1000000 with wind", query: "demo=meadow&count=1000000&wind=5&radius=30&fov=50&elev=20&azim=40", optional: true },
+  ...[100_000, 300_000].map((n) => ({ name: `meadow ${n} on the CPU`, query: `demo=meadow&count=${n}&culling=cpu&radius=30&fov=50&elev=20&azim=40`, optional: true }))];
+const only = option("--only", null);
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json",
   ".css": "text/css", ".glb": "model/gltf-binary", ".png": "image/png" };
@@ -61,6 +70,7 @@ const number = (status, pattern) => Number(status.match(pattern)?.[1] ?? NaN);
 const rows = [];
 let failed = false;
 for (const scenario of scenarios) {
+  if (only ? !scenario.name.includes(only) : scenario.optional) continue;
   if (scenario.model && !existsSync(join(root, scenario.model))) { rows.push(`| ${scenario.name} | skipped: ${scenario.model} is missing | | | | | | | | |`); continue; }
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];

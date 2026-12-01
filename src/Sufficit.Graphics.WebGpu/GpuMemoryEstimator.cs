@@ -34,6 +34,8 @@ internal sealed class GpuMemoryEstimator
             buffers += Math.Max(16, resources.MorphDeltas.Count * 4L);
         }
         if (frame is not null) buffers += (long)frame.SlotCapacity * FrameBuilder.ObjectWords * 4;
+        // GPU culling (C29): the instance records (48 bytes each) and the culling pass's regions of the instance list.
+        if (frame is not null) buffers += (long)frame.CulledSets.RecordCapacity * GpuInstanceSets.RecordWords * 4 + (long)frame.CulledSets.InstanceCapacity * 4;
         return new GpuMemory(textures, meshes, buffers, RenderTargets(width, height, samples, (int)(frame?.OcclusionScale ?? 0)), ShadowMaps(frame, cascadeSize), environment);
     }
 

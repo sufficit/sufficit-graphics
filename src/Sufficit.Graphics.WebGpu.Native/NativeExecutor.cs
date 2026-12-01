@@ -81,7 +81,9 @@ internal sealed partial class NativeExecutor : IDisposable
                 // Local lights and their clusters (C# builds both; see LightClusters).
                 FragmentStorageEntry(14), FragmentStorageEntry(15),
                 // Transmissive shadows: the tint table and layers (see TintPass).
-                FragmentStorageEntry(16)]
+                FragmentStorageEntry(16),
+                // GPU-culled instance sets: their entries and the instances' world matrices (see CullPass).
+                StorageEntry(17), StorageEntry(18)]
         });
         _envSampler = CreateSampler(FilterMode.Linear, AddressMode.ClampToEdge, AddressMode.ClampToEdge);
         _envCube = CreateTexture(1, 1, 6, Hdr, TextureUsage.TextureBinding);
@@ -98,6 +100,7 @@ internal sealed partial class NativeExecutor : IDisposable
         var shadowSampler = new SamplerDescriptor { Compare = CompareFunction.Less, MagFilter = FilterMode.Linear, MinFilter = FilterMode.Linear };
         _shadowSampler = device.CreateSampler(ref shadowSampler)!;
         _morphBuffer = CreateBuffer(16, BufferUsage.Storage | BufferUsage.CopyDst);
+        InitCulling();
         _layout1 = device.CreateBindGroupLayout(new BindGroupLayoutDescriptor
         {
             Entries = [

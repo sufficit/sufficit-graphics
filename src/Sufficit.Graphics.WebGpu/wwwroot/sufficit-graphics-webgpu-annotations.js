@@ -1,8 +1,9 @@
 // Purpose: position the annotation overlay of a WebGpuView over the canvas. C# projects every annotation and decides
 //          whether it is shown (AnnotationLayout); this module only moves the elements Blazor rendered.
 // Usage: imported by sufficit-graphics-webgpu.js. The overlay is the canvas's next sibling, marked data-sg-annotations,
-//        with one child per annotation in the order of Scene.Annotations.
-// Last modified: 2026-11-30
+//        with one child per annotation in the order of Scene.Annotations. A page whose renderer runs in a worker imports
+//        receiveAnnotations() and gives it the Worker (or MessagePort), the canvas element and an overlay element.
+// Last modified: 2026-12-01 (receiveAnnotations for a renderer in a worker)
 
 // Visibility codes of AnnotationVisibility, in order.
 const states = ["visible", "offscreen", "facing-away", "occluded"];
@@ -40,4 +41,37 @@ export function placeAnnotations(canvas, layer, data) {
     element.style.opacity = visible ? "1" : "var(--sg-annotation-hidden-opacity, 0)";
     element.style.pointerEvents = visible ? "auto" : "none";
   }
+}
+
+// One label per annotation name when the page gives no create option: plain text, styled by the page (.sg-annotation).
+function defaultLabel(name) {
+  const element = document.createElement("div");
+  element.className = "sg-annotation";
+  element.textContent = name;
+  return element;
+}
+
+// Page side of a renderer in a worker (WebGpuRenderer.SendAnnotations): listens on source (the Worker or a MessagePort)
+// for the names and placements the worker posts, keeps one child of layer per annotation (create(name, index) builds it;
+// default: a div.sg-annotation with the name) and positions them over canvas as the main-thread overlay does. Placements
+// of an older list version are ignored. layer must share the canvas's offset parent. Returns a function that stops
+// listening.
+export function receiveAnnotations(source, canvas, layer, { create = defaultLabel, renderer = null } = {}) {
+  Object.assign(layer.style, { position: "absolute", left: "0px", top: "0px", width: "0px", height: "0px", overflow: "hidden", pointerEvents: "none" });
+  let version = null;
+  const handler = (event) => {
+    const message = event.data;
+    if (!message || typeof message !== "object" || (renderer !== null && message.renderer !== renderer)) return;
+    if (message.sufficitGraphics === "annotation-names") {
+      layer.replaceChildren(...message.names.map((name, index) => {
+        const element = create(name, index);
+        Object.assign(element.style, { position: "absolute", left: "0px", top: "0px", visibility: "hidden" });
+        return element;
+      }));
+      layer._sgBox = null;
+      version = message.version;
+    } else if (message.sufficitGraphics === "annotations" && message.version === version) placeAnnotations(canvas, layer, message.data);
+  };
+  source.addEventListener("message", handler);
+  return () => source.removeEventListener("message", handler);
 }

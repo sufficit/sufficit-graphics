@@ -70,5 +70,14 @@ public sealed class WebGpuViewOptions
     /// <summary>Dynamic resolution on desktop-class GPUs (null, the default: always the canvas resolution). See <see cref="Sufficit.Graphics.WebGpu.DynamicResolution"/>.</summary>
     public DynamicResolution? DynamicResolution { get; set; }
 
+    /// <summary>
+    /// Cull large instance sets (<see cref="NodeInstances"/> with at least <see cref="GpuCullingThreshold"/> instances, or
+    /// <see cref="InstanceCulling.Gpu"/>) in a compute pass with indirect draws, when the adapter has
+    /// <c>indirect-first-instance</c> (default true). Otherwise, and for small sets, every instance is culled and batched in C#.
+    /// </summary>
+    public bool GpuCulling { get; set; } = true;
+    /// <summary>Instance count from which an <see cref="InstanceCulling.Automatic"/> node is culled on the GPU (default 4096).</summary>
+    public int GpuCullingThreshold { get; set; } = 4096;
+
     internal WebGpuViewOptions Clone() => (WebGpuViewOptions)MemberwiseClone();
 }

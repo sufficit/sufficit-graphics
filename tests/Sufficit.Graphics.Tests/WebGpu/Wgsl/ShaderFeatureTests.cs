@@ -69,7 +69,7 @@ public class ShaderFeatureTests
         Assert.Equal((uint)(ShaderFeatures.LocalLights | ShaderFeatures.LocalShadows), LikelyWord(box, new SceneLighting()));
         Assert.Equal((uint)ShaderFeatures.LocalLights, LikelyWord(box, new SceneLighting { Shadows = false }));
         Assert.Equal((uint)ShaderFeatures.LocalLights, LikelyWord(box, new SceneLighting { PointShadows = 0 }));
-        Assert.Equal(46, FrameBuilder.HeaderWords);
+        Assert.Equal(52, FrameBuilder.HeaderWords);
     }
 
     [Fact]

@@ -11,6 +11,9 @@ namespace Sufficit.Graphics.WebGpu;
 [SupportedOSPlatform("browser")]
 internal sealed class WorkerExecutorChannel(JSObject api) : ExecutorChannel
 {
+    /// <summary>Posts the annotation placements of every frame to <paramref name="target"/> (see <see cref="WebGpuRenderer.SendAnnotations"/>).</summary>
+    internal void AnnotationTarget(JSObject? target) => WorkerExecutorInterop.AnnotationTarget(api, target);
+
 
     internal override ValueTask CreateTextureAsync(int id, byte[] data, string mime, bool srgb, int wrapS, int wrapT,
         bool nearest, string? label, int width, int height) =>

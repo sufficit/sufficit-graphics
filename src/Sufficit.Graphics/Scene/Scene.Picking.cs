@@ -7,7 +7,8 @@ public sealed partial class Scene
 {
     /// <summary>
     /// Closest visible triangle along <paramref name="ray"/>, or null. Each primitive is rejected by its bounds first.
-    /// Skinned meshes are tested in their current pose (deformed on the CPU); morph targets are ignored. Back faces are
+    /// Skinned meshes are tested in their current pose (deformed on the CPU; a crowd instance in its own palette,
+    /// <see cref="NodeInstances.Poses"/>); morph targets are ignored. Hidden instances are skipped. Back faces are
     /// skipped unless the material is double sided, as when drawing. Each instance of a node with
     /// <see cref="Node.Instances"/> is tested; <see cref="RayHit.Instance"/> names the one that was hit.
     /// </summary>
@@ -32,7 +33,10 @@ public sealed partial class Scene
         {
             var nodeWorld = node.WorldMatrix;
             if (node.Instances is { } instances)
-                for (var i = 0; i < instances.Count; i++) RaycastMesh(node, mesh, i, instances.Matrix(i) * nodeWorld, ray, ref limit, ref best);
+            {
+                for (var i = 0; i < instances.Count; i++)
+                    if (instances.IsVisible(i)) RaycastMesh(node, mesh, i, instances.Matrix(i) * nodeWorld, ray, ref limit, ref best);
+            }
             else RaycastMesh(node, mesh, -1, nodeWorld, ray, ref limit, ref best);
         }
         foreach (var child in node.Children) Raycast(child, ray, ref limit, filter, ref best);
@@ -51,7 +55,13 @@ public sealed partial class Scene
             var positions = primitive.Positions;
             if (node.Skin is { Joints.Count: > 0 } skin && primitive.Joints is not null && primitive.Weights is not null)
             {
-                if (joints is null) skin.ComputeJointMatrices(node, joints = new Matrix4x4[skin.Joints.Count]);
+                // A crowd's instance has its own palette (NodeInstances.Poses); otherwise the skin's joint nodes pose it.
+                if (joints is null)
+                {
+                    joints = new Matrix4x4[skin.Joints.Count];
+                    if (instance >= 0 && node.Instances?.Poses is { } poses && poses.JointCount == joints.Length) poses.Palette(instance).CopyTo(joints);
+                    else skin.ComputeJointMatrices(node, joints);
+                }
                 Skin.Deform(primitive, joints, positions = new Vector3[primitive.VertexCount]);
             }
             if (!local.Intersects(BoundingBox.FromPoints(positions), out var entry) || entry > limit) continue;

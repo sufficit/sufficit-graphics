@@ -53,10 +53,18 @@
         <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" OnDiagnostic="Diagnosed"
                     OnAnnotationClick="AnnotationClicked">
             <AnnotationTemplate Context="note">
+                @if (_crowd is not null)
+                {
+                    @* demo=crowd&names=1: a name label per character, placed by C# (AnnotationLayout). *@
+                    <span class="crowd-name">@note.Name</span>
+                }
+                else
+                {
                 <button class="hotspot @(ReferenceEquals(note, _note) ? "open" : null)" title="@note.Name">
                     <span class="dot">@(_scene!.Annotations.IndexOf(note) + 1)</span>
                     @if (ReferenceEquals(note, _note)) { <span class="label">@note.Name</span> }
                 </button>
+                }
             </AnnotationTemplate>
         </WebGpuView>
         @if (_query.ContainsKey("stats"))
@@ -120,6 +128,7 @@
     }
 
     private LiveDemo? _live;
+    private CrowdDemo? _crowd;
     private LightsDemo? _lights;
     private double _statusClock;
     private int _clipIndex;
@@ -200,6 +209,29 @@
             _status = $"lights: {_lights.Lights} lights";
             query.TryAdd("envint", "0.05");
             _query = query;
+            ApplyWeather(_scene, query);
+            return;
+        }
+        if (query.GetValueOrDefault("demo") == "meadow")
+        {
+            // demo=meadow&count=<n>: grass clumps culled on the GPU (C29) and trees; culling=cpu|gpu forces where.
+            _demo = null;
+            var clumps = int.TryParse(query.GetValueOrDefault("count"), out var n) ? n : 200_000;
+            var where = Enum.TryParse<InstanceCulling>(query.GetValueOrDefault("culling"), true, out var forced) ? forced : InstanceCulling.Automatic;
+            _scene = MeadowDemo.Create(clumps, where);
+            _status = $"meadow: {clumps:N0} grass clumps, {_scene.Nodes[1].Instances!.Count:N0} trees";
+            ApplyWeather(_scene, query);
+            return;
+        }
+        if (query.GetValueOrDefault("demo") == "crowd")
+        {
+            // demo=crowd&count=<n>: skinned characters as one SkinnedCrowd (C28); nodes=1 one node hierarchy per character
+            // instead (for comparison); names=1 a name label per character.
+            _demo = null;
+            _crowd = new CrowdDemo(int.TryParse(query.GetValueOrDefault("count"), out var characters) ? characters : 200,
+                query.GetValueOrDefault("nodes") == "1", query.GetValueOrDefault("names") == "1");
+            _scene = _crowd.Scene;
+            _status = $"crowd: {_crowd.Count} characters" + (_crowd.Crowd is null ? " as nodes" : "");
             ApplyWeather(_scene, query);
             return;
         }
@@ -458,6 +490,8 @@
         if (s.ShadowPasses.Total > 0) quality = $" · shadow maps {s.ShadowPasses}" + quality;
         // "sky n env, x ms": environments generated from the procedural sky and the C# time of the last one (C27).
         if (s.SkyEnvironments > 0) quality = FormattableString.Invariant($" · sky {_gpu?.Lighting.Sky?.TimeOfDay:0.00} h, {s.SkyEnvironments} env, {s.SkyGenerationMs:0.0} ms") + quality;
+        // "n GPU-culled": instances in sets culled by the compute pass (C29), drawn or not.
+        if (s.GpuCulledInstances > 0) quality = $" · {s.GpuCulledInstances:N0} GPU-culled" + quality;
         return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{scale}{quality}{ready}");
     }
 
@@ -469,6 +503,12 @@
         if (_live is not null) { _live.Update(seconds); _status = $"live: {_live.Added} shapes added, {_live.Scene.Nodes.Count - 1} alive"; }
         if (_lights is not null && !_query.ContainsKey("still")) _lights.Update(seconds);
         if (_dayLength > 0 && _gpu?.Lighting.Sky is { } sky) sky.TimeOfDay = (float)((sky.TimeOfDay + 24 * seconds / _dayLength) % 24);
+        if (_crowd is not null && _gpu is not null && !_query.ContainsKey("still"))
+        {
+            var camera = _gpu.Camera;
+            _crowd.Update(seconds, camera.Position, camera.View * camera.Projection(_gpu.Aspect));
+            if (_crowd.Crowd is { } crowd) _status = $"crowd: {_crowd.Count} characters, {crowd.Evaluated} poses evaluated, {crowd.InView} in view";
+        }
         if (_demo is not null) _demo.Update(seconds);
         else if (_scene is { Animations.Count: > 0 }) _player.Update((float)seconds);
 

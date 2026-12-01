@@ -110,10 +110,10 @@ public class RenderQualityTests
     [Fact]
     public void TheWorkerHostGetsTheFeaturesAndTheModuleOfTheDecision()
     {
-        using var on = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(new WebGpuViewOptions { HalfPrecision = true }, 1));
+        using var on = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(new WebGpuViewOptions { HalfPrecision = true, GpuCulling = false }, 1));
         Assert.Equal(["shader-f16"], on.RootElement.GetProperty("features").EnumerateArray().Select(e => e.GetString()));
         Assert.StartsWith("enable f16;", on.RootElement.GetProperty("shaders").GetProperty("scene").GetString(), StringComparison.Ordinal);
-        using var off = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(new WebGpuViewOptions(), 1));
+        using var off = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(new WebGpuViewOptions { GpuCulling = false }, 1));
         Assert.Empty(off.RootElement.GetProperty("features").EnumerateArray());
         Assert.DoesNotContain("enable f16", off.RootElement.GetProperty("shaders").GetProperty("scene").GetString(), StringComparison.Ordinal);
     }
@@ -126,5 +126,26 @@ public class RenderQualityTests
         Assert.Equal(["shader-f16", "timestamp-query"], facts.Features!);
         Assert.Null(WebGpuRenderer.ParseAdapterFacts("null"));
         Assert.Null(WebGpuRenderer.ParseAdapterFacts(null));
+    }
+
+    // C29: GPU culling needs the adapter's indirect-first-instance; without it (or when turned off) every instance stays on
+    // the CPU path, and the executor does not ask for the feature.
+    [Fact]
+    public void GpuCullingNeedsIndirectFirstInstance()
+    {
+        var options = new WebGpuViewOptions();
+        var with = RenderQualityDecision.Decide(options, "amd rdna-2", ["indirect-first-instance", "timestamp-query"]);
+        Assert.True(with.GpuCulling);
+        Assert.EndsWith(", GPU culling", with.Summary, StringComparison.Ordinal);
+        Assert.False(RenderQualityDecision.Decide(options, "amd rdna-2", ["timestamp-query"]).GpuCulling);
+        Assert.False(RenderQualityDecision.Decide(new WebGpuViewOptions { GpuCulling = false }, "amd rdna-2", ["indirect-first-instance"]).GpuCulling);
+        Assert.True(RenderQualityDecision.Decide(options, "arm bifrost", ["indirect-first-instance"]).GpuCulling);   // mobile too
+        var applied = RenderQualityDecision.Apply(options, RenderQualityDecision.Decide(options, "amd", []));
+        using var json = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(applied, 1));
+        Assert.Empty(json.RootElement.GetProperty("features").EnumerateArray());
+        applied = RenderQualityDecision.Apply(options, with);
+        using var asked = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(applied, 1));
+        Assert.Equal(["indirect-first-instance"], asked.RootElement.GetProperty("features").EnumerateArray().Select(e => e.GetString()));
+        Assert.Contains("@compute", asked.RootElement.GetProperty("shaders").GetProperty("cull").GetString(), StringComparison.Ordinal);
     }
 }

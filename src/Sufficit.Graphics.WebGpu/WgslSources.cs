@@ -5,13 +5,14 @@ namespace Sufficit.Graphics.WebGpu;
 /// directory, edit the files and hand them back to <see cref="WebGpuRenderer.ReloadShadersAsync"/> or
 /// <c>NativeRenderer.ReloadShaders</c> without restarting. Names: <c>scene</c> (vertex, PBR fragment, shadows), <c>output</c>
 /// (tone mapping, fog, SSAO upsampling, bloom composite), <c>mipmap</c>, <c>equirect</c> and <c>prefilter</c> (environment),
-/// <c>water</c>, <c>rain</c>, <c>bloom</c> and <c>occlusion</c> (the ambient occlusion pass). A development aid: overrides replace C#'s sources as they are, so they must
+/// <c>water</c>, <c>rain</c>, <c>bloom</c>, <c>occlusion</c> (the ambient occlusion pass) and <c>cull</c> (the GPU culling
+/// compute pass of large instance sets). A development aid: overrides replace C#'s sources as they are, so they must
 /// keep the bindings and entry points the executors use.
 /// </summary>
 public static class WgslSources
 {
     /// <summary>The module names, in the order the executors create them.</summary>
-    public static IReadOnlyList<string> Names { get; } = ["scene", "mipmap", "output", "equirect", "prefilter", "water", "rain", "bloom", "occlusion"];
+    public static IReadOnlyList<string> Names { get; } = ["scene", "mipmap", "output", "equirect", "prefilter", "water", "rain", "bloom", "occlusion", "cull"];
 
     /// <summary>The file extension of exported modules, <c>.wgsl</c>.</summary>
     public const string FileExtension = ".wgsl";
@@ -44,6 +45,7 @@ public static class WgslSources
         "rain" => WgslShaders.Rain,
         "bloom" => WgslShaders.Bloom,
         "occlusion" => WgslShaders.OcclusionPass(sampleCount > 1),
+        "cull" => WgslShaders.Cull,
         _ => throw new ArgumentException($"Unknown WGSL module '{name}'; the names are {string.Join(", ", Names)}.", nameof(name))
     };
 

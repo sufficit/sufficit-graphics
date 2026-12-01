@@ -14,11 +14,15 @@ internal sealed class DrawBatcher(PartTable table)
     private readonly List<DrawItem> _sorted = [];
     private readonly List<(int Start, int Count)> _runs = [];
 
-    /// <summary>Instances drawn by the opaque and blended draws of the frame, counted from the draw list.</summary>
+    /// <summary>
+    /// Instances drawn by the opaque and blended draws of the frame, counted from the draw list (indirect draws of GPU-culled
+    /// sets are counted on the GPU only and left out).
+    /// </summary>
     internal static int InstancesDrawn(List<uint> draws)
     {
         var drawn = 0;
-        for (var d = 0; d < draws.Count; d += FrameBuilder.DrawWords) drawn += (int)draws[d + 4];
+        for (var d = 0; d < draws.Count; d += FrameBuilder.DrawWords)
+            if (draws[d + 4] != GpuInstanceSets.Indirect) drawn += (int)draws[d + 4];
         return drawn;
     }
 

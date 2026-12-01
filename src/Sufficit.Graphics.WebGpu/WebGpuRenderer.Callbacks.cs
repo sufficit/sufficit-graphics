@@ -84,6 +84,13 @@ public sealed partial class WebGpuRenderer
         [JSInvokable]
         public double[] OnAnnotations() => Owner?.LayoutAnnotations().ToArray() ?? [0];
 
+        /// <summary>
+        /// The annotation names as a JSON array, asked for when the version at the end of the placements changed (a host
+        /// that builds its own label elements, such as the page of a renderer in a worker).
+        /// </summary>
+        [JSInvokable]
+        public string OnAnnotationNames() => Owner?.AnnotationNames() ?? "[]";
+
         /// <summary>Wheel delta.</summary>
         [JSInvokable]
         public void OnWheel(double delta) => Owner?.Camera.Zoom((float)delta);

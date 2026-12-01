@@ -27,12 +27,14 @@ internal sealed class PartTable
     /// and pose do not move. Slots are requested here, which also marks them alive for the sweep that follows a structure
     /// change.
     /// </summary>
-    internal void Rebuild(FrameScene scene, GpuResources resources, ObjectSlots slots)
+    internal void Rebuild(FrameScene scene, GpuResources resources, ObjectSlots slots, GpuInstanceSets? gpu = null)
     {
         var parts = new List<DrawItem>();
         var seen = new HashSet<(Node, MeshPrimitive, int)>();
         foreach (var node in scene.MeshNodes)
         {
+            // Instances culled on the GPU have no draw items (GpuInstanceSets draws them).
+            if (gpu?.Contains(node) == true) continue;
             var root = node;
             while (root.Parent is not null) root = root.Parent;
             var nodeIndex = scene.IndexOf(node);

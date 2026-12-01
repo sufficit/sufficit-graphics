@@ -208,7 +208,7 @@ ray-traced occlusion in deep creases (SciFiHelmet). Per-scenario numbers are in
 [FIDELITY-RESULTS.md](docs/FIDELITY-RESULTS.md); the method is in the
 [renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md).
 
-Viewer query options: `demo=live` (a scene edited four times a second; click a shape to pick it), `demo=forest&count=N` (instancing and culling stress test), `demo=lake` (water, `calm=1` for
+Viewer query options: `demo=live` (a scene edited four times a second; click a shape to pick it), `demo=forest&count=N` (instancing and culling stress test), `demo=crowd&count=N` (skinned characters as one `SkinnedCrowd`; `nodes=1` one node hierarchy each, `names=1` a name label each), `demo=lake` (water, `calm=1` for
 a mirror), `demo=night` (fog, spot and point lights), `wind=`, `winddir=`, `rain=`, `fog=`, `envint=`, `elev=`, `azim=`, `preset=fidelity`, `env=<url.hdr>` or `env=none`,
 `skybox=1`, `tonemap=none|agx|aces`, `exposure=`, `envrot=` (degrees), `bg=r,g,b` (background, 0..1),
 `embed=1` (canvas only), `still=1` (rest pose), `debug=<DebugView>` (for example `basecolor`, `roughness`,
@@ -256,7 +256,7 @@ Telemetry and debugging, in the browser and natively:
 | | WebGPU renderer |
 |---|---|
 | Shaders and lighting | WGSL in C#, glTF reference BRDF |
-| Skinning | Joint matrices computed in C#, applied on the GPU |
+| Skinning | Joint matrices computed in C#, applied on the GPU; crowds (`SkinnedCrowd`): one instanced draw per mesh and material for many characters, a joint palette per instance (`NodeInstances.Poses`), poses evaluated in C# less often far away and outside the view, simpler meshes by distance |
 | Browsers | WebGPU (Chrome, Edge, Safari 26, Firefox 141+) |
 | Image-based lighting | Split-sum IBL with GGX prefilter on the GPU, diffuse from the roughness-1 prefiltered mip, multiple-scattering compensation; `.hdr` environments or the built-in neutral studio; optional skybox |
 | Output | Linear HDR target (MSAA), specular anti-aliasing, alpha-to-coverage, SSAO (its own pass, at half resolution on mobile GPUs), bloom, output pass with PBR Neutral, AgX or ACES and the exact sRGB curve |
@@ -266,7 +266,7 @@ Telemetry and debugging, in the browser and natively:
 | Light effects | Cascaded sun shadows (up to 4, texel-snapped), shadows for the strongest spot (up to 8) and point lights (up to 4, cube maps) with Poisson filtering, alpha-tested shadow casters, volumetric fog with light cones and point-light halos |
 | Throughput | Frustum culling in C# (camera, light and mirror), automatic instancing and `EXT_mesh_gpu_instancing`, delta packets (only changed objects are sent), synchronous zero-copy frames on WebAssembly, a frame builder that allocates nothing on steady frames, live scene updates, WASM AOT viewer, per-frame C#/JS timings |
 | Materials | Metallic-roughness plus `KHR_materials_ior`, `specular`, `clearcoat`, `sheen`, `transmission`, `volume`, `iridescence`, `anisotropy`, `dispersion`, `diffuse_transmission`, `unlit`, `emissive_strength`, with their textures; `pbrSpecularGlossiness` converted on load; `texCoord` and `KHR_texture_transform` on every slot, two UV sets |
-| Configurators | `KHR_materials_variants`: every variant's materials stay resident and switching only changes material ids (no geometry upload, no object resent, nothing allocated on later frames). Annotations (hotspots): `scene.Annotations` anchored to nodes, projected in C# each frame, hidden by a facing test and an occlusion test against the C# scene spread over frames, rendered as HTML over the canvas through `<WebGpuView AnnotationTemplate>` with click events |
+| Configurators | `KHR_materials_variants`: every variant's materials stay resident and switching only changes material ids (no geometry upload, no object resent, nothing allocated on later frames). Annotations (hotspots): `scene.Annotations` anchored to nodes, projected in C# each frame, hidden by a facing test and an occlusion test against the C# scene spread over frames, rendered as HTML over the canvas through `<WebGpuView AnnotationTemplate>` with click events; a renderer in a worker posts the placements to its page (`SendAnnotations`, page side `receiveAnnotations`) |
 | Missing | cube and array KTX2, render bundles, GPU culling |
 
 Third-party code: the WebGPU package ships the Basis Universal transcoder (Apache-2.0), unmodified;

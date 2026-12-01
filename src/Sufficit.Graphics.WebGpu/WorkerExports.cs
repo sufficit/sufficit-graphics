@@ -47,5 +47,8 @@ internal static partial class WorkerExports
     [return: JSMarshalAs<JSType.Array<JSType.Number>>]
     internal static double[] Annotations(int renderer) => WebGpuRenderer.Find(renderer)?.FrameCallbacks.OnAnnotations() ?? [0];
 
+    [JSExport]
+    internal static string AnnotationNames(int renderer) => WebGpuRenderer.Find(renderer)?.FrameCallbacks.OnAnnotationNames() ?? "[]";
+
     internal static void Forget(int renderer) => Packets.Remove(renderer);
 }

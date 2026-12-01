@@ -29,4 +29,6 @@ public enum RenderPassKind
     Output = 9,
     /// <summary>Screen-space ambient occlusion from the depth buffer, at full or reduced resolution (<see cref="AmbientOcclusionQuality"/>).</summary>
     AmbientOcclusion = 10,
+    /// <summary>The compute pass that culls large instance sets on the GPU and writes their indirect draw arguments (C29).</summary>
+    Culling = 11,
 }

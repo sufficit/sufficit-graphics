@@ -44,7 +44,8 @@ internal sealed partial class NativeExecutor
             var mesh = _meshes[m]!;
             for (var slot = 0; slot < mesh.Vertex.Length; slot++) pass.SetVertexBuffer((uint)slot, mesh.Vertex[slot]);
             pass.SetIndexBuffer(mesh.Index, IndexFormat.Uint32);
-            pass.DrawIndexed(mesh.IndexCount, instances, 0, 0, first);
+            if (instances == GpuInstanceSets.Indirect) pass.DrawIndexedIndirect(_argsBuffer, first * ArgsBytes);
+            else pass.DrawIndexed(mesh.IndexCount, instances, 0, 0, first);
         }
     }
 
@@ -64,7 +65,9 @@ internal sealed partial class NativeExecutor
                 pass.SetIndexBuffer(mesh.Index, IndexFormat.Uint32);
                 meshId = m;
             }
-            pass.DrawIndexed(mesh.IndexCount, instances, 0, 0, first);
+            // A GPU-culled set (instance count 0xFFFFFFFF): its argument record holds what the culling pass counted.
+            if (instances == GpuInstanceSets.Indirect) pass.DrawIndexedIndirect(_argsBuffer, first * ArgsBytes);
+            else pass.DrawIndexed(mesh.IndexCount, instances, 0, 0, first);
         }
     }
 }

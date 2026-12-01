@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.7.0"
+  version: "1.8.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -96,6 +96,28 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   `EXT_mesh_gpu_instancing`) instead of a node per copy: the parts batch into the same instanced draws, a still set costs
   a depth per instance per frame, `instances.Set(i, ...)` resends only that instance, and `RayHit.Instance` /
   `Annotation.Instance` name the copy. Replacing `Instances` (or changing its count) rebuilds the part table.
+- **Crowds of skinned characters (C28).** `new SkinnedCrowd(template, count, clips)` takes a node with a mesh and a
+  skin (as read from glTF) and the clips that animate its joint nodes; add `crowd.Root` to the scene, then
+  `Place(i, position, rotation)`, `Play(i, clip, time, speed)` and once per frame
+  `Update(dt, camera.Position, camera.View * camera.Projection(renderer.Aspect))`. Every character sharing a mesh and
+  material is one instanced draw with its own joint palette (`NodeInstances.Poses`, `InstancePoses`: mesh-space joint
+  matrices, packed character after character into the frame's joints); poses are evaluated in C# straight into the
+  palettes, every frame up close and every 2, 4, 8 frames past `CrowdLod.Distances` (15, 30, 60 m) and every
+  `OutOfViewInterval` (8) frames outside the view; `AddLevel(simplerMesh, fromDistance)` swaps meshes by distance
+  (`NodeInstances.SetVisible` per instance). `Evaluated` and `InView` report the last update; steady frames allocate
+  nothing. Picking tests each character in its own pose. Cost: the palettes of every visible character travel in each
+  packet (64 bytes per joint), so 500 twelve-joint characters send about 380 KiB per frame. Viewer: `demo=crowd&count=`
+  (`nodes=1` for one node hierarchy per character, `names=1` for labels).
+- **Labels in a worker (C28).** A renderer created on an `OffscreenCanvas` (`CreateAsync(JSObject, ...)`) has no DOM, so
+  it posts the annotation placements to the page: call `renderer.SendAnnotations()` (or pass a `MessagePort`). The
+  executor posts `{ sufficitGraphics: "annotation-names", renderer, version, names }` when the list or a name changes and
+  `{ sufficitGraphics: "annotations", renderer, version, data }` when a placement changes (`data`: count, then x, y in
+  0..1 of the canvas, depth and `AnnotationVisibility` per annotation, then the version; `AnnotationBuffer`). On the page,
+  `import { receiveAnnotations } from "./_content/Sufficit.Graphics.WebGpu/sufficit-graphics-webgpu-annotations.js"` and
+  `receiveAnnotations(worker, canvasElement, overlayElement, { create: (name, index) => element })` builds the labels and
+  moves them as `WebGpuView` does (the overlay must share the canvas's offset parent; style `.sg-annotation` for the
+  default labels). Labels are HTML on purpose: crisp text in any script, CSS, accessibility, clicks, and no font or
+  glyph atlas in the GPU path or the native executor.
 - **FBX and USD.** Use `Sufficit.Graphics.Formats.Blender` or `sufficit-graphics convert`; it needs Blender 4.2 or
   later on the machine.
 

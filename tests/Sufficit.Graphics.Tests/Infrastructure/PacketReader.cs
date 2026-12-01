@@ -27,6 +27,18 @@ internal sealed class PacketReader
 
     internal float[] Words { get; }
 
+    /// <summary>First word of the joint matrices (16 words each, header word 3 of them).</summary>
+    internal int JointsOffset => WeightsOffset - Header(3) * 16;
+
+    /// <summary>Joint matrix <paramref name="index"/> of the packet.</summary>
+    internal System.Numerics.Matrix4x4 Joint(int index)
+    {
+        var o = JointsOffset + index * 16;
+        var w = Words;
+        return new(w[o], w[o + 1], w[o + 2], w[o + 3], w[o + 4], w[o + 5], w[o + 6], w[o + 7], w[o + 8], w[o + 9], w[o + 10], w[o + 11],
+            w[o + 12], w[o + 13], w[o + 14], w[o + 15]);
+    }
+
     /// <summary>Shadow passes: cascades, spot lights and point-light faces.</summary>
     internal int ShadowPasses => (int)U(21) + (int)U(27) + (int)U(23);
 

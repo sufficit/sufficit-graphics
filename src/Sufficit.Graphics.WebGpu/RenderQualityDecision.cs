@@ -10,6 +10,9 @@ internal static class RenderQualityDecision
     /// <summary>The WebGPU feature half precision needs.</summary>
     internal const string ShaderF16 = "shader-f16";
 
+    /// <summary>The WebGPU feature GPU culling needs (indirect draws that start at a region of the instance list).</summary>
+    internal const string IndirectFirstInstance = "indirect-first-instance";
+
     /// <summary>Desktop bloom mip levels (header word 22 when bloom is on).</summary>
     internal const int DesktopBloomMips = 6;
 
@@ -18,6 +21,7 @@ internal static class RenderQualityDecision
         var mobileClass = options.DeviceClass == DeviceClass.Mobile
             || (options.DeviceClass == DeviceClass.Automatic && OcclusionSettings.IsMobileAdapter(adapter));
         var f16 = features is not null && features.Contains(ShaderF16);
+        var culling = options.GpuCulling && features is not null && features.Contains(IndirectFirstInstance);
         if (mobileClass && options.Mobile is { } m)
             return new RenderQuality(DeviceClass.Mobile, m.SampleCount == 1 ? 1 : 4, Math.Max(16, m.ShadowMapSize), Math.Clamp(m.MaxShadowCascades, 1, CascadeShadows.MaxCascades),
                 Math.Clamp(m.BloomMips, 1, DesktopBloomMips), m.MaxPixelRatio, Concrete(m.AmbientOcclusion, AmbientOcclusionQuality.Medium),
@@ -29,12 +33,14 @@ internal static class RenderQualityDecision
                 MaxPointShadowMapSize = m.PointShadowMapSize > 0 ? Math.Max(16, m.PointShadowMapSize) : 0,
                 LocalShadowTaps = WgslShaders.LocalShadowTaps(m.LocalShadowTaps),
                 MaxLightsPerPixel = Math.Clamp(m.MaxLightsPerPixel, 0, LightClusters.MaxPerCluster),
+                GpuCulling = culling,
             };
         return new RenderQuality(mobileClass ? DeviceClass.Mobile : DeviceClass.Desktop, options.SampleCount == 1 ? 1 : 4, options.ShadowMapSize,
             CascadeShadows.MaxCascades, DesktopBloomMips, options.MaxPixelRatio,
             mobileClass ? AmbientOcclusionQuality.Medium : AmbientOcclusionQuality.High, options.HalfPrecision && f16, Valid(options.DynamicResolution))
         {
             LocalShadowTaps = WgslShaders.LocalShadowTaps(options.LocalShadowTaps),
+            GpuCulling = culling,
         };
     }
 
@@ -42,12 +48,21 @@ internal static class RenderQualityDecision
     /// The native renderer's quality: its options as they are (it renders at the size it is given, without a mobile
     /// profile or dynamic resolution), and automatic ambient occlusion by device class.
     /// </summary>
-    internal static RenderQuality Native(string adapter, int sampleCount, int shadowMapSize, bool halfPrecision)
+    internal static RenderQuality Native(string adapter, int sampleCount, int shadowMapSize, bool halfPrecision, bool gpuCulling = false)
     {
         var mobile = OcclusionSettings.IsMobileAdapter(adapter);
         return new RenderQuality(mobile ? DeviceClass.Mobile : DeviceClass.Desktop, sampleCount == 1 ? 1 : 4, shadowMapSize, CascadeShadows.MaxCascades,
-            DesktopBloomMips, 0, mobile ? AmbientOcclusionQuality.Medium : AmbientOcclusionQuality.High, halfPrecision, null);
+            DesktopBloomMips, 0, mobile ? AmbientOcclusionQuality.Medium : AmbientOcclusionQuality.High, halfPrecision, null) { GpuCulling = gpuCulling };
     }
+
+    /// <summary>The optional device features the executor asks for, as C# decided them (the adapter has each one).</summary>
+    internal static string[] Features(WebGpuViewOptions applied) => (applied.HalfPrecision, applied.GpuCulling) switch
+    {
+        (true, true) => [ShaderF16, IndirectFirstInstance],
+        (true, false) => [ShaderF16],
+        (false, true) => [IndirectFirstInstance],
+        _ => [],
+    };
 
     /// <summary>The options the executor is created with: <paramref name="options"/> with the quality's values in place.</summary>
     internal static WebGpuViewOptions Apply(WebGpuViewOptions options, RenderQuality quality)
@@ -59,6 +74,7 @@ internal static class RenderQualityDecision
         applied.HalfPrecision = quality.HalfPrecision;
         applied.DynamicResolution = quality.DynamicResolution;
         applied.LocalShadowTaps = quality.LocalShadowTaps;
+        applied.GpuCulling = quality.GpuCulling;
         return applied;
     }
 

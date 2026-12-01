@@ -8,7 +8,7 @@ internal static partial class WgslShaders
         @group(2) @binding(0) var<uniform> shadowPass: mat4x4f;
 
         @vertex fn vsShadow(v: VIn) -> @builtin(position) vec4f {
-          return shadowPass * deform(v, objects[instances[v.instance]])[0];
+          return shadowPass * deform(v, instanceObject(v.instance))[0];
         }
 
         // Shadow pass for alpha-masked casters: cut the silhouette with the base colour alpha.
@@ -16,7 +16,7 @@ internal static partial class WgslShaders
 
         @vertex fn vsShadowMasked(v: VIn) -> MaskedShadowOut {
           var out: MaskedShadowOut;
-          out.clip = shadowPass * deform(v, objects[instances[v.instance]])[0];
+          out.clip = shadowPass * deform(v, instanceObject(v.instance))[0];
           out.uv = v.uv;
           return out;
         }

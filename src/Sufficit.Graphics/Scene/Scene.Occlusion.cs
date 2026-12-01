@@ -42,7 +42,7 @@ public sealed partial class Scene
             if (node.Instances is { } instances)
             {
                 for (var i = 0; i < instances.Count; i++)
-                    if (MeshOccludes(mesh, instances.Matrix(i) * world, origin, direction, limit, bounds)) return true;
+                    if (instances.IsVisible(i) && MeshOccludes(mesh, instances.Matrix(i) * world, origin, direction, limit, bounds)) return true;
             }
             else if (MeshOccludes(mesh, world, origin, direction, limit, bounds)) return true;
         }

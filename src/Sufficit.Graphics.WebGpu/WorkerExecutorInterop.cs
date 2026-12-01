@@ -51,6 +51,10 @@ internal static partial class WorkerExecutorInterop
         [JSMarshalAs<JSType.Array<JSType.Number>>] double[] roughness, int samples, int lutSize,
         [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> lut);
 
+    /// <summary>Posts each frame's annotation placements (and the names when they change) to a target with <c>postMessage</c>.</summary>
+    [JSImport("annotationTarget", Module)]
+    internal static partial void AnnotationTarget(JSObject api, JSObject? target);
+
     [JSImport("call", Module)]
     internal static partial Task Call(JSObject api, string method);
 

@@ -16,9 +16,9 @@ namespace Sufficit.Graphics.WebGpu;
 /// <see cref="ShadowPasses"/>, <see cref="TintPasses"/> and <see cref="ShadowResidency"/> (shadows),
 /// <see cref="WaterPasses"/> (water and the mirror) and <see cref="GlobalsWriter"/> (globals).
 /// </summary>
-internal sealed class FrameBuilder
+internal sealed partial class FrameBuilder
 {
-    internal const int HeaderWords = 46, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
+    internal const int HeaderWords = 52, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
 
     /// <inheritdoc cref="FrameLights.MaxLights" />
     internal const int MaxLights = FrameLights.MaxLights;
@@ -87,6 +87,7 @@ internal sealed class FrameBuilder
     private readonly ShadowPasses _shadowPasses;
     private readonly WaterPasses _water;
     private readonly PassGraph _graph = new();
+    private readonly GpuInstanceSets _gpu = new();
     // Per-frame working storage, kept between frames so steady frames allocate nothing. The builder is not reentrant.
     private readonly List<Matrix4x4> _joints = [];
     private readonly List<float> _weights = [];
@@ -109,66 +110,9 @@ internal sealed class FrameBuilder
         _spotShadows = new SpotShadowPlanner(_scene);
         _pointShadows = new PointShadowPlanner(_scene);
         _tint = new TintPasses(_batcher);
-        _shadowPasses = new ShadowPasses(_batcher, _tint, _residency);
+        _shadowPasses = new ShadowPasses(_batcher, _tint, _residency, _gpu);
         _water = new WaterPasses(_scene.Source, resources, _slots, _batcher);
     }
-
-    /// <summary>Instances drawn in the last frame (after culling).</summary>
-    internal int LastInstances { get; private set; }
-
-    /// <summary>Draw calls of the last frame, counted as the executors do: main, shadow, reflection, water and tint draws.</summary>
-    internal int LastDraws { get; private set; }
-
-    /// <summary>Object slots the executor's object buffer holds (see <see cref="GpuMemoryEstimator"/>).</summary>
-    internal int SlotCapacity => _slots.Capacity;
-
-    /// <summary>Ask the executor to time every render pass (header word 38); it does so only when its device has timestamp queries.</summary>
-    internal bool GpuTiming { get; set; }
-
-    /// <summary>
-    /// The renderer's quality choices (<see cref="RenderQualityDecision"/>): bloom levels, the cascade cap and what an
-    /// automatic ambient occlusion quality means. Null: the desktop defaults.
-    /// </summary>
-    internal RenderQuality? Quality { get; set; }
-
-    /// <summary>
-    /// The size the scene renders at this frame (dynamic resolution, header words 43 and 44), or (0, 0) for the canvas
-    /// size. The output pass scales it up to the canvas.
-    /// </summary>
-    internal (int Width, int Height) RenderSize { get; set; }
-
-    /// <summary>
-    /// The canvas backing store's scale against its full pixel ratio that C# asks for (dynamic resolution, header word 45 in
-    /// thousandths; 1 or more: the full ratio, written as 0). The executor applies it when it next sizes the canvas.
-    /// </summary>
-    internal float CanvasScale { get; set; } = 1;
-
-    /// <summary>Resolution divisor of the last frame's ambient occlusion target (0: the frame had no occlusion pass).</summary>
-    internal uint OcclusionScale { get; private set; }
-
-    /// <summary>
-    /// Shadow passes of the last frame that ran and those whose map layer was reused because nothing it shows changed
-    /// (<see cref="SceneLighting.ShadowMapCaching"/>).
-    /// </summary>
-    internal ShadowPassCounts ShadowPasses => new(_shadowPasses.RenderedPasses, _shadowPasses.CachedPasses);
-
-    /// <summary>Clusters of the last frame (for tests and diagnostics).</summary>
-    internal LightClusters Clusters => _lights.Clusters;
-
-    /// <summary>Cascade layers the executor holds (0: not allocated); their size is the renderer's shadow map size.</summary>
-    internal int CascadeLayers => _residency.Cascades.Layers;
-
-    /// <summary>Spot-light layers the executor holds and their size in texels (0 layers: not allocated).</summary>
-    internal (int Layers, int Size) SpotTargets => (_residency.Spots.Layers, _residency.Spots.Size);
-
-    /// <summary>Point-light face layers the executor holds and their size in texels (0 layers: not allocated).</summary>
-    internal (int Layers, int Size) PointTargets => (_residency.Points.Layers, _residency.Points.Size);
-
-    /// <summary>Transmissive tint layers the executor holds and their size in texels (0 layers: not allocated).</summary>
-    internal (int Layers, int Size) TintTargets => (_residency.Tint.Layers, _residency.Tint.Size);
-
-    /// <summary>Drops drawn for a rain intensity (0..1): up to 12,000 streaks around the camera.</summary>
-    internal static uint RainDrops(float rain) => (uint)(Math.Clamp(rain, 0, 1) * 12000);
 
     /// <summary>
     /// Brings the builder and the resource registry up to date with the live scene: nodes, meshes, primitives, lights
@@ -193,7 +137,8 @@ internal sealed class FrameBuilder
             // What nothing references any more is released, and its cached bounds with it.
             _resources.Collect(_scene.MeshNodes);
             _parts.Forget(_resources.ReleasedPrimitives);
-            _parts.Rebuild(_scene, _resources, _slots);
+            _gpu.Rebuild(_scene, _resources, _slots);
+            _parts.Rebuild(_scene, _resources, _slots, _gpu);
             // Meshes, materials or slots may differ under the same ids: no shadow map layer can be trusted.
             _shadowPasses.Cache.Invalidate();
         }
@@ -205,7 +150,7 @@ internal sealed class FrameBuilder
         Sync();
         _synced = false;
         _scene.UpdateWorld();
-        _collector.Collect(Matrix4x4.Identity, [], out var bounds);
+        _collector.Collect(Matrix4x4.Identity, [], out var bounds, Vector3.Zero);
         return CascadeShadows.FitMatrix(direction, bounds, out radius);
     }
 
@@ -239,7 +184,7 @@ internal sealed class FrameBuilder
         joints.Clear(); weights.Clear(); instances.Clear(); draws.Clear();
         // Directional lights go to the globals; point and spot lights are clustered (and budgeted for shadows).
         _lights.Gather();
-        var items = _collector.Collect(view, joints, out var sceneBounds);
+        var items = _collector.Collect(view, joints, out var sceneBounds, camera.Position);
         _cascades.MaxCount = Quality?.MaxShadowCascades ?? CascadeShadows.MaxCascades;
         var shadow = _cascades.Prepare(lighting, _lights.Directional, _lights.Local.Count, sceneBounds, camera, aspect);
         // Spot and point-light shadow budgets and map sizes, capped by the quality (the mobile local-shadow profile).
@@ -247,9 +192,12 @@ internal sealed class FrameBuilder
         var spotShadows = _spotShadows.Prepare(budget, _lights.Local, cameraFrustum, camera.Position);
         var pointShadows = _pointShadows.Prepare(budget, _lights.Local, cameraFrustum, camera.Position);
         _slots.WriteItems(items, weights, _resources);
+        // GPU-culled sets: their object entries, the records to upload this frame and the argument numbering.
+        _gpu.Prepare(_scene, _slots, camera.Position, full, _scene.Source.Weather.Wind.Speed);
 
         // Opaque: cull, then batch equal draws into instanced draws. Blended: one draw per item, farthest first.
         _batcher.AddOpaqueBatches(items, cameraFrustum, instances, draws);
+        _gpu.AddMainDraws(draws);
         var opaqueDraws = draws.Count / DrawWords;
         var transmissive = _batcher.AddBlended(items, cameraFrustum, instances, draws);
         // Shadow passes: one per cascade, one per spot light, then six per point light (with their tint layers).
@@ -257,10 +205,13 @@ internal sealed class FrameBuilder
         // A packet that resends everything follows lost executor state (a dropped packet, a new device, a capture start).
         if (full) shadows.Cache.Invalidate();
         shadows.Cache.Begin(lighting.ShadowMapCaching, items, _slots, joints, weights, _scene.Source.Weather.Wind.Speed);
+        shadows.Cache.GpuCasters(_gpu.CastersChanged);
         shadows.Build(items, lighting, budget, shadow, spotShadows, pointShadows, instances);
         var local = _lights.Prepare(view, projection, camera, pointShadows, spotShadows, full, LightsPerPixel(lighting, Quality));
         var water = _water.Collect(cameraFrustum);
         var reflection = _water.PrepareReflection(water, view, projection, camera.Position, items, instances);
+        // The culling pass's regions follow the instance list built in C#, now complete.
+        _gpu.Finish(instances.Count, lighting.ShadowDistance);
         // After a structure change, slots of (node, primitive) pairs that are gone return to the free list.
         if (_sweepSlots) { _slots.Sweep(); _sweepSlots = false; }
         _slots.NextFrame();
@@ -275,11 +226,11 @@ internal sealed class FrameBuilder
         var occlusion = OcclusionSettings.Of(lighting, Quality?.AmbientOcclusion ?? AmbientOcclusionQuality.High);
         OcclusionScale = occlusion.Scale;
         _graph.Build(shadows, tint, reflection.Enabled, reflection.Draws.Count / DrawWords, opaqueDraws, draws.Count / DrawWords, split, water.Count > 0,
-            RainDrops(_scene.Source.Weather.Rain) > 0, bloomMips, occlusion.Scale);
+            RainDrops(_scene.Source.Weather.Rain) > 0, bloomMips, occlusion.Scale, _gpu.SetCount);
         var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;
         var words = Packet(HeaderWords + GlobalWords + reflectionGlobals + passMatrices.Count * 16 + shadowCounts.Count + runs.Count * 2 + objectCount * ObjectWords + joints.Count * 16
             + weights.Count + instances.Count + draws.Count + shadowDraws.Count + reflection.Draws.Count + water.Count * WaterBlock.Words
-            + local.Lights * GlobalsLayout.Light + local.ClusterWords + tint.Words + _graph.Words);
+            + local.Lights * GlobalsLayout.Light + local.ClusterWords + tint.Words + _graph.Words + _gpu.Words);
         // Self-describing header: 0 header size, 1 draws, 2 updated objects, 3 joints, 4 weights, 5 shadow draws,
         // 6 globals size, 7 instances drawn, 8 object size, 9 draw size, 10 shadow draw size, 11 reflection draws,
         // 12 water surfaces, 13 water block size, 14 opaque draws (the rest are blended), 15 reflection globals present,
@@ -299,7 +250,11 @@ internal sealed class FrameBuilder
         // (dynamic resolution: the scene's targets have this size and the output pass scales it up to the canvas; 0 means
         // the canvas size), 45 the canvas scale in thousandths (dynamic resolution: the executor sizes the canvas backing
         // store at this fraction of its full pixel ratio, clamped at its minPixelRatio option, from the next frame on, and
-        // reports the scale it applied with each frame; 0 means the full ratio). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
+        // reports the scale it applied with each frame; 0 means the full ratio), 46 GPU-culled instance sets, 47 set entry
+        // size, 48 indirect argument records (5 words: indexCount, instanceCount, firstIndex, baseVertex, firstInstance), 49
+        // entries the instance buffer needs (the list sent here, then the regions the culling pass fills), 50 records the
+        // shared instance record buffer holds (12 floats each), 51 record upload runs in this packet (GpuInstanceSets; the
+        // sets, the argument records and the runs follow the pass graph). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
         // draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the next [27] render spot layer
         // i - [21], the others point-shadow layer i - [21] - [27]. The local lights and the clusters follow the water; each is
         // sent only when it changed (0: keep the copy). The tint section comes last, only when [33] > 0: one [36]-word entry
@@ -319,7 +274,9 @@ internal sealed class FrameBuilder
             (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u, (uint)_graph.Count, PassGraph.EntryWords,
             (uint)ShaderFeatureSet.OfScene(_lights.Local.Count, residency.Points.Layers > 0 || residency.Spots.Layers > 0, residency.Tint.Size > 0,
                 lighting.DebugView), (uint)ShaderFeatureSet.Likely(_scene.Lights, budget), (uint)RenderSize.Width, (uint)RenderSize.Height,
-            CanvasScale < 1 ? (uint)MathF.Round(Math.Max(CanvasScale, .001f) * 1000) : 0u);
+            CanvasScale < 1 ? (uint)MathF.Round(Math.Max(CanvasScale, .001f) * 1000) : 0u,
+            (uint)_gpu.SetCount, GpuInstanceSets.SetWords, (uint)_gpu.ArgRecords, (uint)Math.Max(instances.Count, _gpu.InstanceCapacity),
+            (uint)_gpu.RecordCapacity, (uint)_gpu.UploadRuns);
         LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count + tint.Draws;
         var shadowsDrawn = shadows.CascadesDrawn;
         _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion, budget);
@@ -358,27 +315,8 @@ internal sealed class FrameBuilder
         }
         offset = _lights.Write(words, offset, local);
         offset = tint.Write(words, offset);
-        _graph.Write(words, offset);
+        offset = _graph.Write(words, offset);
+        _gpu.Write(words, offset);
         return new ArraySegment<byte>(_packet, 0, words.Length * sizeof(float));
-    }
-
-    /// <summary>
-    /// The most point and spot lights shaded per pixel: the smaller of <see cref="SceneLighting.MaxLightsPerPixel"/> and the
-    /// quality's <see cref="RenderQuality.MaxLightsPerPixel"/> that are set (0: no limit).
-    /// </summary>
-    internal static int LightsPerPixel(SceneLighting lighting, RenderQuality? quality)
-    {
-        var (scene, device) = (Math.Max(0, lighting.MaxLightsPerPixel), Math.Max(0, quality?.MaxLightsPerPixel ?? 0));
-        return scene == 0 ? device : device == 0 ? scene : Math.Min(scene, device);
-    }
-
-    // The packet buffer as zeroed 32-bit words; it doubles when a frame needs more.
-    private Span<float> Packet(int words)
-    {
-        var bytes = words * sizeof(float);
-        if (_packet.Length < bytes) _packet = new byte[Math.Max(bytes, _packet.Length * 2)];
-        var span = MemoryMarshal.Cast<byte, float>(_packet.AsSpan(0, bytes));
-        span.Clear();
-        return span;
     }
 }

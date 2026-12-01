@@ -1,11 +1,12 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-11-30 (ambient occlusion pass; scene pipeline variants compiled asynchronously and ahead of time; passes from the packet's pass graph; WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-12-01 (GPU culling of large instance sets, indirect draws; annotations posted by a host without a page; ambient occlusion pass; scene pipeline variants compiled asynchronously and ahead of time; passes from the packet's pass graph; WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, drawWater, drawRain, initBloom, resizeBloom, bloomPasses, initOcclusion, occlusionPass }
   from "./sufficit-graphics-webgpu-water.js";
+import { initCulling, cullBuffers, writeCulling, cullPass } from "./sufficit-graphics-webgpu-culling.js";
 
 const HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
@@ -78,7 +79,9 @@ class Executor {
       { binding: 14, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } },
       { binding: 15, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } },
       // Transmissive shadows: the tint table and layers (see tintPasses).
-      { binding: 16, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } }] });
+      { binding: 16, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "read-only-storage" } },
+      // GPU-culled instance sets: their entries and the instances' world matrices (see cullPass).
+      storage(17), storage(18)] });
     // Scene depth as decided by C# (reverse-Z: float depth, cleared to the far value, "greater" test).
     this.depthState = options.depth;
     this.envSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
@@ -118,6 +121,7 @@ class Executor {
     this.flatNormal = solid([128, 128, 255, 255]);
     this.defaultSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" });
     this.objectBuffer = null; this.jointBuffer = null; this.weightBuffer = null; this.bindGroup0 = null;
+    this.initCulling();
     initWater(this, options);
     initBloom(this, options);
     initOcclusion(this, options);
@@ -168,7 +172,7 @@ class Executor {
 
   // Begins a render pass of the given kind: timestamps when this frame is timed (until the query set is full) and, with
   // labels on, the kind's label (decided in C#) on the pass and one debug group per run of passes of the same kind.
-  beginPass(encoder, kind, descriptor) {
+  beginPass(encoder, kind, descriptor, compute = false) {
     if (this.options.labels) {
       const label = this.options.passLabels[kind];
       descriptor.label = label;
@@ -180,8 +184,14 @@ class Executor {
       timing.kinds.push(kind);
       descriptor.timestampWrites = { querySet: this.querySet, beginningOfPassWriteIndex: i, endOfPassWriteIndex: i + 1 };
     }
-    return encoder.beginRenderPass(descriptor);
+    return compute ? encoder.beginComputePass(descriptor) : encoder.beginRenderPass(descriptor);
   }
+
+  // GPU culling of large instance sets (C29): see sufficit-graphics-webgpu-culling.js.
+  initCulling() { initCulling(this); }
+  cullBuffers(sets, args, records) { return cullBuffers(this, sets, args, records); }
+  writeCulling(packet, words, offset, sets, SET, args, runs) { writeCulling(this, packet, words, offset, sets, SET, args, runs); }
+  cullPass(encoder, kind, sets) { cullPass(this, encoder, kind, sets); }
 
   // Closes the open pass debug group (before the frame's encoder finishes).
   endGroup(encoder) {
@@ -359,7 +369,7 @@ class Executor {
             const view = this.frames.Annotations(this.options.renderer);
             try { placeAnnotations(this.canvas, layer, view._unsafe_create_view()); } finally { view.dispose(); }
           } else placeAnnotations(this.canvas, layer, await this.callbacks.invokeMethodAsync("OnAnnotations"));
-        }
+        } else if (this.annotationTarget && generation === this.generation) await this.postAnnotations(size >= 0);
         // Smoothed timings: C# frame (update + packet) and JS encoding/submission.
         this.stats.csharpMs = (this.stats.csharpMs ?? 0) * 0.9 + (received - started) * 0.1;
         this.stats.encodeMs = (this.stats.encodeMs ?? 0) * 0.9 + (performance.now() - received) * 0.1;
@@ -370,6 +380,29 @@ class Executor {
       } finally { busy = false; }
     };
     this.frameRequest = requestAnimationFrame(tick);
+  }
+
+  // A host without a page (a worker) posts the placements C# computed to the page that owns the label elements
+  // (WebGpuRenderer.SendAnnotations): the names when the list's version changed, then the placements when they changed.
+  async postAnnotations(sync) {
+    let data;
+    if (sync && this.frames.Annotations) {
+      const view = this.frames.Annotations(this.options.renderer);
+      try { data = view.slice(); } finally { view.dispose(); }
+    } else data = Float64Array.from(await this.callbacks.invokeMethodAsync("OnAnnotations"));
+    const count = data[0] | 0, version = data.length > 1 + count * 4 ? data[1 + count * 4] : 0;
+    const target = this.annotationTarget, renderer = this.options.renderer;
+    if (version !== this.postedVersion) {
+      const names = JSON.parse(await this.callbacks.invokeMethodAsync("OnAnnotationNames"));
+      target.postMessage({ sufficitGraphics: "annotation-names", renderer, version, names });
+      this.postedVersion = version;
+      this.postedPlacements = null;
+    }
+    const last = this.postedPlacements;
+    if (count === 0 || (last && last.length === data.length && last.every((value, i) => value === data[i]))) return;
+    this.postedPlacements = data;
+    const copy = data.slice();
+    target.postMessage({ sufficitGraphics: "annotations", renderer, version, data: copy }, [copy.buffer]);
   }
 
   // width and height (when > 0) are the size C# decided to decode to: a texture larger than the device allows is halved.
@@ -628,7 +661,8 @@ class Executor {
       const g = this.meshes[m];
       g.vertex.forEach((b, slot) => pass.setVertexBuffer(slot, b));
       pass.setIndexBuffer(g.index, "uint32");
-      pass.drawIndexed(g.indexCount, instances, 0, 0, first);
+      if (instances === 0xFFFFFFFF) pass.drawIndexedIndirect(this.argsBuffer, first * 20);
+      else pass.drawIndexed(g.indexCount, instances, 0, 0, first);
     }
   }
 
@@ -687,6 +721,7 @@ class Executor {
         case 3: bloomPasses(this, encoder, words[o + 17]); break;
         case 4: this.outputPass(encoder, hdrView); break;
         case 5: occlusionPass(this, encoder, words[o + 17]); break;
+        case 6: this.cullPass(encoder, words[o + 1], words[o + 17]); break;
       }
     }
   }
@@ -770,7 +805,9 @@ class Executor {
       if (mat !== material) { pass.setBindGroup(1, this.materials[mat]); material = mat; }
       const g = this.meshes[m];
       if (m !== mesh) { g.vertex.forEach((b, slot) => pass.setVertexBuffer(slot, b)); pass.setIndexBuffer(g.index, "uint32"); mesh = m; }
-      pass.drawIndexed(g.indexCount, instances, 0, 0, first);
+      // A GPU-culled set (instance count 0xFFFFFFFF): its argument record holds what the culling pass counted.
+      if (instances === 0xFFFFFFFF) pass.drawIndexedIndirect(this.argsBuffer, first * 20);
+      else pass.drawIndexed(g.indexCount, instances, 0, 0, first);
     }
   }
 
@@ -830,8 +867,11 @@ class Executor {
       this.objectBuffer = device.createBuffer({ size: slotsBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
       grew = true;
     }
+    // Header words 46 to 51: GPU-culled instance sets (entries, argument records, the instance buffer they need, records).
+    const [cullSets, CULL_SET, cullArgs, instanceCapacity, recordCapacity, recordRuns] = HEADER > 51
+      ? [words[46], words[47], words[48], words[49], words[50], words[51]] : [0, 0, 0, 0, 0, 0];
     grew = grew | this.ensureStorage("jointBuffer", Math.max(1, joints) * 64) | this.ensureStorage("weightBuffer", Math.max(1, weightCount) * 4)
-      | this.ensureStorage("instanceBuffer", Math.max(1, instanceCount) * 4);
+      | this.ensureStorage("instanceBuffer", Math.max(1, instanceCount, instanceCapacity) * 4) | this.cullBuffers(cullSets, cullArgs, recordCapacity);
     // The output pass (fog) also reads the light buffers: rebuild its bind group when they are replaced.
     const lightsGrew = this.ensureStorage("localLightBuffer", Math.max(1, localLights) * LIGHT * 4) | this.ensureStorage("clusterBuffer", Math.max(1, clusterWords) * 4);
     if (lightsGrew) { grew = true; this.outputGroup = null; }
@@ -845,7 +885,8 @@ class Executor {
         { binding: 9, resource: this.envLut.createView() }, { binding: 10, resource: { buffer: this.instanceBuffer } },
         { binding: 11, resource: this.sceneColor.createView() }, { binding: 12, resource: pointView }, { binding: 13, resource: spotView },
         { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } },
-        { binding: 16, resource: { buffer: this.tintBuffer } }];
+        { binding: 16, resource: { buffer: this.tintBuffer } }, { binding: 17, resource: { buffer: this.cullSetBuffer } },
+        { binding: 18, resource: { buffer: this.recordBuffer } }];
       const shadowArray = this.shadowView(this.shadowMap);
       const pointArray = this.shadowView(this.pointShadowMap);
       const spotArray = this.shadowView(this.spotShadowMap);
@@ -862,6 +903,9 @@ class Executor {
     if (joints) device.queue.writeBuffer(this.jointBuffer, 0, packet, jointOffset, joints * 64);
     if (weightCount) device.queue.writeBuffer(this.weightBuffer, 0, packet, weightOffset, weightCount * 4);
     if (instanceCount) device.queue.writeBuffer(this.instanceBuffer, 0, packet, instanceOffset, instanceCount * 4);
+    // The GPU-culled sets follow the pass graph: entries, argument records (counts reset to 0), record upload runs.
+    const tintEnd = tintLayers ? tintDrawOffset + tintDraws * SHADOW_DRAW * 4 : tintOffset;
+    if (cullSets) this.writeCulling(packet, words, tintEnd + (HEADER > 40 ? words[39] * words[40] : 0) * 4, cullSets, CULL_SET, cullArgs, recordRuns);
     if (localLights) device.queue.writeBuffer(this.localLightBuffer, 0, packet, lightOffset, localLights * LIGHT * 4);
     if (clusterWords) device.queue.writeBuffer(this.clusterBuffer, 0, packet, clusterOffset, clusterWords * 4);
     // The tint table goes with every frame that has tint layers; a frame without them clears it once.
@@ -1024,11 +1068,13 @@ export async function create(canvas, options, callbacks) {
     executor.frames = options.exports.split(".").reduce((scope, name) => scope?.[name], exported) ?? null;
   } catch (e) { console.warn("Sufficit.Graphics: synchronous frames are unavailable, using asynchronous interop.", e); executor.frames = null; executor.report("sync-frames", e?.message ?? e); }
   // Size reported by a host without layout (a worker); kept for the executors that replace this one.
-  let hostSize = null;
+  let hostSize = null, annotationTarget = null;
   // Thin wrapper so C# can call methods by name through IJSObjectReference; it always targets the current executor.
   const api = {
     // Host input and size for an OffscreenCanvas (CSS pixels relative to the canvas; see Executor.pointerDown).
     resize: (width, height, ratio = 1) => { hostSize = { width, height, ratio }; executor.hostSize = hostSize; },
+    // Where a host without a page posts the annotation placements (postAnnotations); kept like the size.
+    annotationTarget: (target) => { annotationTarget = target ?? null; executor.annotationTarget = annotationTarget; },
     pointerDown: (x, y, button = 0) => executor.pointerDown(x, y, button),
     pointerMove: (x, y) => executor.pointerMove(x, y),
     pointerUp: (x, y, width, height) => executor.pointerUp(x, y, width, height),
@@ -1053,7 +1099,7 @@ export async function create(canvas, options, callbacks) {
       previous.abandon();
       executor = await start(canvas, options, callbacks);
       executor.frames = previous.frames;
-      executor.hostSize = hostSize;
+      Object.assign(executor, { hostSize, annotationTarget });
     },
     // WGSL hot reload (development): a new executor on the same device compiles the given modules; C# uploads everything
     // again on the next frame, as after recover().
@@ -1063,7 +1109,7 @@ export async function create(canvas, options, callbacks) {
       previous.clear();
       options.shaders = shaders;
       executor = new Executor(previous.device, previous.adapterInfo, canvas, previous.context, previous.format, options, callbacks);
-      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter, hostSize });
+      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter, hostSize, annotationTarget });
       previous.device.sgExecutor = executor;
       globalThis.__sufficitGraphicsWebGpu = executor;
     },

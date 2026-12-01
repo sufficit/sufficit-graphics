@@ -5,6 +5,12 @@ public sealed partial class WebGpuRenderer
     private float _aspect = 1;
 
     /// <summary>
+    /// Width over height of the canvas of the last frame: <c>Camera.View * Camera.Projection(Aspect)</c> is the view and
+    /// projection that frame used (for a <see cref="Animation.SkinnedCrowd"/> or another view-dependent update).
+    /// </summary>
+    public float Aspect => _aspect;
+
+    /// <summary>
     /// Raised when the user clicks the canvas (a press released without dragging). The ray is cast in C# against
     /// <see cref="Scene"/> only while someone is subscribed.
     /// </summary>

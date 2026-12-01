@@ -68,6 +68,9 @@ public sealed partial class NativeRenderer
         // Half precision too (the f16 scene module): asked for only when the options want it and the adapter has it.
         HalfPrecision = _options.HalfPrecision && adapter.HasFeature(FeatureName.ShaderF16);
         if (HalfPrecision) features.Add(FeatureName.ShaderF16);
+        // GPU culling of large instance sets: indirect draws that start at a region of the instance list.
+        GpuCulling = _options.GpuCulling && adapter.HasFeature(FeatureName.IndirectFirstInstance);
+        if (GpuCulling) features.Add(FeatureName.IndirectFirstInstance);
         Device? created = null;
         created = adapter.RequestDeviceSync(new DeviceDescriptor
         {

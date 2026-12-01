@@ -32,6 +32,7 @@ export async function create(canvas, optionsJson, renderer) {
           return exports.Diagnostic(renderer, kind, message, detail, resource, line, column, count);
         }
         case "OnAnnotations": return exports.Annotations(renderer);
+        case "OnAnnotationNames": return exports.AnnotationNames(renderer);
         default: throw new Error(`Sufficit.Graphics: unknown callback ${name}.`);
       }
     },
@@ -89,3 +90,7 @@ export function pointer(api, kind, x, y, button, width, height) {
 }
 
 export function wheel(api, delta) { api.wheel(delta); }
+
+// Annotation placements go to the page with postMessage on the target (null: this worker's global scope); the page
+// positions its label elements with receiveAnnotations() of sufficit-graphics-webgpu-annotations.js.
+export function annotationTarget(api, target) { api.annotationTarget(target ?? globalThis); }

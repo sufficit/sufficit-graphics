@@ -31,7 +31,7 @@ internal static class ExecutorOptionsJson
             json.WriteBoolean("labels", options.Labels);
             // Optional device features C# decided to use (RenderQualityDecision); the executor asks for those the adapter has.
             json.WriteStartArray("features");
-            if (options.HalfPrecision) json.WriteStringValue(RenderQualityDecision.ShaderF16);
+            foreach (var feature in RenderQualityDecision.Features(options)) json.WriteStringValue(feature);
             json.WriteEndArray();
             json.WriteStartObject("passKinds");
             foreach (var kind in Enum.GetValues<RenderPassKind>())

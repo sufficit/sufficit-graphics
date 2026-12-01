@@ -100,7 +100,7 @@ internal static partial class WgslShaders
         struct TintOut { @builtin(position) clip: vec4f, @location(0) uv: vec4f, @location(1) color: vec4f, @location(2) scale: f32 };
 
         @vertex fn vsShadowTint(v: VIn) -> TintOut {
-          let o = objects[instances[v.instance]];
+          let o = instanceObject(v.instance);
           var out: TintOut;
           out.clip = shadowPass * deform(v, o)[0];
           out.uv = v.uv;

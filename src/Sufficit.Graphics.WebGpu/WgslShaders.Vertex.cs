@@ -2,7 +2,7 @@ namespace Sufficit.Graphics.WebGpu;
 
 internal static partial class WgslShaders
 {
-    private const string Vertex = """
+    private const string Vertex = CulledVertex + """
         struct VOut {
           @builtin(position) clip: vec4f, @location(0) world: vec3f, @location(1) normal: vec3f,
           @location(2) uv: vec4f, @location(3) color: vec4f, @location(4) scale: f32,
@@ -12,7 +12,7 @@ internal static partial class WgslShaders
         };
 
         @vertex fn vs(v: VIn) -> VOut {
-          let o = objects[instances[v.instance]];
+          let o = instanceObject(v.instance);
           let d = deform(v, o);
           var out: VOut;
           out.clip = g.viewProj * d[0];

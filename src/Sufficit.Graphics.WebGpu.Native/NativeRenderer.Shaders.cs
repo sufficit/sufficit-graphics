@@ -8,8 +8,11 @@ public sealed partial class NativeRenderer
     /// <summary>The scene shader shades colour and BRDF terms in half precision (<see cref="NativeRendererOptions.HalfPrecision"/> and the device has <c>shader-f16</c>).</summary>
     public bool HalfPrecision { get; private set; }
 
+    /// <summary>Large instance sets are culled on the GPU (<see cref="NativeRendererOptions.GpuCulling"/> and the device has <c>indirect-first-instance</c>).</summary>
+    public bool GpuCulling { get; private set; }
+
     /// <summary>The quality in use: device class, MSAA, shadow map size and what automatic ambient occlusion means (see <see cref="RenderQuality"/>).</summary>
-    public RenderQuality Quality => RenderQualityDecision.Native(Adapter, _options.SampleCount, _options.ShadowMapSize, HalfPrecision)
+    public RenderQuality Quality => RenderQualityDecision.Native(Adapter, _options.SampleCount, _options.ShadowMapSize, HalfPrecision, GpuCulling)
         with { LocalShadowTaps = WgslShaders.LocalShadowTaps(_options.LocalShadowTaps) };
 
     /// <summary>

@@ -18,7 +18,7 @@ internal sealed class PassGraph
     internal const int EntryWords = 18;
 
     /// <summary>Operations (word 0).</summary>
-    internal const uint DrawPass = 0, CopyScene = 1, CopyTint = 2, Bloom = 3, Output = 4, Occlusion = 5;
+    internal const uint DrawPass = 0, CopyScene = 1, CopyTint = 2, Bloom = 3, Output = 4, Occlusion = 5, Cull = 6;
 
     /// <summary>Colour targets (word 2): none, the scene HDR (through MSAA when the executor multisamples), the mirror, a tint layer.</summary>
     internal const uint NoTarget = 0, SceneColor = 1, MirrorColor = 2, TintLayer = 3;
@@ -59,11 +59,14 @@ internal sealed class PassGraph
     /// Describes the frame: every shadow pass that runs, the tint passes and their copy, the mirror, the opaque pass, the copy and the
     /// pass after it when something refracts, bloom, the ambient occlusion and the output, in the order the executors submit
     /// them. <paramref name="occlusionScale"/> is the occlusion target's resolution divisor (the argument; 0: no pass).
+    /// <paramref name="culledSets"/> GPU-culled instance sets put the culling compute pass first (<see cref="GpuInstanceSets"/>).
     /// </summary>
     internal void Build(ShadowPasses shadows, TintPasses tint, bool mirror, int mirrorDraws, int opaqueDraws, int draws, bool split,
-        bool water, bool rain, uint bloomMips, uint occlusionScale = 0)
+        bool water, bool rain, uint bloomMips, uint occlusionScale = 0, int culledSets = 0)
     {
         _words.Clear();
+        // GPU culling first: every list it writes is drawn by a later pass (the argument is the set count).
+        if (culledSets > 0) Add(Cull, RenderPassKind.Culling, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, (uint)culledSets);
         var first = 0u;
         for (var pass = 0; pass < shadows.Counts.Count; pass++)
         {

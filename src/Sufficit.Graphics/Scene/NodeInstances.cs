@@ -13,6 +13,8 @@ public sealed class NodeInstances
     private readonly Vector3[] _translations;
     private readonly Quaternion[] _rotations;
     private readonly Vector3[] _scales;
+    private bool[]? _hidden;
+    private InstancePoses? _poses;
 
     /// <summary>Creates <paramref name="count"/> instances at the node's origin (identity transforms).</summary>
     public NodeInstances(int count)
@@ -61,6 +63,69 @@ public sealed class NodeInstances
     {
         (_translations[index], _rotations[index], _scales[index]) = (translation, rotation, scale);
         Version++;
+    }
+
+    /// <summary>
+    /// Per-instance joint palettes for a skinned node (a crowd), or null: every instance takes the pose of the node's
+    /// <see cref="Node.Skin"/>. Must have <see cref="Count"/> palettes of the skin's joint count.
+    /// </summary>
+    public InstancePoses? Poses
+    {
+        get => _poses;
+        set
+        {
+            if (value is not null && value.Count != Count)
+                throw new ArgumentException($"The poses have {value.Count} palettes for {Count} instances.", nameof(value));
+            _poses = value;
+        }
+    }
+
+    /// <summary>Where renderers cull these instances (default <see cref="InstanceCulling.Automatic"/>).</summary>
+    public InstanceCulling Culling { get; set; }
+
+    /// <summary>
+    /// Instances whose origin (their translation in world space) is farther than this from the camera (metres) are not
+    /// drawn; 0 (the default) draws them at any distance. Grass and small props usually need a few tens of metres.
+    /// </summary>
+    public float DrawDistance { get; set; }
+
+    /// <summary>
+    /// Width (metres) of the band before <see cref="DrawDistance"/> over which instances shrink to nothing about their
+    /// origin, so they fade out instead of popping (0: no fade).
+    /// </summary>
+    public float FadeDistance { get; set; }
+
+    /// <summary>
+    /// Scale of an instance whose origin is <paramref name="distance"/> metres from the camera: 1 up to the fade band, then down to 0 at
+    /// <see cref="DrawDistance"/> along a smoothstep. Renderers apply it to the instance about its origin.
+    /// </summary>
+    public float Fade(float distance)
+    {
+        if (!(DrawDistance > 0) || !(FadeDistance > 0)) return 1;
+        var t = Math.Clamp((distance - (DrawDistance - FadeDistance)) / FadeDistance, 0, 1);
+        return 1 - t * t * (3 - 2 * t);
+    }
+
+    /// <summary>
+    /// Increases with every <see cref="SetVisible"/> that changes an instance's visibility, so renderers and layouts notice
+    /// it without comparing flags.
+    /// </summary>
+    public int VisibilityVersion { get; private set; }
+
+    /// <summary>False when instance <paramref name="index"/> is hidden (<see cref="SetVisible"/>).</summary>
+    public bool IsVisible(int index) => _hidden is null || !_hidden[index];
+
+    /// <summary>
+    /// Shows or hides one instance without rebuilding anything (a level of detail switched off, a character that left).
+    /// A hidden instance is not drawn, picked or casting shadows.
+    /// </summary>
+    public void SetVisible(int index, bool visible)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
+        if (IsVisible(index) == visible) return;
+        (_hidden ??= new bool[Count])[index] = !visible;
+        VisibilityVersion++;
     }
 
     /// <summary>Local matrix of instance <paramref name="index"/>: scale, then rotation, then translation.</summary>

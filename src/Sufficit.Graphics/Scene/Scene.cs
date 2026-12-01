@@ -68,8 +68,9 @@ public sealed partial class Scene
             var world = node.WorldMatrix;
             if (node.Instances is { } instances)
             {
-                var local = mesh.Bounds;
-                for (var i = 0; i < instances.Count; i++) box = box.Include(local.Transform(instances.Matrix(i) * world));
+                var local = instances.Poses is { Bounds.IsEmpty: false } poses ? poses.Bounds : mesh.Bounds;
+                for (var i = 0; i < instances.Count; i++)
+                    if (instances.IsVisible(i)) box = box.Include(local.Transform(instances.Matrix(i) * world));
                 continue;
             }
             if (node.Skin is not { Joints.Count: > 0 } skin)

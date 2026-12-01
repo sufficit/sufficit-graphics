@@ -48,7 +48,8 @@ internal sealed partial class NativeExecutor
         }
         grew |= EnsureStorage(ref _jointBuffer, (ulong)Math.Max(1, p.Joints) * 64);
         grew |= EnsureStorage(ref _weightBuffer, (ulong)Math.Max(1, p.Weights) * 4);
-        grew |= EnsureStorage(ref _instanceBuffer, (ulong)Math.Max(1, p.Instances) * 4);
+        grew |= EnsureStorage(ref _instanceBuffer, (ulong)Math.Max(1, Math.Max(p.Instances, p.InstanceCapacity)) * 4);
+        grew |= CullBuffers(p.CullSets, p.CullArgs, p.RecordCapacity);
         // The output pass (fog) also reads the light buffers: rebuild its group when they are replaced.
         var lightsGrew = EnsureStorage(ref _localLightBuffer, (ulong)(Math.Max(1, p.LocalLights) * Math.Max(1, p.LightSize) * 4));
         lightsGrew |= EnsureStorage(ref _clusterBuffer, (ulong)Math.Max(1, p.ClusterWords) * 4);
@@ -64,6 +65,8 @@ internal sealed partial class NativeExecutor
         if (p.Joints > 0) _queue.WriteBuffer(_jointBuffer!, 0, packet.Slice(p.JointOffset, p.Joints * 64));
         if (p.Weights > 0) _queue.WriteBuffer(_weightBuffer!, 0, packet.Slice(p.WeightOffset, p.Weights * 4));
         if (p.Instances > 0) _queue.WriteBuffer(_instanceBuffer!, 0, packet.Slice(p.InstanceOffset, p.Instances * 4));
+        // The GPU-culled sets follow the pass graph: entries, argument records (counts reset to 0), record upload runs.
+        if (p.CullSets > 0) WriteCulling(packet, words, p);
         if (p.LocalLights > 0) _queue.WriteBuffer(_localLightBuffer!, 0, packet.Slice(p.LightOffset, p.LocalLights * p.LightSize * 4));
         if (p.ClusterWords > 0) _queue.WriteBuffer(_clusterBuffer!, 0, packet.Slice(p.ClusterOffset, p.ClusterWords * 4));
         // The tint table goes with every frame that has tint layers; a frame without them clears it once.
@@ -133,7 +136,8 @@ internal sealed partial class NativeExecutor
                 Entry(0, globals), Entry(1, _objectBuffer!), Entry(2, _jointBuffer!), Entry(3, _morphBuffer), Entry(4, _weightBuffer!),
                 Entry(5, shadowView), Entry(6, _shadowSampler), Entry(7, ViewOf(_envCube, TextureViewDimension.Cube)), Entry(8, _envSampler),
                 Entry(9, _envLut.CreateView()), Entry(10, _instanceBuffer!), Entry(11, _target!.SceneColor.CreateView()), Entry(12, pointView),
-                Entry(13, spotView), Entry(14, _localLightBuffer!), Entry(15, _clusterBuffer!), Entry(16, _tintBuffer)]
+                Entry(13, spotView), Entry(14, _localLightBuffer!), Entry(15, _clusterBuffer!), Entry(16, _tintBuffer),
+                Entry(17, _cullSetBuffer), Entry(18, _recordBuffer)]
         });
         var shadowArray = ShadowView(_shadowMap);
         var pointArray = ShadowView(_pointShadowMap);

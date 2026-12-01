@@ -8,7 +8,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// has a light projection, a draw count and its batched casters; transmissive casters go to the pass's tint layer
 /// (<see cref="TintPasses"/>). Also decides which shadow arrays stay allocated (<see cref="ShadowResidency"/>).
 /// </summary>
-internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowResidency residency)
+internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowResidency residency, GpuInstanceSets? gpu = null)
 {
     /// <summary>Shadow draws of the passes that run, in pass order (a pass whose layer is reused sends none).</summary>
     internal List<uint> Draws { get; } = [];
@@ -102,6 +102,8 @@ internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowR
     {
         var (firstDraw, firstInstance) = (Draws.Count, instances.Count);
         var count = batcher.AddShadowPass(matrix, point, instances, Draws);
+        // GPU-culled casters: their shadow list (instances within the shadow distance) in every pass.
+        if (gpu is not null) count += gpu.AddShadowDraws(Draws);
         var reused = Cache.Reuse(key, matrix, Draws, firstDraw, instances);
         if (reused)
         {

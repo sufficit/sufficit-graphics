@@ -14,5 +14,7 @@
   { "name": "sky-noon", "query": "demo=forest&count=36&radius=24&fov=60&elev=6&azim=180&ty=3&wind=0&sky=noon" },
   { "name": "sky-sunset", "query": "demo=forest&count=100&radius=14&fov=55&elev=8&azim=100&wind=0&sky=sunset" },
   { "name": "sky-night", "query": "demo=forest&count=36&radius=20&fov=60&elev=-8&azim=195&ty=6&wind=0&sky=night" },
-  { "name": "terrain-layers", "query": "demo=terrain&radius=40&fov=55&elev=30&azim=30&ty=2&sky=morning" }
+  { "name": "terrain-layers", "query": "demo=terrain&radius=40&fov=55&elev=30&azim=30&ty=2&sky=morning" },
+  { "name": "crowd", "query": "demo=crowd&count=120&still=1&radius=20&fov=50&elev=28&azim=30" },
+  { "name": "meadow", "query": "demo=meadow&count=40000&wind=0&radius=30&fov=50&elev=20&azim=40" }
 ]

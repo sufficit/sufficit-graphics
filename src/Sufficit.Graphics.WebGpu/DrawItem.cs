@@ -38,6 +38,8 @@ internal sealed class DrawItem
     internal int InstanceVersion { get; private set; } = -1;
     /// <summary>The pose (model, normal matrix, bounds) is from a frame where neither the node nor the instance moved.</summary>
     internal bool Posed { get; set; }
+    /// <summary>Scale of the instance in its draw-distance fade band (<see cref="NodeInstances.Fade"/>), 1 outside it.</summary>
+    internal float Fade { get; set; } = 1;
     /// <summary>The model matrix changed this frame (the object entry must be rebuilt).</summary>
     internal bool Moved { get; set; }
 

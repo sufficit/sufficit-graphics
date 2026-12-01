@@ -78,7 +78,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             options.GpuTiming,
             options.Labels,
             // Optional device features C# decided to use (half precision); the executor asks for those the adapter has.
-            Features = options.HalfPrecision ? new[] { RenderQualityDecision.ShaderF16 } : [],
+            Features = RenderQualityDecision.Features(options),
             PassKinds = GpuTimings.PassKinds,
             PassLabels = GpuTimings.PassLabels,
             TimingQueries = GpuTimings.QueryCapacity,
@@ -128,7 +128,10 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
         var resources = new GpuResources(drawn, scene.Water, DebugGeometryOf(Lighting.DebugView));
-        var frame = new FrameBuilder(drawn, resources, scene) { GpuTiming = _options.GpuTiming, Quality = Quality };
+        var frame = new FrameBuilder(drawn, resources, scene)
+        {
+            GpuTiming = _options.GpuTiming, Quality = Quality, GpuCulling = Quality.GpuCulling, GpuCullingThreshold = _options.GpuCullingThreshold,
+        };
         frame.Sync();
         _uploaded = default;
         await UploadPendingAsync(resources);
@@ -171,7 +174,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     public async ValueTask<WebGpuStats> StatsAsync()
     {
         var stats = await _executor.StatsAsync() with { Memory = Memory, Quality = Quality, RenderScale = RenderScale, CanvasScale = CanvasScale,
-            ShadowPasses = _frame?.ShadowPasses ?? default, SkyEnvironments = Lighting.SkyEnvironments, SkyGenerationMs = Lighting.SkyGenerationMs };
+            ShadowPasses = _frame?.ShadowPasses ?? default, SkyEnvironments = Lighting.SkyEnvironments, SkyGenerationMs = Lighting.SkyGenerationMs,
+            GpuCulledInstances = _frame?.CulledSets.Instances ?? 0 };
         CheckBudget();
         if (!_options.GpuTiming) return stats;
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.

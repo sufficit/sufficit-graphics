@@ -65,6 +65,30 @@ internal sealed partial class NativeExecutor
         return encoder.BeginRenderPass(in descriptor);
     }
 
+    // A compute pass of the given kind (the GPU culling pass), timed and labelled as BeginPass does.
+    private ComputePassEncoder BeginCompute(CommandEncoder encoder, RenderPassKind kind)
+    {
+        var descriptor = new ComputePassDescriptor();
+        if (Labels)
+        {
+            var label = GpuTimings.PassLabels[(int)kind];
+            descriptor.Label = label;
+            if (_group != (int)kind)
+            {
+                EndGroup(encoder);
+                encoder.PushDebugGroup(label);
+                _group = (int)kind;
+            }
+        }
+        if (_timing is { } timing && timing.Count * 2 < GpuTimings.QueryCapacity)
+        {
+            var i = (uint)timing.Count * 2;
+            timing.Kinds[timing.Count++] = (int)kind;
+            descriptor.TimestampWrites = new PassTimestampWrites { QuerySet = _querySet!, BeginningOfPassWriteIndex = i, EndOfPassWriteIndex = i + 1 };
+        }
+        return encoder.BeginComputePass(in descriptor);
+    }
+
     // Closes the open pass debug group (before the frame's encoder finishes).
     private void EndGroup(CommandEncoder encoder)
     {

@@ -29,7 +29,7 @@ internal sealed class ShadowCache
     private bool[] _changed = new bool[64];
     private readonly List<Matrix4x4> _joints = [];
     private readonly List<float> _weights = [];
-    private bool _posesChanged, _windy, _wasWindy;
+    private bool _posesChanged, _windy, _wasWindy, _gpuChanged;
     private (int Layers, int Size) _cascades, _spots, _points;
 
     internal ShadowCache()
@@ -67,6 +67,12 @@ internal sealed class ShadowCache
     }
 
     /// <summary>
+    /// Whether the GPU-culled casters may draw something else this frame (<see cref="GpuInstanceSets.CastersChanged"/>): a
+    /// layer with an indirect shadow draw is then drawn again.
+    /// </summary>
+    internal void GpuCasters(bool changed) => _gpuChanged = changed;
+
+    /// <summary>
     /// Compares the shadow arrays the executor holds this frame with last frame's: an array allocated again (another layer
     /// count or size, or released and allocated) holds nothing, so its layers are forgotten.
     /// </summary>
@@ -96,6 +102,13 @@ internal sealed class ShadowCache
             // Draw words: pipeline, mesh, material, first instance (an offset that moves between frames), instance count.
             var (first, count) = ((int)draws[d + 3], (int)draws[d + 4]);
             signature.Add(draws[d]); signature.Add(draws[d + 1]); signature.Add(draws[d + 2]); signature.Add((uint)count);
+            // An indirect draw (a GPU-culled set): the culling pass decides its instances.
+            if (draws[d + 4] == GpuInstanceSets.Indirect)
+            {
+                signature.Add(draws[d + 3]);
+                changed |= _gpuChanged;
+                continue;
+            }
             for (var i = first; i < first + count; i++)
             {
                 var slot = instances[i];

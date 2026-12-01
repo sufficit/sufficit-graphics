@@ -15,8 +15,8 @@ public sealed partial class WebGpuRenderer
     /// <summary>
     /// Creates a renderer for a .NET WebAssembly runtime without Blazor, such as a dedicated worker drawing on an
     /// <c>OffscreenCanvas</c>. The canvas has no layout or DOM events: report its size with <see cref="ResizeAsync"/>
-    /// and forward input with <see cref="PointerAsync"/> and <see cref="WheelAsync"/>. Annotations need a page and are
-    /// not drawn; <see cref="DownloadCaptureAsync"/> is unavailable (use <see cref="CaptureAsync"/>).
+    /// and forward input with <see cref="PointerAsync"/> and <see cref="WheelAsync"/>. Annotations are posted to the
+    /// page with <see cref="SendAnnotations"/>; <see cref="DownloadCaptureAsync"/> is unavailable (use <see cref="CaptureAsync"/>).
     /// </summary>
     /// <param name="canvas">The canvas (usually an <c>OffscreenCanvas</c> transferred to the worker).</param>
     /// <param name="hostModuleUrl">URL of <c>sufficit-graphics-webgpu-host.js</c> as seen from the worker script.</param>
@@ -66,6 +66,31 @@ public sealed partial class WebGpuRenderer
             HostPointer.Up => "up",
             _ => "cancel",
         }, x, y, button, width, height);
+
+    /// <summary>
+    /// Posts the annotation placements to the page that owns the DOM, for a renderer in a worker (the page builds and
+    /// moves the label elements). After each drawn frame the executor posts, with <c>postMessage</c> on
+    /// <paramref name="target"/> (null: the worker's global scope, which the page receives on its <c>Worker</c> object):
+    /// <list type="bullet">
+    /// <item><c>{ sufficitGraphics: "annotation-names", renderer, version, names }</c> when the list of
+    /// <see cref="Scene.Annotations"/> or a name changed (and once at the start), before any placement of that version;</item>
+    /// <item><c>{ sufficitGraphics: "annotations", renderer, version, data }</c> when a placement changed: <c>data</c> is a
+    /// <c>Float64Array</c> with the count n, then x and y (fractions of the canvas from its top left), depth and
+    /// <see cref="AnnotationVisibility"/> per annotation, then the version.</item>
+    /// </list>
+    /// On the page, <c>receiveAnnotations(worker, canvas, layer)</c> from <c>sufficit-graphics-webgpu-annotations.js</c>
+    /// builds one element per name in <c>layer</c> (or what its <c>create</c> option returns) and positions them over the
+    /// canvas as <see cref="WebGpuView"/> does. C# projects the anchors (<see cref="Annotations"/>, the same layout as on the
+    /// main thread); nothing is posted while the scene has no annotations and the view stands still.
+    /// </summary>
+    /// <param name="target">An object with <c>postMessage</c> (a <c>MessagePort</c>), or null for the worker's global scope.</param>
+    [SupportedOSPlatform("browser")]
+    public void SendAnnotations(JSObject? target = null)
+    {
+        if (_executor is not WorkerExecutorChannel worker)
+            throw new InvalidOperationException("Annotations are posted only by a renderer created on a canvas without a page (CreateAsync(JSObject, ...)); WebGpuView renders its own overlay.");
+        worker.AnnotationTarget(target);
+    }
 
     /// <summary>Forwards a wheel delta to a canvas without DOM events (zooms when interactive).</summary>
     /// <param name="delta">Wheel delta.</param>

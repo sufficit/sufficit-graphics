@@ -13,21 +13,27 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
     private readonly List<DrawItem> _items = [];
     // Per-node scratch for the frame: joint offset of skinned nodes already written (-1: not yet).
     private int[] _jointOffsetOf = [];
-    private readonly Dictionary<Node, (float Base, float Top, float Response)> _plants = new(ReferenceEqualityComparer.Instance);
+    // Crowd palette blocks written this frame (NodeInstances.Poses) and their joint offsets.
+    private readonly List<(InstancePoses Poses, uint Offset)> _poseBlocks = [];
+    // Plants by root and instance: each instance of an instanced plant bends from its own base.
+    private readonly Dictionary<(Node Root, int Instance), (float Base, float Top, float Response)> _plants = new(PlantKey.Instance);
 
     /// <summary>
     /// The visible parts in the table's order, posed for this frame. Joint matrices of skinned nodes are appended to
-    /// <paramref name="joints"/>; <paramref name="sceneBounds"/> encloses every shadow caster.
+    /// <paramref name="joints"/>; <paramref name="sceneBounds"/> encloses every shadow caster. Instances farther from
+    /// <paramref name="eye"/> than <see cref="NodeInstances.DrawDistance"/> are left out and those in the fade band shrink
+    /// (<see cref="NodeInstances.Fade"/>).
     /// </summary>
     // Hot per-frame loop: compile fully optimized up front (no tiering/OSR, see the local below).
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal List<DrawItem> Collect(Matrix4x4 view, List<Matrix4x4> joints, out BoundingBox sceneBounds)
+    internal List<DrawItem> Collect(Matrix4x4 view, List<Matrix4x4> joints, out BoundingBox sceneBounds, Vector3 eye)
     {
         var items = _items;
         items.Clear();
         var casterBounds = BoundingBox.Empty;
         if (_jointOffsetOf.Length != scene.Order.Length) _jointOffsetOf = new int[scene.Order.Length];
         Array.Fill(_jointOffsetOf, -1);
+        _poseBlocks.Clear();
         var (visibleArray, movedArray, worldArray) = (scene.VisibleArray, scene.MovedArray, scene.WorldArray);
         foreach (var part in table.Parts)
         {
@@ -41,14 +47,40 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
             }
             var node = part.Node;
             var moved = movedArray[nodeIndex];
+            InstancePoses? poses = null;
             if (part.Instance >= 0)
             {
+                var instances = node.Instances!;
+                if (!instances.IsVisible(part.Instance))
+                {
+                    (part.Visible, part.Posed, part.Written) = (false, false, false);
+                    continue;
+                }
+                // A crowd: each instance has its own joint palette (NodeInstances.Poses), at a fixed place in its block.
+                if (instances.Poses is { } palettes && node.Skin is { } instanceSkin && palettes.JointCount == instanceSkin.Joints.Count)
+                    poses = palettes;
                 // Instances keep their pose while neither the node nor the instance moved: a large static set costs a
                 // depth per instance per frame, not two matrix products and a bounds transform.
-                moved |= part.RefreshInstance(node.Instances!);
-                part.Moved = moved || !part.Posed;
-                if (!part.Moved && node.Skin is null)
+                moved |= part.RefreshInstance(instances);
+                // Draw distance and fade (NodeInstances.DrawDistance): measured from the instance's origin, as the GPU
+                // culling pass does, so both paths draw the same instances at the same scale.
+                var fade = 1f;
+                if (instances.DrawDistance > 0)
                 {
+                    var origin = Vector3.Transform(part.InstanceMatrix.Translation, worldArray[nodeIndex]);
+                    var distance = Vector3.Distance(origin, eye);
+                    if (distance >= instances.DrawDistance)
+                    {
+                        (part.Visible, part.Posed, part.Written) = (false, false, false);
+                        continue;
+                    }
+                    fade = instances.Fade(distance);
+                }
+                if (fade != part.Fade) (part.Fade, part.Posed) = (fade, false);
+                part.Moved = moved || !part.Posed;
+                if (!part.Moved && (node.Skin is null || poses is not null))
+                {
+                    if (poses is not null) (part.JointOffset, part.Skinned) = (PoseBlock(poses, joints) + (uint)(part.Instance * poses.JointCount), true);
                     if (part.Casts) casterBounds = casterBounds.Include(part.Bounds);
                     (part.Depth, part.Wind) = (Vector3.Transform(part.Model.Translation, view).Z, default);
                     items.Add(part);
@@ -62,13 +94,21 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
             if (part.Instance >= 0)
             {
                 model = part.InstanceMatrix * model;
+                if (part.Fade < 1) model = Shrink(model, part.Fade);
                 inverse = inverse * part.InstanceInverse;
                 part.Posed = true;
             }
             var skinned = node.Skin is { Joints.Count: > 0 };
             var jointOffset = 0u;
             var bounds = default(BoundingBox);
-            if (skinned)
+            if (poses is not null)
+            {
+                jointOffset = PoseBlock(poses, joints) + (uint)(part.Instance * poses.JointCount);
+                // Bounds that enclose every pose, through the instance: no joint is read per frame.
+                var posed = poses.Bounds.IsEmpty ? part.LocalBounds : poses.Bounds;
+                bounds = posed.Transform(model);
+            }
+            else if (skinned)
             {
                 // A skinned node's joints are written once, by its first part this frame.
                 if (_jointOffsetOf[nodeIndex] < 0)
@@ -98,7 +138,25 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
         return items;
     }
 
-    // Plants bend as one: every item of the same root shares the root's base height, total height and strongest response.
+    // Offset of a crowd's palettes in this frame's joints: appended whole when its first visible part asks, so every
+    // instance keeps the same place in the block and its object entry does not change while it stands still.
+    private uint PoseBlock(InstancePoses poses, List<Matrix4x4> joints)
+    {
+        foreach (var (owner, offset) in _poseBlocks) if (ReferenceEquals(owner, poses)) return offset;
+        var start = (uint)joints.Count;
+        joints.AddRange(poses.Matrices);
+        _poseBlocks.Add((poses, start));
+        return start;
+    }
+
+    // Scales the linear part of a model matrix about its origin (the fade of NodeInstances.Fade).
+    private static Matrix4x4 Shrink(Matrix4x4 m, float s) => new(
+        m.M11 * s, m.M12 * s, m.M13 * s, m.M14,
+        m.M21 * s, m.M22 * s, m.M23 * s, m.M24,
+        m.M31 * s, m.M32 * s, m.M33 * s, m.M34,
+        m.M41, m.M42, m.M43, m.M44);
+
+    // Plants bend as one: every item of the same root (and instance) shares the root's base height, total height and strongest response.
     private void AssignWind(List<DrawItem> items)
     {
         var plants = _plants;
@@ -107,7 +165,7 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
         {
             var response = item.Primitive.Material?.WindResponse ?? 0;
             if (response <= 0) continue;
-            var root = item.Root;
+            var root = (item.Root, item.Instance);
             var top = item.Bounds.Max.Y;
             plants[root] = plants.TryGetValue(root, out var p)
                 ? (Math.Min(p.Base, item.Bounds.Min.Y), Math.Max(p.Top, top), Math.Max(p.Response, response))
@@ -116,7 +174,7 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
         if (plants.Count == 0) return;
         foreach (var item in items)
         {
-            if (plants.TryGetValue(item.Root, out var plant))
+            if (plants.TryGetValue((item.Root, item.Instance), out var plant))
                 item.Wind = new Vector4(plant.Response, plant.Base, Math.Max(.01f, plant.Top - plant.Base), item.Primitive.Material?.WindResponse ?? 0);
         }
     }
