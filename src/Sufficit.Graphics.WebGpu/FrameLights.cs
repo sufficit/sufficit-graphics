@@ -19,7 +19,7 @@ internal sealed class FrameLights(FrameScene scene)
     internal const int MaxLocalLights = 4096;
 
     private readonly List<(Vector3 Center, float Radius)> _lightSpheres = [];
-    private readonly List<(Vector3 Position, float Peak)> _lightSources = [];
+    private readonly List<ClusterLight> _lightSources = [];
     private float[] _localLightWords = new float[16 * GlobalsLayout.Light];
     private float[] _sentLightWords = [];
     private int _sentLights = -1;
@@ -84,7 +84,9 @@ internal sealed class FrameLights(FrameScene scene)
                 PointShadowPlanner.PointSlot(pointShadows, i), spot, spot > 0 ? spotShadows[spot - 1].TexelPerMetre : 0);
             var reach = PointShadowPlanner.PointReach(light);
             spheres.Add(light.Kind == LightKind.Spot ? SpotShadowPlanner.SpotBounds(position, direction, reach, light.OuterConeAngle) : (position, reach));
-            sources.Add((position, Math.Max(light.Color.X, Math.Max(light.Color.Y, light.Color.Z)) * light.Intensity));
+            var spotLight = light.Kind == LightKind.Spot;
+            sources.Add(new ClusterLight(position, direction, Math.Max(light.Color.X, Math.Max(light.Color.Y, light.Color.Z)) * light.Intensity,
+                light.Range ?? 0, spotLight ? MathF.Cos(light.InnerConeAngle) : -1, spotLight ? MathF.Cos(light.OuterConeAngle) : -1));
         }
         Clusters.Build(view, projection.M11, projection.M22, camera.Near, camera.Far, spheres, sources,
             maxPerPixel > 0 ? maxPerPixel : LightClusters.MaxPerCluster);

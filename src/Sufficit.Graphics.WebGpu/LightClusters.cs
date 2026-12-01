@@ -26,8 +26,8 @@ internal sealed class LightClusters
     private readonly List<(int Light, int Slice, int X0, int X1, int Y0, int Y1)> _spans = [];
     private uint[] _data = new uint[Count + 256];
     private uint[] _sent = [];
-    // Per-pixel limit scratch: light positions in view space, and one cluster's scores and lights.
-    private readonly List<Vector3> _viewPositions = [];
+    // Per-pixel limit scratch: light positions and directions in view space, and one cluster's scores and lights.
+    private readonly List<(Vector3 Position, Vector3 Direction)> _viewLights = [];
     private readonly float[] _scores = new float[MaxPerCluster];
     private readonly uint[] _ranked = new uint[MaxPerCluster];
     private int _sentLength = -1;
@@ -54,17 +54,17 @@ internal sealed class LightClusters
     /// <param name="far">Camera far plane.</param>
     /// <param name="spheres">World-space bounding sphere of each local light, in light order.</param>
     /// <param name="sources">
-    /// World-space position and peak intensity (largest colour channel times intensity) of each light, in light order; needed
-    /// only with <paramref name="maxPerCluster"/>.
+    /// Each light's position, direction, peak intensity, range and cone, in light order; needed only with
+    /// <paramref name="maxPerCluster"/>.
     /// </param>
     /// <param name="maxPerCluster">
     /// The most lights listed per cluster, so per pixel (<see cref="SceneLighting.MaxLightsPerPixel"/>, C25). A cluster
-    /// touched by more keeps the most significant: the highest peak intensity over the squared distance from the light to the
-    /// cluster's box (at least 0.25 m), listed in light order. <see cref="MaxPerCluster"/> or more: no limit.
+    /// touched by more keeps the most significant: the highest estimated radiance at the cluster (see <see cref="Significance"/>),
+    /// listed in light order. <see cref="MaxPerCluster"/> or more: no limit.
     /// </param>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal void Build(Matrix4x4 view, float scaleX, float scaleY, float near, float far, List<(Vector3 Center, float Radius)> spheres,
-        List<(Vector3 Position, float Peak)>? sources = null, int maxPerCluster = MaxPerCluster)
+        List<ClusterLight>? sources = null, int maxPerCluster = MaxPerCluster)
     {
         Array.Clear(_counts);
         _spans.Clear();
@@ -130,11 +130,11 @@ internal sealed class LightClusters
     // Keeps the most significant lights of every cluster that lists more than the limit, then packs the lists again (they
     // only shrink, so each moves towards the grid in place).
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void Limit(Matrix4x4 view, float scaleX, float scaleY, List<(Vector3 Position, float Peak)> sources, int limit)
+    private void Limit(Matrix4x4 view, float scaleX, float scaleY, List<ClusterLight> sources, int limit)
     {
-        var positions = _viewPositions;
-        positions.Clear();
-        foreach (var (position, _) in sources) positions.Add(Vector3.Transform(position, view));
+        var lights = _viewLights;
+        lights.Clear();
+        foreach (var light in sources) lights.Add((Vector3.Transform(light.Position, view), Vector3.Normalize(Vector3.TransformNormal(light.Direction, view))));
         var write = (uint)Count;
         for (var c = 0; c < Count; c++)
         {
@@ -151,9 +151,9 @@ internal sealed class LightClusters
         Length = (int)write;
     }
 
-    // Ranks cluster c's lights by peak intensity over the squared distance to the cluster's view-space box and writes the
-    // strongest `limit` back at `offset`, in light order (ties keep the lower light index).
-    private void Rank(int c, uint offset, int count, int limit, float scaleX, float scaleY, List<(Vector3 Position, float Peak)> sources)
+    // Ranks cluster c's lights by their significance there and writes the strongest `limit` back at `offset`, in light order
+    // (ties keep the lower light index).
+    private void Rank(int c, uint offset, int count, int limit, float scaleX, float scaleY, List<ClusterLight> sources)
     {
         var (x, y, s) = (c % TilesX, c / TilesX % TilesY, c / (TilesX * TilesY));
         var (a, b) = (Near * MathF.Exp(s / SliceScale), Near * MathF.Exp((s + 1) / SliceScale));
@@ -165,9 +165,8 @@ internal sealed class LightClusters
         for (var k = 0; k < count; k++)
         {
             var light = _data[offset + k];
-            var p = _viewPositions[(int)light];
-            var gap = p - Vector3.Clamp(p, min, max);
-            (scores[k], ranked[k]) = (sources[(int)light].Peak / Math.Max(gap.LengthSquared(), .0625f), light);
+            var (position, direction) = _viewLights[(int)light];
+            (scores[k], ranked[k]) = (Significance(sources[(int)light], position, direction, min, max), light);
         }
         // Selection of the strongest `limit` (the lists are short), then light order among them.
         for (var k = 0; k < limit; k++)
@@ -180,6 +179,33 @@ internal sealed class LightClusters
         }
         Array.Sort(ranked, 0, limit);
         Array.Copy(ranked, 0, _data, offset, limit);
+    }
+
+    /// <summary>
+    /// Estimated radiance of a light over a cluster's view-space box, as the shader computes it at the box centre: peak
+    /// intensity over the squared distance (never closer than half the box's diagonal, so a light inside the cluster is not
+    /// counted as infinitely bright), the glTF range window at the box's nearest point, and the spot cone towards the centre
+    /// (at least a quarter, as part of the box can lie in the cone).
+    /// </summary>
+    internal static float Significance(ClusterLight light, Vector3 position, Vector3 direction, Vector3 min, Vector3 max)
+    {
+        var center = (min + max) * .5f;
+        var toCenter = center - position;
+        var floor = (max - min).LengthSquared() * .25f;
+        var radiance = light.Peak / Math.Max(toCenter.LengthSquared(), Math.Max(floor, 1e-4f));
+        if (light.Range > 0)
+        {
+            var nearest = (position - Vector3.Clamp(position, min, max)).Length() / light.Range;
+            var window = Math.Clamp(1 - nearest * nearest * nearest * nearest, 0, 1);
+            radiance *= window * window;
+        }
+        if (light.CosOuter > -1 && toCenter.LengthSquared() > 1e-8f)
+        {
+            var cos = Vector3.Dot(direction, Vector3.Normalize(toCenter));
+            var t = Math.Clamp((cos - light.CosOuter) / Math.Max(light.CosInner - light.CosOuter, 1e-4f), 0, 1);
+            radiance *= Math.Max(.25f, t * t * (3 - 2 * t));
+        }
+        return radiance;
     }
 
     /// <summary>

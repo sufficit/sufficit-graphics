@@ -51,9 +51,11 @@ public sealed class MobileQuality
     public int LocalShadowTaps { get; set; } = 4;
     /// <summary>
     /// The most point and spot lights shaded per pixel, the most significant kept (see <see cref="SceneLighting.MaxLightsPerPixel"/>;
-    /// 0: no limit). Default 4: in the lights demo up to eight overlapping lights were shaded per pixel.
+    /// 0: no limit). Default 8: it bounds the cost where many lights overlap without visible seams in the lights demo (0.01% of
+    /// the pixels changed on a Galaxy A51). 4 saved another 3.5 ms of the demo's 16 ms opaque pass at 411x650 but left visible
+    /// cluster edges on surfaces lit by more than four comparable lights (C25 in <c>docs/PLAN-GRAPHICS.md</c>).
     /// </summary>
-    public int MaxLightsPerPixel { get; set; } = 4;
+    public int MaxLightsPerPixel { get; set; } = 8;
     /// <summary>Dynamic resolution on mobile GPUs (null: always the canvas resolution). Default: hold 30 frames per second, down to half the resolution per axis.</summary>
     public DynamicResolution? DynamicResolution { get; set; } = new();
 }

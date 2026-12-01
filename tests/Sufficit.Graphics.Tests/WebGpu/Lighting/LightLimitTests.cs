@@ -11,7 +11,7 @@ public class LightLimitTests
     private static readonly OrbitCamera Camera = new() { Target = Vector3.Zero, Radius = 12, Beta = .9f, Near = .1f, Far = 400 };
 
     // Eight overlapping point lights around the origin; light i is 0.3 i metres from it, with intensity `intensity(i)`.
-    private static Scene Cluster(Func<int, float> intensity)
+    private static Scene Cluster(Func<int, float> intensity, float? range = 6)
     {
         var scene = new Scene();
         scene.Add(new Node("ground") { Mesh = MeshBuilder.ToMesh("g", MeshBuilder.Plane(20, 20)) });
@@ -21,7 +21,7 @@ public class LightLimitTests
             scene.Add(new Node($"lamp{i}")
             {
                 Translation = new(MathF.Cos(angle) * .3f * i, .5f, MathF.Sin(angle) * .3f * i),
-                Light = new Light { Kind = LightKind.Point, Intensity = intensity(i), Range = 6 },
+                Light = new Light { Kind = LightKind.Point, Intensity = intensity(i), Range = range },
             });
         }
         return scene;
@@ -54,8 +54,9 @@ public class LightLimitTests
     [Fact]
     public void EachClusterKeepsTheStrongestLightsInLightOrder()
     {
-        // Equal distance ranks by intensity: lights 1, 3, 5 and 7 are the strong ones.
-        var scene = Cluster(i => i % 2 == 1 ? 40 : 4);
+        // Equal distance ranks by intensity: lights 1, 3, 5 and 7 are the strong ones (no range window, which would make
+        // every light negligible in the farthest clusters).
+        var scene = Cluster(i => i % 2 == 1 ? 40 : 4, range: null);
         foreach (var node in scene.Nodes.Where(n => n.Light is not null)) node.Translation = new(0, .5f, 0);
         var (frame, packet) = Build(scene, new SceneLighting { MaxLightsPerPixel = 4 });
         var lists = Lists(frame.Clusters);
@@ -88,17 +89,40 @@ public class LightLimitTests
     }
 
     [Fact]
+    public void SignificanceFollowsDistanceRangeAndCone()
+    {
+        // A 1 m cluster box 5 m in front of the view.
+        var (min, max) = (new Vector3(-.5f, -.5f, -5.5f), new Vector3(.5f, .5f, -4.5f));
+        var point = new ClusterLight(Vector3.Zero, Vector3.Zero, 10, 0, -1, -1);
+        var near = LightClusters.Significance(point, new(0, 0, -3), Vector3.Zero, min, max);
+        var far = LightClusters.Significance(point, new(0, 0, 1), Vector3.Zero, min, max);
+        Assert.Equal(10f / 4, near, 4);                       // 2 m to the centre
+        Assert.Equal(10f / 36, far, 4);
+        // Inside the box the distance is never taken below half the diagonal (0.75 m² here).
+        Assert.Equal(10f / .75f, LightClusters.Significance(point, new(0, 0, -5), Vector3.Zero, min, max), 4);
+        // The range window: nothing beyond the range, full weight close by.
+        Assert.Equal(0, LightClusters.Significance(point with { Range = 4 }, new(0, 0, 1), Vector3.Zero, min, max));
+        Assert.True(LightClusters.Significance(point with { Range = 40 }, new(0, 0, 1), Vector3.Zero, min, max) > far * .99f);
+        // A spot facing the cluster counts fully; facing away, a quarter.
+        var spot = point with { CosInner = MathF.Cos(.3f), CosOuter = MathF.Cos(.5f) };
+        var facing = LightClusters.Significance(spot, new(0, 0, -3), -Vector3.UnitZ, min, max);
+        var away = LightClusters.Significance(spot, new(0, 0, -3), Vector3.UnitZ, min, max);
+        Assert.Equal(near, facing, 4);
+        Assert.Equal(near / 4, away, 4);
+    }
+
+    [Fact]
     public void TheMobileProfileLimitsLightsAndTheSmallerLimitWins()
     {
         var mobile = RenderQualityDecision.Decide(new WebGpuViewOptions(), "arm bifrost", null);
-        Assert.Equal(4, mobile.MaxLightsPerPixel);
-        Assert.EndsWith(", 4 lights per pixel", mobile.Summary, StringComparison.Ordinal);
-        Assert.Equal(4, FrameBuilder.LightsPerPixel(new SceneLighting(), mobile));
+        Assert.Equal(8, mobile.MaxLightsPerPixel);
+        Assert.EndsWith(", 8 lights per pixel", mobile.Summary, StringComparison.Ordinal);
+        Assert.Equal(8, FrameBuilder.LightsPerPixel(new SceneLighting(), mobile));
         Assert.Equal(2, FrameBuilder.LightsPerPixel(new SceneLighting { MaxLightsPerPixel = 2 }, mobile));
-        Assert.Equal(4, FrameBuilder.LightsPerPixel(new SceneLighting { MaxLightsPerPixel = 9 }, mobile));
+        Assert.Equal(8, FrameBuilder.LightsPerPixel(new SceneLighting { MaxLightsPerPixel = 9 }, mobile));
         Assert.Equal(9, FrameBuilder.LightsPerPixel(new SceneLighting { MaxLightsPerPixel = 9 }, null));
         Assert.Equal(0, RenderQualityDecision.Decide(new WebGpuViewOptions { Mobile = new MobileQuality { MaxLightsPerPixel = 0 } }, "arm bifrost", null).MaxLightsPerPixel);
-        var (frame, _) = Build(WebGpuClusterTests.Plaza(8, spots: 3), new SceneLighting(), mobile);
+        var (frame, _) = Build(WebGpuClusterTests.Plaza(8, spots: 3), new SceneLighting(), mobile with { MaxLightsPerPixel = 4 });
         Assert.InRange(Lists(frame.Clusters).Max(l => l.Count), 1, 4);
     }
 
