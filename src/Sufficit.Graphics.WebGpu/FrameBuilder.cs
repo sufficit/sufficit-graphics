@@ -146,6 +146,12 @@ internal sealed class FrameBuilder
     /// <summary>Resolution divisor of the last frame's ambient occlusion target (0: the frame had no occlusion pass).</summary>
     internal uint OcclusionScale { get; private set; }
 
+    /// <summary>
+    /// Shadow passes of the last frame that ran and those whose map layer was reused because nothing it shows changed
+    /// (<see cref="SceneLighting.ShadowMapCaching"/>).
+    /// </summary>
+    internal ShadowPassCounts ShadowPasses => new(_shadowPasses.RenderedPasses, _shadowPasses.CachedPasses);
+
     /// <summary>Clusters of the last frame (for tests and diagnostics).</summary>
     internal LightClusters Clusters => _lights.Clusters;
 
@@ -188,6 +194,8 @@ internal sealed class FrameBuilder
             _resources.Collect(_scene.MeshNodes);
             _parts.Forget(_resources.ReleasedPrimitives);
             _parts.Rebuild(_scene, _resources, _slots);
+            // Meshes, materials or slots may differ under the same ids: no shadow map layer can be trusted.
+            _shadowPasses.Cache.Invalidate();
         }
     }
 
@@ -244,6 +252,9 @@ internal sealed class FrameBuilder
         var transmissive = _batcher.AddBlended(items, cameraFrustum, instances, draws);
         // Shadow passes: one per cascade, one per spot light, then six per point light (with their tint layers).
         var shadows = _shadowPasses;
+        // A packet that resends everything follows lost executor state (a dropped packet, a new device, a capture start).
+        if (full) shadows.Cache.Invalidate();
+        shadows.Cache.Begin(lighting.ShadowMapCaching, items, _slots, joints, weights, _scene.Source.Weather.Wind.Speed);
         shadows.Build(items, lighting, shadow, spotShadows, pointShadows, instances);
         var local = _lights.Prepare(view, projection, camera, pointShadows, spotShadows, full);
         var water = _water.Collect(cameraFrustum);

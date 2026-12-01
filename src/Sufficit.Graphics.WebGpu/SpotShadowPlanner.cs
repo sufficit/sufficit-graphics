@@ -12,11 +12,13 @@ internal sealed class SpotShadowPlanner(FrameScene scene)
 
     private readonly List<SpotShadow> _spotShadows = [];
     private readonly List<(int Index, float Score)> _shadowCandidates = [];
+    private readonly ShadowSlots _slots = new(MaxSpotShadows);
 
     /// <summary>
     /// Picks up to <see cref="SceneLighting.SpotShadows"/> spot lights whose cone reaches the screen, strongest first
     /// (intensity over the squared distance to the camera, like the point-light budget), and builds the perspective
-    /// projection of each through its cone (a little wider, so the filter stays inside the map).
+    /// projection of each through its cone (a little wider, so the filter stays inside the map). A light chosen again keeps
+    /// its layer (<see cref="ShadowSlots"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal List<SpotShadow> Prepare(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
@@ -42,9 +44,12 @@ internal sealed class SpotShadowPlanner(FrameScene scene)
         // Strongest first; equal scores keep the light order, so the choice is deterministic.
         candidates.Sort(static (a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Index - b.Index);
         var size = Math.Max(16, lighting.SpotShadowMapSize);
-        for (var c = 0; c < Math.Min(budget, candidates.Count); c++)
+        var count = Math.Min(budget, candidates.Count);
+        // Lights chosen again keep their layer, so a cached map stays valid while the camera reorders the scores.
+        var order = _slots.Assign(candidates, count, lights);
+        for (var slot = 0; slot < count; slot++)
         {
-            var index = candidates[c].Index;
+            var index = candidates[order[slot]].Index;
             var world = scene.World(lights[index]);
             var light = lights[index].Light!;
             var position = world.Translation;

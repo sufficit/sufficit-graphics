@@ -162,6 +162,9 @@ internal sealed partial class NativeExecutor : IDisposable
     /// <summary>The executor lost its object slots (a new buffer): the next packet must carry all of them.</summary>
     internal bool NeedFull => _needFull;
 
+    /// <summary>The next packet must carry everything (as after a failed frame, which may have skipped object updates or shadow passes).</summary>
+    internal void RequestFull() => _needFull = true;
+
     private RenderPipeline ShadowPipeline(string vertex, string? fragment, TextureFormat format) => _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
     {
         Layout = _shadowPipelineLayout,

@@ -421,6 +421,8 @@
         var scale = s.RenderScale < 1 ? FormattableString.Invariant($" · scale {s.RenderScale * 100:0}%") : "";
         if (s.CanvasScale < 1) scale += FormattableString.Invariant($" · canvas ratio {s.PixelRatio:0.##}");
         var quality = s.Quality is { } q ? $" · quality {q.Summary}" : "";
+        // "shadow maps n drawn, m cached": shadow passes of the last frame, drawn or reused (C25).
+        if (s.ShadowPasses.Total > 0) quality = $" · shadow maps {s.ShadowPasses}" + quality;
         return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{scale}{quality}{ready}");
     }
 

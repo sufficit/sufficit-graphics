@@ -14,6 +14,8 @@ public class NativeTimingTests(ITestOutputHelper output)
     {
         using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1, ShadowMapSize = 512, GpuTiming = true });
         renderer.Load(TestScenes.Everything());
+        // Every pass kind runs in every frame: without caching, the static scene's shadow maps are drawn each time (C25).
+        renderer.Lighting.ShadowMapCaching = false;
         for (var i = 0; i < 3; i++) renderer.Render(160, 120, .1);
         // Readbacks complete on WebGPUSharp's event thread shortly after the GPU finishes.
         for (var wait = 0; wait < 100 && renderer.GpuTimingSupported && renderer.GpuMs is null; wait++) Thread.Sleep(20);

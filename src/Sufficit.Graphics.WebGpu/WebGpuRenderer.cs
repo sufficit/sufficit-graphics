@@ -169,7 +169,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     /// <summary>Adapter, draw calls, frame rate, packet size, the estimated GPU memory, the quality choices and render scale and, with <see cref="WebGpuViewOptions.GpuTiming"/>, GPU time per pass.</summary>
     public async ValueTask<WebGpuStats> StatsAsync()
     {
-        var stats = await _executor.StatsAsync() with { Memory = Memory, Quality = Quality, RenderScale = RenderScale, CanvasScale = CanvasScale };
+        var stats = await _executor.StatsAsync() with { Memory = Memory, Quality = Quality, RenderScale = RenderScale, CanvasScale = CanvasScale,
+            ShadowPasses = _frame?.ShadowPasses ?? default };
         CheckBudget();
         if (!_options.GpuTiming) return stats;
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.

@@ -363,7 +363,11 @@ class Executor {
         // Smoothed timings: C# frame (update + packet) and JS encoding/submission.
         this.stats.csharpMs = (this.stats.csharpMs ?? 0) * 0.9 + (received - started) * 0.1;
         this.stats.encodeMs = (this.stats.encodeMs ?? 0) * 0.9 + (performance.now() - received) * 0.1;
-      } catch (e) { console.error(e); this.report("frame", e?.message ?? e); } finally { busy = false; }
+      } catch (e) {
+        console.error(e); this.report("frame", e?.message ?? e);
+        // A failed frame may have skipped object updates or shadow passes that C# counts as done: ask for everything.
+        this.needFull = true;
+      } finally { busy = false; }
     };
     this.frameRequest = requestAnimationFrame(tick);
   }

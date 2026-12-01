@@ -78,6 +78,9 @@ internal sealed class ObjectSlots
         }
     }
 
+    /// <summary>True when slot <paramref name="slot"/>'s entry changed since the last <see cref="TakeDirtyRuns"/>.</summary>
+    internal bool IsDirty(int slot) => slot < Count && _dirty[slot];
+
     internal void MarkAll() => Array.Fill(_dirty, true, 0, Count);
 
     /// <summary>Dirty slots as (start, count) runs, clearing the flags. The list is reused by the next call.</summary>

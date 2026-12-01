@@ -87,6 +87,13 @@ public sealed class SceneLighting
     public bool TransmissiveShadows { get; set; } = true;
     /// <summary>Resolution of each transmissive shadow layer in texels (rounded up to a multiple of 64, 64 to 2048).</summary>
     public int TransmissiveShadowMapSize { get; set; } = 512;
+    /// <summary>
+    /// Reuse a shadow map layer while nothing it shows changed (default true): a cascade, spot or point-light face is drawn
+    /// again only when its light projection or one of its casters changed (moved, shown or hidden, another mesh or material,
+    /// skinned or morphed pose, swaying in the wind), or after a scene or material change. A static scene draws its shadow
+    /// maps once. The image is the same either way; turn it off to measure the cost of the shadow passes.
+    /// </summary>
+    public bool ShadowMapCaching { get; set; } = true;
     /// <summary>Distance from the camera covered by directional-light shadows, in metres.</summary>
     public float ShadowDistance { get; set; } = 80;
     /// <summary>Shadow map resolution in texels.</summary>

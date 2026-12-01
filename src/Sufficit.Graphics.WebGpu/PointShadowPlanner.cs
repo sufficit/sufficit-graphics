@@ -15,6 +15,7 @@ internal sealed class PointShadowPlanner(FrameScene scene)
 
     private readonly List<PointShadow> _pointShadows = [], _pointShadowPool = [];
     private readonly List<(int Index, float Score)> _shadowCandidates = [];
+    private readonly ShadowSlots _slots = new(MaxPointShadows);
 
     // Faces are widened so that three texels on each side lie beyond 90°: the Poisson filter (1.5 texels, plus the bilinear
     // footprint) stays inside one face.
@@ -31,7 +32,8 @@ internal sealed class PointShadowPlanner(FrameScene scene)
     /// <summary>
     /// Picks up to <see cref="SceneLighting.PointShadows"/> point lights whose reach is on screen, strongest first
     /// (intensity over the squared distance to the camera), and builds the six face projections of each. Faces are
-    /// three texels per side wider than 90° so the filter never reads past a face edge.
+    /// three texels per side wider than 90° so the filter never reads past a face edge. A light chosen again keeps its
+    /// layers (<see cref="ShadowSlots"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal List<PointShadow> Prepare(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
@@ -56,9 +58,12 @@ internal sealed class PointShadowPlanner(FrameScene scene)
         candidates.Sort(static (a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Index - b.Index);
         var size = Math.Max(16, lighting.PointShadowMapSize);
         var fov = 2 * MathF.Atan(1 + PointFaceMargin / size);
-        for (var c = 0; c < Math.Min(budget, candidates.Count); c++)
+        var count = Math.Min(budget, candidates.Count);
+        // Lights chosen again keep their layers, so cached faces stay valid while the camera reorders the scores.
+        var order = _slots.Assign(candidates, count, lights);
+        for (var slot = 0; slot < count; slot++)
         {
-            var index = candidates[c].Index;
+            var index = candidates[order[slot]].Index;
             var position = scene.World(lights[index]).Translation;
             var reach = PointReach(lights[index].Light!);
             var projection = Matrix4x4.CreatePerspectiveFieldOfView(fov, 1, Math.Max(.02f, reach * .005f), reach);

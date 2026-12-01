@@ -28,6 +28,13 @@ internal static class WebGpuTelemetry
     internal static Histogram<double> PipelineCompile { get; } = Meter.CreateHistogram<double>("graphics.pipelines.compile", "ms",
         "Time to compile the scene pipelines of a shader-feature variant.");
 
+    /// <summary>Shadow passes per frame, tagged <c>cached</c> true (the map layer was reused) or false (drawn).</summary>
+    internal static Counter<long> ShadowPasses { get; } = Meter.CreateCounter<long>("graphics.shadow.passes", null,
+        "Shadow passes, drawn (cached=false) or reused from an earlier frame (cached=true).");
+
+    // The tags, boxed once.
+    private static readonly KeyValuePair<string, object?> CachedFalse = new("cached", false), CachedTrue = new("cached", true);
+
     /// <summary>Diagnostics reported, repeats included, tagged with their code.</summary>
     internal static Counter<long> Diagnostics { get; } = Meter.CreateCounter<long>("graphics.diagnostics", null, "Renderer diagnostics, by code.");
 
@@ -78,11 +85,16 @@ internal static class WebGpuTelemetry
     /// <summary>Builds a frame packet, timing it when someone listens.</summary>
     internal static ArraySegment<byte> Build(FrameBuilder frame, OrbitCamera camera, float aspect, SceneLighting lighting, bool full)
     {
-        if (!FrameBuild.Enabled && !PacketBytes.Enabled) return frame.BuildPacket(camera, aspect, lighting, full);
+        if (!FrameBuild.Enabled && !PacketBytes.Enabled && !ShadowPasses.Enabled) return frame.BuildPacket(camera, aspect, lighting, full);
         var start = Stopwatch.GetTimestamp();
         var packet = frame.BuildPacket(camera, aspect, lighting, full);
         FrameBuild.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         PacketBytes.Add(packet.Count);
+        if (ShadowPasses.Enabled && frame.ShadowPasses is { Total: > 0 } passes)
+        {
+            if (passes.Rendered > 0) ShadowPasses.Add(passes.Rendered, CachedFalse);
+            if (passes.Cached > 0) ShadowPasses.Add(passes.Cached, CachedTrue);
+        }
         return packet;
     }
 

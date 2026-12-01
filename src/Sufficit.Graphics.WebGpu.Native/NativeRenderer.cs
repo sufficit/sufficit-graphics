@@ -90,6 +90,9 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     /// <summary>Draw calls of the last frame.</summary>
     public int Draws => _executor.Draws;
 
+    /// <summary>The last frame's shadow passes, drawn and reused (<see cref="SceneLighting.ShadowMapCaching"/>).</summary>
+    public ShadowPassCounts ShadowPasses => _frame?.ShadowPasses ?? default;
+
     /// <summary>Creates a renderer on the default adapter.</summary>
     /// <exception cref="NativeGpuUnavailableException">No native WebGPU library or no adapter.</exception>
     public static NativeRenderer Create(NativeRendererOptions? options = null) => Create(options, null);
@@ -251,7 +254,9 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         }
         catch (Exception e)
         {
-            // The browser skips a failed frame and tries the next one; here the caller sees the exception as well.
+            // The browser skips a failed frame and tries the next one; here the caller sees the exception as well. Either
+            // way the next packet resends everything the failed one may not have applied.
+            _executor.RequestFull();
             _log.Report(NativeDiagnosticFacts.Frame(e));
             throw;
         }

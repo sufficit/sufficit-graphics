@@ -56,7 +56,7 @@ internal sealed class PassGraph
     internal int Words => _words.Count;
 
     /// <summary>
-    /// Describes the frame: every shadow pass, the tint passes and their copy, the mirror, the opaque pass, the copy and the
+    /// Describes the frame: every shadow pass that runs, the tint passes and their copy, the mirror, the opaque pass, the copy and the
     /// pass after it when something refracts, bloom, the ambient occlusion and the output, in the order the executors submit
     /// them. <paramref name="occlusionScale"/> is the occlusion target's resolution divisor (the argument; 0: no pass).
     /// </summary>
@@ -71,6 +71,8 @@ internal sealed class PassGraph
                 : pass < shadows.CascadePasses + shadows.SpotPasses ? (RenderPassKind.SpotShadow, SpotLayer, pass - shadows.CascadePasses, LocalShadowPipelines)
                 : (RenderPassKind.PointShadow, PointLayer, pass - shadows.CascadePasses - shadows.SpotPasses, LocalShadowPipelines);
             var count = shadows.Counts[pass];
+            // A pass whose layer still holds its casters (shadow map caching) is not submitted; its layer is left as it is.
+            if (!shadows.Rendered[pass]) continue;
             Add(DrawPass, kind, NoTarget, 0, 0, target, (uint)layer, 0, 1, ShadowGroup, ShadowPassGroup, (uint)pass, pipelines, ShadowDraws, first, count, 0, 0);
             first += count;
         }

@@ -21,6 +21,10 @@
                         <span>Quality</span><span>@q.Summary@(s.RenderScale < 1 ? $" · render scale {s.RenderScale * 100:0}%" : "")@(s.PixelRatio > 0 ? FormattableString.Invariant($" · canvas ratio {s.PixelRatio:0.##}") : "")@(s.CanvasScale < 1 ? $" ({s.CanvasScale * 100:0}%)" : "")</span>
                     }
                     <span>Draws</span><span>@s.Draws draws · @s.Instances instances · @s.UpdatedObjects objects updated</span>
+                    @if (s.ShadowPasses.Total > 0)
+                    {
+                        <span>Shadow maps</span><span>@s.ShadowPasses.Rendered drawn · @s.ShadowPasses.Cached cached</span>
+                    }
                     <span>Frame</span><span>@Kib(s.FrameBytes) KiB/frame · C# @Ms(s.CSharpMs) ms · JS @Ms(s.EncodeMs) ms</span>
                     @if (s.GpuMs is { } gpu)
                     {
