@@ -34,6 +34,8 @@ internal enum ShaderFeatures : uint
     Iridescence = 1 << 7,
     /// <summary>KHR_materials_anisotropy.</summary>
     Anisotropy = 1 << 8,
+    /// <summary>A layered terrain material (<see cref="Material.Terrain"/>, C30): the layer blend.</summary>
+    Terrain = 1 << 9,
     /// <summary>Scene: visible point or spot lights (the clustered light loop).</summary>
     LocalLights = 1 << 16,
     /// <summary>Scene: spot or point-light shadow maps are resident.</summary>

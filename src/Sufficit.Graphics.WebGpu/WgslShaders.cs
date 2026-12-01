@@ -4,7 +4,7 @@ namespace Sufficit.Graphics.WebGpu;
 internal static partial class WgslShaders
 {
     /// <summary>Scene shader: glTF metallic-roughness PBR, punctual lights, shadows, GPU skinning and morph targets.</summary>
-    internal static string Scene => field ??= Common + ShaderFeatureSet.Wgsl + Vertex + Fragment + Brdf + Extensions + Iridescence + Layers + Tint + DebugViews;
+    internal static string Scene => field ??= Common + ShaderFeatureSet.Wgsl + Vertex + Fragment + Terrain + Brdf + Extensions + Iridescence + Layers + Tint + DebugViews;
 
     private static string Common => field ??= CommonWith(LocalFilter16);
 
@@ -34,6 +34,7 @@ internal static partial class WgslShaders
           // iridescence thickness, anisotropy, glossiness (specular-glossiness materials), diffuse transmission, diffuse
           // transmission colour
           slots: array<TexSlot, 20>,
+          terrain: array<vec4f, 9>, // layered terrain (C30, MaterialBlock.WriteTerrain); zero for other materials
         };
 
         @group(0) @binding(0) var<uniform> g: Globals;

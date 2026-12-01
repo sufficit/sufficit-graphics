@@ -59,19 +59,27 @@ internal static partial class WgslShaders
           // Each slot has its own UV set and transform. Sample everything before any branch: derivatives need uniform
           // control flow.
           let uvNormal = slotUv(2u, in.uv);
+          // A terrain material (C30) reads the whole texels of slots 0 to 6, 9 and 12 (MaterialBlock.TerrainSlot).
           let baseSample = textureSample(baseTex, samp, slotUv(0u, in.uv));
           let mrSample = textureSample(mrTex, samp, slotUv(1u, in.uv));
-          let nSample = textureSample(normalTex, samp, uvNormal).xyz * 2.0 - 1.0;
-          let occSample = textureSample(occTex, samp, slotUv(3u, in.uv)).r;
-          let emSample = textureSample(emisTex, samp, slotUv(4u, in.uv)).rgb;
-          let transmissionSample = extSample(5u, in.uv).r;
-          let thicknessSample = extSample(6u, in.uv).g;
+          let normalTexel = textureSample(normalTex, samp, uvNormal);
+          let nSample = normalTexel.xyz * 2.0 - 1.0;
+          let occTexel = textureSample(occTex, samp, slotUv(3u, in.uv));
+          let occSample = occTexel.r;
+          let emTexel = textureSample(emisTex, samp, slotUv(4u, in.uv));
+          let emSample = emTexel.rgb;
+          let transmissionTexel = extSample(5u, in.uv);
+          let transmissionSample = transmissionTexel.r;
+          let thicknessTexel = extSample(6u, in.uv);
+          let thicknessSample = thicknessTexel.g;
           let specularSample = extSample(7u, in.uv).a;
           let specularColorSample = extSample(8u, in.uv).rgb;
-          let coatSample = extSample(9u, in.uv).r;
+          let coatTexel = extSample(9u, in.uv);
+          let coatSample = coatTexel.r;
           let coatRoughnessSample = extSample(10u, in.uv).g;
           let coatNormalSample = extSample(11u, in.uv).xyz * 2.0 - 1.0;
-          let sheenColorSample = extSample(12u, in.uv).rgb;
+          let sheenColorTexel = extSample(12u, in.uv);
+          let sheenColorSample = sheenColorTexel.rgb;
           let sheenRoughnessSample = extSample(13u, in.uv).a;
           let glossinessSample = extSample(17u, in.uv).a;
           let iridescenceSample = extSample(14u, in.uv).r;
@@ -123,6 +131,14 @@ internal static partial class WgslShaders
           if (m.has.y > 0.5) { roughness = roughness * mrSample.g; metallic = metallic * mrSample.b; }
           // Specular-glossiness materials: roughness factor holds 1 - glossiness factor.
           if (hasExt(17u)) { roughness = 1.0 - (1.0 - m.pbr.y) * glossinessSample; }
+          // Layered terrain (C30): the blend replaces base colour, normal, metallic and roughness (its "has" flags are zero).
+          if (feature(F_TERRAIN) && m.terrain[0].x > 0.5) {
+            let t = terrainBlend(baseSample, mrSample, normalTexel, occTexel, emTexel, transmissionTexel, thicknessTexel, coatTexel, sheenColorTexel);
+            base = vec4f(base.rgb * t.albedo, base.a);
+            n = normalize(tbn * t.normal);
+            metallic = t.metallic;
+            roughness = t.roughness;
+          }
           let materialRoughness = roughness;
           // Rain: porous upward faces darken and turn glossy with the scene wetness (water film in the pores).
           let wet = g.weather.y * m.has2.y * smoothstep(0.2, 0.9, n.y);

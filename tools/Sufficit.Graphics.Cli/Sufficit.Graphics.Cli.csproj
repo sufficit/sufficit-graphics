@@ -23,5 +23,7 @@
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/LakeDemo.cs" Link="Demos/LakeDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/GlassDemo.cs" Link="Demos/GlassDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/SkyQuery.cs" Link="Demos/SkyQuery.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/TerrainDemo.cs" Link="Demos/TerrainDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/TerrainTextures.cs" Link="Demos/TerrainTextures.cs" />
   </ItemGroup>
 </Project>

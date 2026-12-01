@@ -1,7 +1,7 @@
 namespace Sufficit.Graphics.Assets;
 
 /// <summary>Encoded image (PNG, JPEG, WebP, KTX2, ...). Pixels are decoded by the backend.</summary>
-public sealed class Image
+public sealed partial class Image
 {
     /// <summary>Optional name.</summary>
     public string? Name { get; set; }

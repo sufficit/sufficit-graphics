@@ -34,6 +34,11 @@ public sealed partial class Material
     /// <summary>Render back faces too.</summary>
     public bool DoubleSided { get; set; }
     /// <summary>
+    /// Layered heightfield terrain (C30): tiling layers blended by a splat texture replace the base colour, normal and
+    /// metallic-roughness maps. Null (the default) for an ordinary material. Not part of glTF.
+    /// </summary>
+    public TerrainLayers? Terrain { get; set; }
+    /// <summary>
     /// How strongly the mesh bends with the wind: 0 rigid (default), about 0.3 for trunks, 1 for foliage and grass.
     /// The bend grows with the square of the height above the mesh base.
     /// </summary>

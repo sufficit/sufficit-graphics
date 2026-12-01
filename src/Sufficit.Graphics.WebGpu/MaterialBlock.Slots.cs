@@ -12,8 +12,8 @@ internal static partial class MaterialBlock
     /// </summary>
     internal const int UnitCount = 5;
 
-    /// <summary>One texture slot in shader order, without allocating.</summary>
-    internal static TextureReference? Slot(Material m, int slot) => slot switch
+    /// <summary>One texture slot in shader order, without allocating (a terrain material maps its layers, see <see cref="TerrainSlot"/>).</summary>
+    internal static TextureReference? Slot(Material m, int slot) => m.Terrain is { } terrain ? TerrainSlot(terrain, slot) : slot switch
     {
         0 => m.BaseColorTexture, 1 => m.MetallicRoughnessTexture, 2 => m.NormalTexture, 3 => m.OcclusionTexture, 4 => m.EmissiveTexture,
         5 => m.TransmissionTexture, 6 => m.ThicknessTexture, 7 => m.SpecularTexture, 8 => m.SpecularColorTexture,
@@ -23,8 +23,9 @@ internal static partial class MaterialBlock
         _ => null
     };
 
-    // Colour encoding a slot needs: 1 sRGB (colours), 2 linear (data), 0 either (only alpha is read).
-    private static int Encoding(int slot) => slot switch
+    // Colour encoding a slot needs: 1 sRGB (colours), 2 linear (data), 0 either (only alpha is read). Terrain: base colours
+    // sRGB, normals and the splat linear.
+    private static int Encoding(Material m, int slot) => m.Terrain is not null ? (slot < TerrainLayers.MaxLayers ? 1 : 2) : slot switch
     {
         0 or 4 or 8 or 12 or 19 => 1,
         7 or 13 or 17 or 18 => 0,
@@ -32,7 +33,7 @@ internal static partial class MaterialBlock
     };
 
     /// <summary>True when the core slot's texture is uploaded as sRGB.</summary>
-    internal static bool CoreSrgb(int slot) => Encoding(slot) == 1;
+    internal static bool CoreSrgb(Material m, int slot) => Encoding(m, slot) == 1;
 
     /// <summary>
     /// Shares the extension slots' textures among <see cref="UnitCount"/> units: slots reading the same texture with a
@@ -47,7 +48,7 @@ internal static partial class MaterialBlock
         {
             slotUnit[slot] = -1;
             if (slot < CoreSlots || Slot(m, slot) is not { } reference || reference.Texture.Image.Data.IsEmpty) continue;
-            var need = Encoding(slot);
+            var need = Encoding(m, slot);
             for (var u = 0; u < count && slotUnit[slot] < 0; u++)
             {
                 if (!ReferenceEquals(Slot(m, unitSlot[u])!.Texture, reference.Texture)) continue;
@@ -61,5 +62,36 @@ internal static partial class MaterialBlock
             slotUnit[slot] = count++;
         }
         return count;
+    }
+
+    /// <summary>
+    /// Shader slots of a terrain material (C30). The texels of these slots are sampled by the standard fragment code
+    /// anyway, and their own uses are neutral for a terrain material (factors and flags are zero), so the terrain path reads
+    /// them without a single extra texture sample: base colours of layers 0 to 3 in the core slots 0 to 3 (sharing the core
+    /// sampler), the normal of layer 0 in core slot 4, the normals of layers 1 to 3 in the extension slots 5, 6 and 9 and the
+    /// splat in slot 12 (sheen colour), each with its own unit and sampler.
+    /// </summary>
+    internal static readonly int[] TerrainNormalSlots = [4, 5, 6, 9];
+
+    /// <summary>The extension slot of the terrain splat.</summary>
+    internal const int TerrainSplatSlot = 12;
+
+    internal static TextureReference? TerrainSlot(TerrainLayers terrain, int slot)
+    {
+        if (slot == TerrainSplatSlot) return terrain.Splat;
+        var count = Math.Min(terrain.Layers.Count, TerrainLayers.MaxLayers);
+        if (slot < TerrainLayers.MaxLayers) return slot < count ? terrain.Layers[slot].BaseColor : null;
+        for (var layer = 0; layer < count; layer++)
+            if (TerrainNormalSlots[layer] == slot) return terrain.Layers[layer].Normal;
+        return null;
+    }
+
+    /// <summary>The terrain layer whose textures a slot holds, or -1 (the splat and unused slots).</summary>
+    internal static int TerrainLayerOf(int slot)
+    {
+        if (slot < TerrainLayers.MaxLayers) return slot;
+        for (var layer = 0; layer < TerrainLayers.MaxLayers; layer++)
+            if (TerrainNormalSlots[layer] == slot) return layer;
+        return -1;
     }
 }

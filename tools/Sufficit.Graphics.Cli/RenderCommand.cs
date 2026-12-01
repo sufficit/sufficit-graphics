@@ -14,7 +14,7 @@ using Sufficit.Graphics.WebGpu.Native.Ktx2;
 /// </summary>
 internal static class RenderCommand
 {
-    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
+    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass|demo:terrain [--composed 1]> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces|acesgamma22] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
         + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--debug <DebugView>] [--compare golden.png] "
         + "[--sky noon|morning|sunset|dusk|night|<hours> [--lat deg] [--day n] [--haze h] [--moonphase p] [--stars s] [--adapt 0] [--skybg 0]] "
@@ -121,6 +121,7 @@ internal static class RenderCommand
             case "demo:glass":
                 if (number("envint") is null) lighting.EnvironmentIntensity = .35f;
                 return Sufficit.Graphics.Viewer.GlassDemo.Create();
+            case "demo:terrain": return Sufficit.Graphics.Viewer.TerrainDemo.Create(number("composed") is > 0);
             case "demo:lake": return Sufficit.Graphics.Viewer.LakeDemo.Create(number("calm") is > 0);
             case "demo:night":
                 if (number("envint") is null) lighting.EnvironmentIntensity = .03f;

@@ -19,10 +19,10 @@ internal static partial class WgslShaders
 
     // The scene modules with the four-tap filter; only the scene module reads local shadows through a fine lookup on the
     // phone's hot path, so the other modules keep Common.
-    private static string Scene4 => field ??= CommonWith(LocalFilter4) + ShaderFeatureSet.Wgsl + Vertex + Fragment + Brdf + Extensions + Iridescence
+    private static string Scene4 => field ??= CommonWith(LocalFilter4) + ShaderFeatureSet.Wgsl + Vertex + Fragment + Terrain + Brdf + Extensions + Iridescence
         + Layers + Tint + DebugViews;
 
-    private static string SceneHalf4 => field ??= "enable f16;\n" + CommonWith(LocalFilter4) + ShaderFeatureSet.Wgsl + Vertex + Fragment + BrdfHalf
+    private static string SceneHalf4 => field ??= "enable f16;\n" + CommonWith(LocalFilter4) + ShaderFeatureSet.Wgsl + Vertex + Fragment + Terrain + BrdfHalf
         + Extensions + Iridescence + Layers + Tint + DebugViews;
 
     // Desktop: 16 bilinear comparisons over a Poisson disc of LocalShadowFilterRadius texels.

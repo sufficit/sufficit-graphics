@@ -8,7 +8,7 @@ internal static partial class WgslShaders
     /// distribution and visibility (whose peak exceeds the f16 range on smooth surfaces), positions, depth, shadow lookups
     /// and radiance stay in f32; only Fresnel, diffuse and the split-sum colour terms (values in [0, 1]) use f16.
     /// </summary>
-    internal static string SceneHalf => field ??= "enable f16;\n" + Common + ShaderFeatureSet.Wgsl + Vertex + Fragment + BrdfHalf + Extensions + Iridescence
+    internal static string SceneHalf => field ??= "enable f16;\n" + Common + ShaderFeatureSet.Wgsl + Vertex + Fragment + Terrain + BrdfHalf + Extensions + Iridescence
         + Layers + Tint + DebugViews;
 
     // Brdf with the colour terms in f16 (same signatures, so the rest of the scene shader is shared).

@@ -228,6 +228,15 @@
             ApplyWeather(_scene, query);
             return;
         }
+        // demo=terrain: layered terrain material (C30); composed=1 bakes the same ground per chunk on the CPU instead.
+        if (query.GetValueOrDefault("demo") == "terrain")
+        {
+            _demo = null;
+            _scene = TerrainDemo.Create(query.GetValueOrDefault("composed") == "1");
+            _status = _scene.Name;
+            ApplyWeather(_scene, query);
+            return;
+        }
         if (query.GetValueOrDefault("demo") == "forest")
         {
             _demo = null;

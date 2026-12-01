@@ -23,6 +23,7 @@ internal static class ShaderFeatureSet
         if (material.SheenColorFactor != System.Numerics.Vector3.Zero) features |= ShaderFeatures.Sheen;
         if (material.IridescenceFactor != 0) features |= ShaderFeatures.Iridescence;
         if (material.AnisotropyStrength > 0) features |= ShaderFeatures.Anisotropy;
+        if (material.Terrain is not null) features |= ShaderFeatures.Terrain;
         return features;
     }
 

@@ -17,7 +17,9 @@ internal static partial class MaterialBlock
     internal const int SlotCount = 20;
     /// <summary>First float of the slot table.</summary>
     internal const int SlotTable = 64;
-    internal const int Floats = SlotTable + SlotCount * 8;
+    /// <summary>First float of the terrain words (C30, <see cref="WriteTerrain"/>): nine vec4, zero for other materials.</summary>
+    internal const int TerrainTable = SlotTable + SlotCount * 8;
+    internal const int Floats = TerrainTable + 36;
 
     internal static byte[] Build(Material? material)
     {
@@ -50,7 +52,40 @@ internal static partial class MaterialBlock
         for (var slot = 0; slot < SlotCount; slot++)
         {
             var reference = Slot(m, slot);
-            WriteSlot(data, slot, reference, slot < CoreSlots ? Has(reference) : slotUnit[slot]);
+            WriteSlot(data, slot, reference, slot < CoreSlots ? Has(reference) : slotUnit[slot], TerrainScale(m, slot));
+        }
+        if (m.Terrain is { } terrain) WriteTerrain(terrain, data);
+        else data.Slice(TerrainTable, 36).Clear();
+    }
+
+    // A terrain layer's textures repeat Scale times across TEXCOORD_0: the scale goes into its slots' transforms.
+    private static Vector2 TerrainScale(Material m, int slot) =>
+        m.Terrain is { } terrain && TerrainLayerOf(slot) is var layer and >= 0 && layer < terrain.Layers.Count ? terrain.Layers[layer].Scale : Vector2.One;
+
+    /// <summary>
+    /// The terrain words: [0] layer count, height-blend depth, 1 with a splat, bit mask of layers with a base colour map;
+    /// then per layer two vec4: colour and roughness; metallic, normal scale (0 without a normal map), height scale and
+    /// offset. The core "has" flags of a terrain material stay zero, so the standard paths leave the layers' texels alone.
+    /// </summary>
+    private static void WriteTerrain(TerrainLayers terrain, Span<float> data)
+    {
+        Set(data, 24, Vector4.Zero);
+        Set(data, 28, new Vector4(0, data[29], data[30], 0));
+        var count = Math.Min(terrain.Layers.Count, TerrainLayers.MaxLayers);
+        var albedo = 0;
+        for (var i = 0; i < count; i++) if (Has(terrain.Layers[i].BaseColor) > 0) albedo |= 1 << i;
+        Set(data, TerrainTable, new Vector4(count, Math.Max(0, terrain.HeightBlend), Has(terrain.Splat), albedo));
+        for (var i = 0; i < TerrainLayers.MaxLayers; i++)
+        {
+            var row = TerrainTable + 4 + i * 8;
+            if (i >= count)
+            {
+                data.Slice(row, 8).Clear();
+                continue;
+            }
+            var layer = terrain.Layers[i];
+            Set(data, row, new Vector4(layer.Color, Math.Clamp(layer.Roughness, 0, 1)));
+            Set(data, row + 4, new Vector4(Math.Clamp(layer.Metallic, 0, 1), Has(layer.Normal) * (layer.Normal?.Scale ?? 1), layer.HeightScale, layer.HeightOffset));
         }
     }
 
@@ -58,7 +93,7 @@ internal static partial class MaterialBlock
     // UV set in the first row's w and the texture unit (core slots: 1 when bound) in the second row's w. Scalar stores
     // from locals: the browser runtime, once it compiled this hot path, copied the first lane into the third and fourth
     // when the row was built as a Vector4 from properties of the transform struct (see AGENTS.md, .NET pitfalls).
-    private static void WriteSlot(Span<float> data, int slot, TextureReference? reference, float unit)
+    private static void WriteSlot(Span<float> data, int slot, TextureReference? reference, float unit, Vector2 repeat)
     {
         var t = reference?.Transform ?? TextureTransform.Identity;
         Vector2 offset = t.Offset;
@@ -68,12 +103,13 @@ internal static partial class MaterialBlock
         var cos = MathF.Cos(rotation);
         float uvSet = Math.Min(reference?.TexCoord ?? 0, 1);
         var row = SlotTable + slot * 8;
-        data[row] = cos * scale.X;
-        data[row + 1] = sin * scale.Y;
+        // T * R * S applied to the uv already repeated: each column scales by the repeat.
+        data[row] = cos * scale.X * repeat.X;
+        data[row + 1] = sin * scale.Y * repeat.Y;
         data[row + 2] = offset.X;
         data[row + 3] = uvSet;
-        data[row + 4] = -sin * scale.X;
-        data[row + 5] = cos * scale.Y;
+        data[row + 4] = -sin * scale.X * repeat.X;
+        data[row + 5] = cos * scale.Y * repeat.Y;
         data[row + 6] = offset.Y;
         data[row + 7] = unit;
     }
