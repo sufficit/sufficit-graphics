@@ -26,6 +26,10 @@ internal sealed class LightClusters
     private readonly List<(int Light, int Slice, int X0, int X1, int Y0, int Y1)> _spans = [];
     private uint[] _data = new uint[Count + 256];
     private uint[] _sent = [];
+    // Per-pixel limit scratch: light positions in view space, and one cluster's scores and lights.
+    private readonly List<Vector3> _viewPositions = [];
+    private readonly float[] _scores = new float[MaxPerCluster];
+    private readonly uint[] _ranked = new uint[MaxPerCluster];
     private int _sentLength = -1;
 
     /// <summary>Near edge of the first slice, in metres from the camera.</summary>
@@ -49,8 +53,18 @@ internal sealed class LightClusters
     /// <param name="near">Camera near plane.</param>
     /// <param name="far">Camera far plane.</param>
     /// <param name="spheres">World-space bounding sphere of each local light, in light order.</param>
+    /// <param name="sources">
+    /// World-space position and peak intensity (largest colour channel times intensity) of each light, in light order; needed
+    /// only with <paramref name="maxPerCluster"/>.
+    /// </param>
+    /// <param name="maxPerCluster">
+    /// The most lights listed per cluster, so per pixel (<see cref="SceneLighting.MaxLightsPerPixel"/>, C25). A cluster
+    /// touched by more keeps the most significant: the highest peak intensity over the squared distance from the light to the
+    /// cluster's box (at least 0.25 m), listed in light order. <see cref="MaxPerCluster"/> or more: no limit.
+    /// </param>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal void Build(Matrix4x4 view, float scaleX, float scaleY, float near, float far, List<(Vector3 Center, float Radius)> spheres)
+    internal void Build(Matrix4x4 view, float scaleX, float scaleY, float near, float far, List<(Vector3 Center, float Radius)> spheres,
+        List<(Vector3 Position, float Peak)>? sources = null, int maxPerCluster = MaxPerCluster)
     {
         Array.Clear(_counts);
         _spans.Clear();
@@ -110,6 +124,62 @@ internal sealed class LightClusters
                     _data[c]++;
                 }
         Length = total;
+        if (maxPerCluster > 0 && maxPerCluster < MaxPerCluster && sources is not null) Limit(view, scaleX, scaleY, sources, maxPerCluster);
+    }
+
+    // Keeps the most significant lights of every cluster that lists more than the limit, then packs the lists again (they
+    // only shrink, so each moves towards the grid in place).
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void Limit(Matrix4x4 view, float scaleX, float scaleY, List<(Vector3 Position, float Peak)> sources, int limit)
+    {
+        var positions = _viewPositions;
+        positions.Clear();
+        foreach (var (position, _) in sources) positions.Add(Vector3.Transform(position, view));
+        var write = (uint)Count;
+        for (var c = 0; c < Count; c++)
+        {
+            var (offset, count) = (_data[c] >> 8, (int)(_data[c] & 255));
+            if (count > limit)
+            {
+                Rank(c, offset, count, limit, scaleX, scaleY, sources);
+                count = limit;
+            }
+            if (write != offset) Array.Copy(_data, offset, _data, write, count);
+            _data[c] = write << 8 | (uint)count;
+            write += (uint)count;
+        }
+        Length = (int)write;
+    }
+
+    // Ranks cluster c's lights by peak intensity over the squared distance to the cluster's view-space box and writes the
+    // strongest `limit` back at `offset`, in light order (ties keep the lower light index).
+    private void Rank(int c, uint offset, int count, int limit, float scaleX, float scaleY, List<(Vector3 Position, float Peak)> sources)
+    {
+        var (x, y, s) = (c % TilesX, c / TilesX % TilesY, c / (TilesX * TilesY));
+        var (a, b) = (Near * MathF.Exp(s / SliceScale), Near * MathF.Exp((s + 1) / SliceScale));
+        var (x0, x1) = (x * 2f / TilesX - 1, (x + 1) * 2f / TilesX - 1);
+        var (y0, y1) = (y * 2f / TilesY - 1, (y + 1) * 2f / TilesY - 1);
+        var min = new Vector3(Math.Min(x0 * a, x0 * b) / scaleX, Math.Min(y0 * a, y0 * b) / scaleY, -b);
+        var max = new Vector3(Math.Max(x1 * a, x1 * b) / scaleX, Math.Max(y1 * a, y1 * b) / scaleY, -a);
+        var (scores, ranked) = (_scores, _ranked);
+        for (var k = 0; k < count; k++)
+        {
+            var light = _data[offset + k];
+            var p = _viewPositions[(int)light];
+            var gap = p - Vector3.Clamp(p, min, max);
+            (scores[k], ranked[k]) = (sources[(int)light].Peak / Math.Max(gap.LengthSquared(), .0625f), light);
+        }
+        // Selection of the strongest `limit` (the lists are short), then light order among them.
+        for (var k = 0; k < limit; k++)
+        {
+            var best = k;
+            for (var j = k + 1; j < count; j++)
+                if (scores[j] > scores[best] || (scores[j] == scores[best] && ranked[j] < ranked[best])) best = j;
+            (scores[k], scores[best]) = (scores[best], scores[k]);
+            (ranked[k], ranked[best]) = (ranked[best], ranked[k]);
+        }
+        Array.Sort(ranked, 0, limit);
+        Array.Copy(ranked, 0, _data, offset, limit);
     }
 
     /// <summary>

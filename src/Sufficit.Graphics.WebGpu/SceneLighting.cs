@@ -94,6 +94,13 @@ public sealed class SceneLighting
     /// maps once. The image is the same either way; turn it off to measure the cost of the shadow passes.
     /// </summary>
     public bool ShadowMapCaching { get; set; } = true;
+    /// <summary>
+    /// The most point and spot lights shaded per pixel (per light cluster), 0 (the default) for no limit. Where more lights
+    /// overlap, each cluster keeps the most significant (peak intensity over the squared distance to the cluster), chosen in
+    /// C#. The renderer's quality may set a smaller limit (<see cref="MobileQuality.MaxLightsPerPixel"/>); the smaller wins.
+    /// A dropped light can leave a visible cluster edge where it was weak but not negligible.
+    /// </summary>
+    public int MaxLightsPerPixel { get; set; }
     /// <summary>Distance from the camera covered by directional-light shadows, in metres.</summary>
     public float ShadowDistance { get; set; } = 80;
     /// <summary>Shadow map resolution in texels.</summary>

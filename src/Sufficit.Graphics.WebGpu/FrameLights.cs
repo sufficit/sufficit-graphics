@@ -19,6 +19,7 @@ internal sealed class FrameLights(FrameScene scene)
     internal const int MaxLocalLights = 4096;
 
     private readonly List<(Vector3 Center, float Radius)> _lightSpheres = [];
+    private readonly List<(Vector3 Position, float Peak)> _lightSources = [];
     private float[] _localLightWords = new float[16 * GlobalsLayout.Light];
     private float[] _sentLightWords = [];
     private int _sentLights = -1;
@@ -49,11 +50,12 @@ internal sealed class FrameLights(FrameScene scene)
     /// <summary>
     /// Encodes the local lights (with their shadow slots) and builds their clusters for the camera. Returns how many
     /// lights and cluster words this packet carries: each section is sent only when it changed since the last packet (or
-    /// when <paramref name="full"/> asks for everything), and the executor keeps its copy otherwise.
+    /// when <paramref name="full"/> asks for everything), and the executor keeps its copy otherwise. A cluster lists at most
+    /// <paramref name="maxPerPixel"/> lights, the most significant (0: no limit; see <see cref="LightClusters.Build"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal (int Lights, int ClusterWords) Prepare(Matrix4x4 view, Matrix4x4 projection, OrbitCamera camera, List<PointShadow> pointShadows,
-        List<SpotShadow> spotShadows, bool full)
+        List<SpotShadow> spotShadows, bool full, int maxPerPixel = 0)
     {
         var local = Local;
         if (local.Count == 0)
@@ -64,8 +66,9 @@ internal sealed class FrameLights(FrameScene scene)
             Clusters.Clear();
             return (0, 0);
         }
-        var spheres = _lightSpheres;
+        var (spheres, sources) = (_lightSpheres, _lightSources);
         spheres.Clear();
+        sources.Clear();
         var size = local.Count * GlobalsLayout.Light;
         if (_localLightWords.Length < size) _localLightWords = new float[Math.Max(size, _localLightWords.Length * 2)];
         var words = _localLightWords.AsSpan(0, size);
@@ -81,8 +84,10 @@ internal sealed class FrameLights(FrameScene scene)
                 PointShadowPlanner.PointSlot(pointShadows, i), spot, spot > 0 ? spotShadows[spot - 1].TexelPerMetre : 0);
             var reach = PointShadowPlanner.PointReach(light);
             spheres.Add(light.Kind == LightKind.Spot ? SpotShadowPlanner.SpotBounds(position, direction, reach, light.OuterConeAngle) : (position, reach));
+            sources.Add((position, Math.Max(light.Color.X, Math.Max(light.Color.Y, light.Color.Z)) * light.Intensity));
         }
-        Clusters.Build(view, projection.M11, projection.M22, camera.Near, camera.Far, spheres);
+        Clusters.Build(view, projection.M11, projection.M22, camera.Near, camera.Far, spheres, sources,
+            maxPerPixel > 0 ? maxPerPixel : LightClusters.MaxPerCluster);
         var bits = MemoryMarshal.Cast<float, uint>(words);
         var lightsChanged = full || local.Count != _sentLights || !bits.SequenceEqual(MemoryMarshal.Cast<float, uint>(_sentLightWords.AsSpan(0, size)));
         if (lightsChanged)

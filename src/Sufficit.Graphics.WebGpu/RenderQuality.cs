@@ -32,15 +32,22 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
     public int LocalShadowTaps { get; init; } = 16;
 
     /// <summary>
+    /// The most point and spot lights shaded per pixel (per light cluster), the most significant kept, whatever
+    /// <see cref="SceneLighting.MaxLightsPerPixel"/> asks (0: no limit, the desktop).
+    /// </summary>
+    public int MaxLightsPerPixel { get; init; }
+
+    /// <summary>
     /// A one-line summary for overlays and logs, e.g. <c>mobile, MSAA 4, shadows 1024 x2, bloom 4, AO medium, f32, dynamic
-    /// 50-100%, canvas ratio down to 1, local shadows 2 spot x512 1 point x256 PCF 4</c>. The local shadow part
-    /// appears only when it differs from the desktop defaults.
+    /// 50-100%, canvas ratio down to 1, local shadows 2 spot x512 1 point x256 PCF 4, 4 lights per pixel</c>. The local
+    /// shadow and light parts appear only when they differ from the desktop defaults.
     /// </summary>
     public string Summary =>
         $"{(DeviceClass == DeviceClass.Mobile ? "mobile" : "desktop")}, MSAA {SampleCount}, shadows {ShadowMapSize} x{MaxShadowCascades}, bloom {BloomMips}, "
         + $"AO {AmbientOcclusion.ToString().ToLowerInvariant()}, {(HalfPrecision ? "f16" : "f32")}"
         + (DynamicResolution is { } d ? FormattableString.Invariant($", dynamic {d.MinScale * 100:0}-{d.MaxScale * 100:0}%, canvas ratio down to {d.MinPixelRatio:0.##}") : "")
-        + (LimitsLocalShadows ? $", local shadows {MaxSpotShadows} spot{Size(MaxSpotShadowMapSize)} {MaxPointShadows} point{Size(MaxPointShadowMapSize)} PCF {LocalShadowTaps}" : "");
+        + (LimitsLocalShadows ? $", local shadows {MaxSpotShadows} spot{Size(MaxSpotShadowMapSize)} {MaxPointShadows} point{Size(MaxPointShadowMapSize)} PCF {LocalShadowTaps}" : "")
+        + (MaxLightsPerPixel > 0 ? $", {MaxLightsPerPixel} lights per pixel" : "");
 
     // The local shadow choices differ from the desktop defaults.
     private bool LimitsLocalShadows => MaxSpotShadows < SpotShadowPlanner.MaxSpotShadows || MaxPointShadows < PointShadowPlanner.MaxPointShadows

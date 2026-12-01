@@ -170,6 +170,9 @@
         if (int.TryParse(query.GetValueOrDefault("pshadows"), out var pointCap)) _gpuOptions.Mobile!.PointShadows = pointCap;
         if (int.TryParse(query.GetValueOrDefault("sshadowsize"), out var spotSize)) _gpuOptions.Mobile!.SpotShadowMapSize = spotSize;
         if (int.TryParse(query.GetValueOrDefault("pshadowsize"), out var pointSize)) _gpuOptions.Mobile!.PointShadowMapSize = pointSize;
+        // maxlights=<n>: the most lights shaded per pixel on either class (0: no limit; MobileQuality.MaxLightsPerPixel and
+        // SceneLighting.MaxLightsPerPixel).
+        if (int.TryParse(query.GetValueOrDefault("maxlights"), out var maxLights)) _gpuOptions.Mobile!.MaxLightsPerPixel = maxLights;
         if (query.GetValueOrDefault("preset") == "fidelity") (_gpuOptions.Mobile, _gpuOptions.HalfPrecision, _gpuOptions.DynamicResolution) = (null, false, null);
         // labels=1: GPU object labels and pass debug groups (for validation messages and capture tools).
         _gpuOptions.Labels = query.GetValueOrDefault("labels") == "1";
@@ -303,6 +306,7 @@
         if (int.TryParse(_query.GetValueOrDefault("cascades"), out var cascades)) renderer.Lighting.ShadowCascades = cascades;
         if (int.TryParse(_query.GetValueOrDefault("sshadowsize"), out var spotMapSize)) renderer.Lighting.SpotShadowMapSize = spotMapSize;
         if (int.TryParse(_query.GetValueOrDefault("pshadowsize"), out var pointMapSize)) renderer.Lighting.PointShadowMapSize = pointMapSize;
+        if (int.TryParse(_query.GetValueOrDefault("maxlights"), out var lightsPerPixel)) renderer.Lighting.MaxLightsPerPixel = lightsPerPixel;
         // shadowcache=0: draw every shadow map every frame (SceneLighting.ShadowMapCaching, C25).
         if (_query.GetValueOrDefault("shadowcache") == "0") renderer.Lighting.ShadowMapCaching = false;
         if (float.TryParse(_query.GetValueOrDefault("bloom"), invariant, out var bloom)) renderer.Lighting.Bloom = bloom;

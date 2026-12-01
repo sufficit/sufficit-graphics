@@ -258,7 +258,7 @@ internal sealed class FrameBuilder
         if (full) shadows.Cache.Invalidate();
         shadows.Cache.Begin(lighting.ShadowMapCaching, items, _slots, joints, weights, _scene.Source.Weather.Wind.Speed);
         shadows.Build(items, lighting, budget, shadow, spotShadows, pointShadows, instances);
-        var local = _lights.Prepare(view, projection, camera, pointShadows, spotShadows, full);
+        var local = _lights.Prepare(view, projection, camera, pointShadows, spotShadows, full, LightsPerPixel(lighting, Quality));
         var water = _water.Collect(cameraFrustum);
         var reflection = _water.PrepareReflection(water, view, projection, camera.Position, items, instances);
         // After a structure change, slots of (node, primitive) pairs that are gone return to the free list.
@@ -360,6 +360,16 @@ internal sealed class FrameBuilder
         offset = tint.Write(words, offset);
         _graph.Write(words, offset);
         return new ArraySegment<byte>(_packet, 0, words.Length * sizeof(float));
+    }
+
+    /// <summary>
+    /// The most point and spot lights shaded per pixel: the smaller of <see cref="SceneLighting.MaxLightsPerPixel"/> and the
+    /// quality's <see cref="RenderQuality.MaxLightsPerPixel"/> that are set (0: no limit).
+    /// </summary>
+    internal static int LightsPerPixel(SceneLighting lighting, RenderQuality? quality)
+    {
+        var (scene, device) = (Math.Max(0, lighting.MaxLightsPerPixel), Math.Max(0, quality?.MaxLightsPerPixel ?? 0));
+        return scene == 0 ? device : device == 0 ? scene : Math.Min(scene, device);
     }
 
     // The packet buffer as zeroed 32-bit words; it doubles when a frame needs more.

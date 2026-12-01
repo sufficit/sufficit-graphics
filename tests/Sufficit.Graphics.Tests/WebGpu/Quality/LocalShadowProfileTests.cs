@@ -33,7 +33,7 @@ public class LocalShadowProfileTests
     {
         var mobile = RenderQualityDecision.Decide(new WebGpuViewOptions(), "arm bifrost", F16);
         Assert.Equal((2, 1, 512, 256, 4), (mobile.MaxSpotShadows, mobile.MaxPointShadows, mobile.MaxSpotShadowMapSize, mobile.MaxPointShadowMapSize, mobile.LocalShadowTaps));
-        Assert.EndsWith(", local shadows 2 spot x512 1 point x256 PCF 4", mobile.Summary, StringComparison.Ordinal);
+        Assert.Contains(", local shadows 2 spot x512 1 point x256 PCF 4", mobile.Summary, StringComparison.Ordinal);
         var desktop = RenderQualityDecision.Decide(new WebGpuViewOptions(), "amd rdna-2", F16);
         Assert.Equal((8, 4, 0, 0, 16), (desktop.MaxSpotShadows, desktop.MaxPointShadows, desktop.MaxSpotShadowMapSize, desktop.MaxPointShadowMapSize, desktop.LocalShadowTaps));
         Assert.DoesNotContain("local shadows", desktop.Summary, StringComparison.Ordinal);

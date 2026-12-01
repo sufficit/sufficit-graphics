@@ -28,6 +28,7 @@ internal static class RenderQualityDecision
                 MaxSpotShadowMapSize = m.SpotShadowMapSize > 0 ? Math.Max(16, m.SpotShadowMapSize) : 0,
                 MaxPointShadowMapSize = m.PointShadowMapSize > 0 ? Math.Max(16, m.PointShadowMapSize) : 0,
                 LocalShadowTaps = WgslShaders.LocalShadowTaps(m.LocalShadowTaps),
+                MaxLightsPerPixel = Math.Clamp(m.MaxLightsPerPixel, 0, LightClusters.MaxPerCluster),
             };
         return new RenderQuality(mobileClass ? DeviceClass.Mobile : DeviceClass.Desktop, options.SampleCount == 1 ? 1 : 4, options.ShadowMapSize,
             CascadeShadows.MaxCascades, DesktopBloomMips, options.MaxPixelRatio,
