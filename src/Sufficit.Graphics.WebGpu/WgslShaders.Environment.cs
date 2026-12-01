@@ -165,6 +165,49 @@ internal static partial class WgslShaders
           v = outset * v;
           return pow(max(v, vec3f(0.0)), vec3f(2.2)); // back to linear for the sRGB encode below
         }
+        // Procedural sky (SkyState.Write): the sun disc with limb darkening, the moon as a sphere lit from the sun's
+        // direction (so its phase follows the sun) and opaque to the stars behind it, and stars fixed to the celestial
+        // sphere, which turns about the pole by the sidereal angle. pixel: the angle between neighbouring pixels.
+        fn celestial(dir: vec3f, pixel: f32) -> vec3f {
+          var c = vec3f(0.0);
+          let toSun = dot(dir, g.sky[0].xyz);
+          if (toSun > g.sky[0].w) {
+            let mu = sqrt(1.0 - clamp((1.0 - toSun) / (1.0 - g.sky[0].w), 0.0, 1.0));
+            c += g.sky[1].rgb * (1.0 - 0.6 * (1.0 - mu)) / 0.8;
+          }
+          let toMoon = dot(dir, g.sky[2].xyz);
+          if (toMoon > g.sky[2].w) {
+            let offset = (dir - g.sky[2].xyz * toMoon) / sqrt(max(1.0 - g.sky[2].w * g.sky[2].w, 1e-12));
+            let normal = offset - g.sky[2].xyz * sqrt(max(1.0 - dot(offset, offset), 0.0));
+            return c + g.sky[3].rgb * (max(dot(normal, g.sky[0].xyz), 0.0) + 0.015);
+          }
+          if (g.sky[4].x > 0.0 && dir.y > -0.05) { c += stars(dir, pixel) * (g.sky[4].x * smoothstep(-0.05, 0.25, dir.y)); }
+          return c;
+        }
+        fn starHash(cell: vec3f) -> vec4f {
+          var q = vec3u(vec3i(cell) + vec3i(4096));
+          q = q * 1664525u + vec3u(1013904223u);
+          q.x += q.y * q.z; q.y += q.z * q.x; q.z += q.x * q.y;
+          q = q ^ (q >> vec3u(16u));
+          q.x += q.y * q.z; q.y += q.z * q.x; q.z += q.x * q.y;
+          return vec4f(vec3f(q), f32(q.x ^ q.z)) * (1.0 / 4294967296.0);
+        }
+        fn stars(dir: vec3f, pixel: f32) -> vec3f {
+          // Into the frame of the celestial sphere: turn back by the sidereal angle about the pole (Rodrigues).
+          let k = g.sky[5].xyz;
+          let ca = cos(g.sky[5].w); let sa = -sin(g.sky[5].w);
+          let d = dir * ca + cross(k, dir) * sa + k * (dot(k, dir) * (1.0 - ca));
+          let cell = floor(d * 96.0);
+          let h = starHash(cell);
+          // About one cell in 25 holds a star, kept a quarter of a cell from the edges so one cell covers its footprint.
+          if (h.w > 0.04) { return vec3f(0.0); }
+          let star = normalize(cell + 0.25 + 0.5 * h.xyz);
+          let angle2 = max(2.0 * (1.0 - dot(d, star)), 0.0);
+          let size = max(pixel, 1e-5) * 0.7;
+          let brightness = 0.15 + 4.0 * pow(h.w * 25.0, 6.0);
+          let tint = mix(vec3f(1.0, 0.82, 0.66), vec3f(0.74, 0.84, 1.0), h.z);
+          return tint * (brightness * exp(-angle2 / (size * size)));
+        }
         fn srgb(c: vec3f) -> vec3f {
           return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, c * 12.92, c <= vec3f(0.0031308));
         }
@@ -206,7 +249,14 @@ internal static partial class WgslShaders
             let dir = normalize(far.xyz / far.w - g.cameraPos.xyz);
             let c = cos(-g.ibl.w); let s = sin(-g.ibl.w);
             let r = vec3f(c * dir.x + s * dir.z, dir.y, -s * dir.x + c * dir.z);
-            background = display(textureSampleLevel(specularEnv, envSampler, r, 0.0).rgb * g.ibl.x);
+            var sky = textureSampleLevel(specularEnv, envSampler, r, 0.0).rgb * g.ibl.x;
+            // Procedural sky (C27): sharp sun and moon discs and stars over the map generated from it. The angle to the
+            // next pixel sizes the stars.
+            if (g.sky[1].w > 0.5) {
+              let side = g.inverseViewProj * vec4f(ndc.x + 2.0 / size.x, ndc.y, 0.0, 1.0);
+              sky += celestial(dir, distance(normalize(side.xyz / side.w - g.cameraPos.xyz), dir));
+            }
+            background = display(sky);
           }
           // Fog and light shafts: march the view ray to the scene (or 150 m for the sky).
           var scene = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);

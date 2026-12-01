@@ -28,7 +28,8 @@ public class GlobalsLayoutTests
         Assert.Equal(876, GlobalsLayout.ClusterParams);
         Assert.Equal(880, GlobalsLayout.ClusterDepth);
         Assert.Equal(884, GlobalsLayout.Debug);
-        Assert.Equal(888, GlobalsLayout.Words);
+        Assert.Equal(888, GlobalsLayout.Sky);
+        Assert.Equal(912, GlobalsLayout.Words);
         Assert.Equal(GlobalsLayout.Words, FrameBuilder.GlobalWords);
     }
 

@@ -33,10 +33,11 @@ public sealed partial class WebGpuRenderer
             else
             {
                 Owner?.Scene?.Weather.Advance(seconds);
+                Owner?.Lighting.AdvanceSky(seconds, exact: false);
                 if (onFrame is not null) await onFrame(seconds);
             }
             // Environments assigned after LoadAsync (an HDR still downloading, a runtime switch) are uploaded here.
-            if (Owner is { } owner && !ReferenceEquals(owner.Lighting.Environment, owner._uploadedEnvironment))
+            if (Owner is { } owner && !ReferenceEquals(owner.Lighting.CurrentEnvironment, owner._uploadedEnvironment))
                 await owner.ApplyEnvironmentAsync();
             // The wireframe and overdraw views need their own buffers or pipelines: switching to or from them reloads.
             if (Owner is { NeedsRebuild: true, Scene: { } scene } rebuilt) await rebuilt.LoadResourcesAsync(scene, frameCamera: false);

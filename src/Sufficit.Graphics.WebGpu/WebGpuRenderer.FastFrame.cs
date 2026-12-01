@@ -22,13 +22,14 @@ public sealed partial class WebGpuRenderer
     internal int TryFrame(double seconds, int width, int height, bool full, double canvasScale = 1)
     {
         Scene?.Weather.Advance(seconds);
+        Lighting.AdvanceSky(seconds, exact: false);
         var callback = _callbacks.Value.Advance(seconds);
         if (!callback.IsCompletedSuccessfully)
         {
             _pendingCallback = callback.AsTask();
             return -1;
         }
-        if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) return -1;
+        if (!ReferenceEquals(Lighting.CurrentEnvironment, _uploadedEnvironment)) return -1;
         if (_frame is not { } frame || _resources is not { } resources) return 0;
         if (NeedsRebuild) return -1;
         frame.Sync();

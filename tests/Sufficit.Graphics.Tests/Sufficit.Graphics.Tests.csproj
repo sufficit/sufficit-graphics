@@ -31,6 +31,7 @@
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/NightDemo.cs" Link="Demos/NightDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/LakeDemo.cs" Link="Demos/LakeDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/GlassDemo.cs" Link="Demos/GlassDemo.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/SkyQuery.cs" Link="Demos/SkyQuery.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/LightsDemo.cs" Link="Demos/LightsDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/LiveDemo.cs" Link="Demos/LiveDemo.cs" />
   </ItemGroup>

@@ -17,6 +17,7 @@ internal static class RenderCommand
     internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces|acesgamma22] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
         + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--debug <DebugView>] [--compare golden.png] "
+        + "[--sky noon|morning|sunset|dusk|night|<hours> [--lat deg] [--day n] [--haze h] [--moonphase p] [--stars s] [--adapt 0] [--skybg 0]] "
         + "[--timing] [--capture <path prefix> [--renderdoc librenderdoc.so]] [--sgcap <file.sgcap>] [--shaders <dir of name.wgsl>]";
 
     internal static int Run(string[] args, Func<string, Scene> load)
@@ -74,6 +75,8 @@ internal static class RenderCommand
         if (Number("envrot") is { } rotation) lighting.EnvironmentRotation = rotation * MathF.PI / 180;
         if (options.GetValueOrDefault("env") is { Length: > 0 } env)
             lighting.Environment = env == "none" ? null : EnvironmentMap.FromRadianceHdr(File.ReadAllBytes(env));
+        // --sky and its options, as the viewer's sky= (C27).
+        lighting.Sky = Sufficit.Graphics.Viewer.SkyQuery.Parse(key => options.GetValueOrDefault(key));
         var scene = Demo(args[1], Number, lighting) ?? load(args[1]);
         // Weather as in the viewer: wind=<m/s>, rain=<0..1>, fog=<density>.
         if (Number("wind") is { } wind) scene.Weather.Wind.Speed = wind;

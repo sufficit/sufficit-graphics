@@ -1,0 +1,126 @@
+using System.Numerics;
+
+namespace Sufficit.Graphics.WebGpu;
+
+/// <summary>
+/// Sky radiance seen from the ground for one light (the sun or the moon) at a given elevation, per unit of the light's
+/// illuminance: Hillaire's sky-view table, by view elevation (finer near the horizon) and azimuth from the light (finer
+/// near it; the sky is symmetric about the light's vertical plane). Rayleigh scattering (its phase included) and the
+/// multiple scattering are stored together; single Mie scattering is stored without its sharp phase function, which
+/// <see cref="Radiance"/> applies exactly per direction, so the halo around the sun stays round. Rows that reach the
+/// ground also keep their transmittance, for the ground's own radiance. Buffers are reused between computations.
+/// </summary>
+internal sealed class SkyView
+{
+    internal const int Rows = 48, Columns = 24, Steps = 16;
+    private readonly Vector3[] _rayleigh = new Vector3[Rows * Columns], _mie = new Vector3[Rows * Columns], _ground = new Vector3[Rows];
+
+    /// <summary>Sine of the light's elevation this table was computed for.</summary>
+    internal float LightSine { get; private set; } = float.NaN;
+
+    /// <summary>Integrates the sky for a light at elevation sine <paramref name="lightSine"/>.</summary>
+    internal void Compute(SkyAtmosphere atmosphere, float lightSine)
+    {
+        Begin(lightSine);
+        ComputeRows(atmosphere, 0, Rows);
+    }
+
+    /// <summary>Starts a computation for a light at elevation sine <paramref name="lightSine"/> (rows follow with <see cref="ComputeRows"/>).</summary>
+    internal void Begin(float lightSine) => LightSine = Math.Clamp(lightSine, -1, 1);
+
+    /// <summary>Integrates rows <paramref name="from"/> to <paramref name="to"/> (exclusive) for the light of <see cref="Begin"/>.</summary>
+    internal void ComputeRows(SkyAtmosphere atmosphere, int from, int to)
+    {
+        var light = new Vector3(MathF.Sqrt(1 - LightSine * LightSine), LightSine, 0);
+        for (var row = from; row < to; row++)
+        {
+            var (sinE, cosE) = MathF.SinCos(Elevation(row));
+            for (var column = 0; column < Columns; column++)
+            {
+                var (sinA, cosA) = MathF.SinCos(Azimuth(column));
+                var (rayleigh, mie, throughput, ground) = atmosphere.March(new Vector3(cosE * cosA, sinE, cosE * sinA), light, Steps);
+                _rayleigh[row * Columns + column] = rayleigh;
+                _mie[row * Columns + column] = mie;
+                if (column == 0) _ground[row] = ground ? throughput : Vector3.Zero;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Radiance towards the viewer from direction <paramref name="view"/> per unit illuminance of a light in direction
+    /// <paramref name="light"/> (whose elevation must match <see cref="LightSine"/>). Below the horizon it is the
+    /// atmosphere in front of the ground; add <see cref="GroundTransmittance"/> times the ground's radiance.
+    /// </summary>
+    internal Vector3 Radiance(Vector3 view, Vector3 light) =>
+        Sample(Column(RelativeAzimuth(view, light)), RowOf(view.Y), Vector3.Dot(view, light));
+
+    /// <summary>
+    /// Radiance at table coordinates (<see cref="Column"/>, <see cref="RowOf"/>) for a view at angle cosine
+    /// <paramref name="cosToLight"/> from the light: what <see cref="Radiance"/> computes, for callers that walk a grid and
+    /// reuse the coordinates of its rows and columns.
+    /// </summary>
+    internal Vector3 Sample(float column, float row, float cosToLight) =>
+        Bilinear(_rayleigh, column, row) + Bilinear(_mie, column, row) * MiePhase(cosToLight);
+
+    /// <summary>Transmittance from the viewer to the ground along a direction with this y (zero where it sees the sky).</summary>
+    internal Vector3 GroundTransmittance(float viewY)
+    {
+        var y = Math.Clamp(RowOf(viewY), 0, Rows - 1);
+        var (y0, y1) = ((int)y, Math.Min((int)y + 1, Rows - 1));
+        return Vector3.Lerp(_ground[y0], _ground[y1], y - y0);
+    }
+
+    /// <summary>Elevation of a row: finer near the horizon (Hillaire's non-linear mapping).</summary>
+    internal static float Elevation(int row)
+    {
+        var c = row / (Rows - 1f) * 2 - 1;
+        return MathF.Sign(c) * c * c * MathF.PI / 2;
+    }
+
+    /// <summary>Table row (fractional) of a view direction with this y.</summary>
+    internal static float RowOf(float viewY) => Row(MathF.Asin(Math.Clamp(viewY, -1, 1)));
+
+    private static float Row(float elevation)
+    {
+        var c = MathF.Sign(elevation) * MathF.Sqrt(MathF.Abs(elevation) / (MathF.PI / 2));
+        return (c + 1) * .5f * (Rows - 1);
+    }
+
+    private static float Azimuth(int column) => MathF.PI * Square(column / (Columns - 1f));
+
+    /// <summary>Table column (fractional) of an azimuth from the light, 0 to π.</summary>
+    internal static float Column(float azimuth) => MathF.Sqrt(Math.Clamp(azimuth / MathF.PI, 0, 1)) * (Columns - 1);
+
+    // Angle between the horizontal projections of the view and the light, 0 to π.
+    private static float RelativeAzimuth(Vector3 view, Vector3 light)
+    {
+        var (a, b) = (new Vector2(view.X, view.Z), new Vector2(light.X, light.Z));
+        var (la, lb) = (a.Length(), b.Length());
+        if (la < 1e-6f || lb < 1e-6f) return 0;
+        return MathF.Acos(Math.Clamp(Vector2.Dot(a, b) / (la * lb), -1, 1));
+    }
+
+    internal static float RayleighPhase(float cos) => 3 / (16 * MathF.PI) * (1 + cos * cos);
+
+    // Cornette-Shanks, as in Hillaire 2020.
+    internal static float MiePhase(float cos)
+    {
+        const float g = SkyAtmosphere.MieG, k = 3 / (8 * MathF.PI) * (1 - g * g) / (2 + g * g);
+        var denominator = 1 + g * g - 2 * g * cos;
+        return k * (1 + cos * cos) / (denominator * MathF.Sqrt(denominator));
+    }
+
+    private static float Square(float x) => x * x;
+
+    private static Vector3 Bilinear(Vector3[] table, float x, float y)
+    {
+        x = Math.Clamp(x, 0, Columns - 1);
+        y = Math.Clamp(y, 0, Rows - 1);
+        var (x0, y0) = ((int)x, (int)y);
+        var (x1, y1) = (Math.Min(x0 + 1, Columns - 1), Math.Min(y0 + 1, Rows - 1));
+        var (fx, fy) = (x - x0, y - y0);
+        var top = Vector3.Lerp(table[y0 * Columns + x0], table[y0 * Columns + x1], fx);
+        var bottom = Vector3.Lerp(table[y1 * Columns + x0], table[y1 * Columns + x1], fx);
+        return Vector3.Lerp(top, bottom, fy);
+    }
+}

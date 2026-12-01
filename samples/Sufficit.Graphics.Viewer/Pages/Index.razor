@@ -289,6 +289,10 @@
             _ => renderer.Lighting.ToneMapping
         };
         renderer.Lighting.ShowEnvironment = _query.GetValueOrDefault("skybox") == "1";
+        // sky=noon|morning|sunset|dusk|night|<hours> (lat=, day=, haze=, moonphase=, stars=, adapt=0, skybg=0): the procedural
+        // sky (C27); daycycle=<seconds per day> runs its clock in Frame.
+        renderer.Lighting.Sky = SkyQuery.Parse(key => _query.GetValueOrDefault(key));
+        _dayLength = double.TryParse(_query.GetValueOrDefault("daycycle"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var day) ? day : 0;
         // bg=r,g,b: background colour in display space (0..1), used by fidelity captures to recover alpha.
         if (_query.GetValueOrDefault("bg")?.Split(',') is [var red, var green, var blue])
         {
@@ -443,13 +447,19 @@
         var quality = s.Quality is { } q ? $" · quality {q.Summary}" : "";
         // "shadow maps n drawn, m cached": shadow passes of the last frame, drawn or reused (C25).
         if (s.ShadowPasses.Total > 0) quality = $" · shadow maps {s.ShadowPasses}" + quality;
+        // "sky n env, x ms": environments generated from the procedural sky and the C# time of the last one (C27).
+        if (s.SkyEnvironments > 0) quality = FormattableString.Invariant($" · sky {_gpu?.Lighting.Sky?.TimeOfDay:0.00} h, {s.SkyEnvironments} env, {s.SkyGenerationMs:0.0} ms") + quality;
         return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{scale}{quality}{ready}");
     }
+
+    // daycycle=<seconds per day>: the sky's clock runs this fast.
+    private double _dayLength;
 
     private async ValueTask Frame(double seconds)
     {
         if (_live is not null) { _live.Update(seconds); _status = $"live: {_live.Added} shapes added, {_live.Scene.Nodes.Count - 1} alive"; }
         if (_lights is not null && !_query.ContainsKey("still")) _lights.Update(seconds);
+        if (_dayLength > 0 && _gpu?.Lighting.Sky is { } sky) sky.TimeOfDay = (float)((sky.TimeOfDay + 24 * seconds / _dayLength) % 24);
         if (_demo is not null) _demo.Update(seconds);
         else if (_scene is { Animations.Count: > 0 }) _player.Update((float)seconds);
 

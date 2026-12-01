@@ -10,5 +10,8 @@
   { "name": "debug-shading-normal", "query": "model=models/DamagedHelmet.glb&preset=fidelity&radius=3&fov=45&debug=shadingnormal", "model": "DamagedHelmet" },
   { "name": "debug-shadow-cascades", "query": "demo=forest&count=100&radius=14&fov=55&elev=22&wind=0&debug=shadowcascades" },
   { "name": "debug-wireframe", "query": "model=models/DamagedHelmet.glb&preset=fidelity&radius=3&fov=45&debug=wireframe", "model": "DamagedHelmet" },
-  { "name": "debug-overdraw", "query": "demo=forest&count=100&radius=14&fov=55&elev=22&wind=0&debug=overdraw" }
+  { "name": "debug-overdraw", "query": "demo=forest&count=100&radius=14&fov=55&elev=22&wind=0&debug=overdraw" },
+  { "name": "sky-noon", "query": "demo=forest&count=36&radius=24&fov=60&elev=6&azim=180&ty=3&wind=0&sky=noon" },
+  { "name": "sky-sunset", "query": "demo=forest&count=100&radius=14&fov=55&elev=8&azim=100&wind=0&sky=sunset" },
+  { "name": "sky-night", "query": "demo=forest&count=36&radius=20&fov=60&elev=-8&azim=195&ty=6&wind=0&sky=night" }
 ]

@@ -902,8 +902,9 @@ class Executor {
     const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "clamp-to-edge" });
     const pipeline = (code, name) => { const module = device.createShaderModule({ code }); this.watchShader(module, name);
       return device.createRenderPipeline({ layout: "auto", vertex: { module, entryPoint: "vs" }, fragment: { module, entryPoint: "fs", targets: [{ format: HDR }] } }); };
-    const equirectPipeline = pipeline(this.options.shaders.equirect, "equirect");
-    const prefilterPipeline = pipeline(this.options.shaders.prefilter, "prefilter");
+    // Compiled once per executor: a procedural sky (C27) builds its environment again as the sun moves.
+    const { equirectPipeline, prefilterPipeline } = this.environmentPipelines ??= {
+      equirectPipeline: pipeline(this.options.shaders.equirect, "equirect"), prefilterPipeline: pipeline(this.options.shaders.prefilter, "prefilter") };
     const faceView = (texture, level, face) => texture.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: face, arrayLayerCount: 1 });
     const buffers = [];
     const run = (encoder, pipe, target, params, sourceView) => {

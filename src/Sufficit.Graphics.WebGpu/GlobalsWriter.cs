@@ -24,9 +24,9 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
         Set(g, GlobalsLayout.GroundColor, new Vector4(lighting.GroundColor * hemi, 0));
 
         var count = 0;
-        if (unlit && lighting.SunIntensity > 0)
+        if (lighting.UsesDefaultSun(lights.Count, frameLights.Local.Count) && lighting.HasDefaultSun)
         {
-            WriteLight(g.Slice(GlobalsLayout.Lights, GlobalsLayout.Light), 0, Vector3.Zero, Vector3.Normalize(lighting.SunDirection), 0, lighting.SunColor * lighting.SunIntensity, 0, 0);
+            WriteLight(g.Slice(GlobalsLayout.Lights, GlobalsLayout.Light), 0, Vector3.Zero, lighting.DefaultSunDirection, 0, lighting.DefaultSunRadiance, 0, 0);
             count = 1;
         }
         for (var i = 0; i < lights.Count; i++)
@@ -46,7 +46,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
             PointShadowPlanner.PointTexelPerMetre(budget.PointSize)));
         for (var p = 0; p < pointShadows.Count; p++)
             for (var f = 0; f < 6; f++) PacketWords.Write(g.Slice(GlobalsLayout.PointShadows + (p * 6 + f) * 16, 16), pointShadows[p].Faces[f]);
-        Set(g, GlobalsLayout.Params, new Vector4(lighting.Exposure, 1 / lighting.Gamma, count, shadow.LightIndex));
+        Set(g, GlobalsLayout.Params, new Vector4(lighting.FrameExposure, 1 / lighting.Gamma, count, shadow.LightIndex));
         frameLights.WriteClusterGlobals(g, clustered: true);
 
         // The shadow matrix of the pass is cascade 0 here; each cascade's globals copy overrides it.
@@ -62,10 +62,14 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
             Set(g, GlobalsLayout.CascadeInfo + i * 4, new Vector4(shadow.Splits[i], lighting.ShadowNormalBias * shadow.TexelWorld[i], shadow.Bands[i], 0));
         }
 
-        Set(g, GlobalsLayout.Clear, new Vector4(lighting.Background, lighting.ShowEnvironment ? 1 : 0));
+        Set(g, GlobalsLayout.Clear, new Vector4(lighting.Background, lighting.ShowsEnvironment ? 1 : 0));
         Set(g, GlobalsLayout.Debug, new Vector4((int)lighting.DebugView,
             lighting.DebugView == DebugView.Overdraw ? 2 : SceneLighting.IsRawDebugView(lighting.DebugView) ? 1 : 0, 0, 0));
-        Set(g, GlobalsLayout.Ibl, new Vector4(lighting.EnvironmentIntensity, Math.Max(0, lighting.EnvironmentMipLevels - 1), ibl ? 1 : 0, lighting.EnvironmentRotation));
+        Set(g, GlobalsLayout.Ibl, new Vector4(lighting.FrameEnvironmentIntensity, Math.Max(0, lighting.EnvironmentMipLevels - 1), ibl ? 1 : 0,
+            lighting.FrameEnvironmentRotation));
+        var sky = g.Slice(GlobalsLayout.Sky, 24);
+        if (lighting.SkyState is { } state) state.Write(sky);
+        else sky.Clear();
         if (lighting.EnvironmentSH is { } sh)
             for (var k = 0; k < 9; k++) Set(g, GlobalsLayout.Sh + k * 4, new Vector4(sh[k], 0));
         PacketWords.Write(g.Slice(GlobalsLayout.InverseViewProj, 16), Matrix4x4.Invert(viewProj, out var inverseViewProj) ? inverseViewProj : Matrix4x4.Identity);

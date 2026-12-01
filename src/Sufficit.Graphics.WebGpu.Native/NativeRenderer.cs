@@ -152,7 +152,8 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     private void LoadResources(Scene scene, bool frameCamera)
     {
         (_frame, _resources) = (null, null);
-        if (!_environmentUploaded || !ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
+        Lighting.AdvanceSky(0, exact: true);
+        if (!_environmentUploaded || !ReferenceEquals(Lighting.CurrentEnvironment, _uploadedEnvironment)) ApplyEnvironment();
         _recorder?.Clear();
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
@@ -172,6 +173,13 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     /// <remarks>A failure is reported as <see cref="WebGpuDiagnosticCode.EnvironmentFailed"/> and rethrown; the previous lighting stays.</remarks>
     public void SetEnvironment(EnvironmentMap? environment)
     {
+        Lighting.Environment = environment;
+        UploadReported(Lighting.CurrentEnvironment);
+    }
+
+    // Uploads the environment the frame needs (a sky's generated map while SceneLighting.Sky is set); failures are reported.
+    private void UploadReported(EnvironmentMap? environment)
+    {
         try { UploadEnvironment(environment); }
         catch (Exception e)
         {
@@ -180,17 +188,16 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         }
     }
 
-    // Load and Render apply SceneLighting.Environment without throwing: the failure is reported, and the environment is
-    // not retried until it changes again.
+    // Load and Render apply the current environment (SceneLighting.Environment or the sky's) without throwing: the failure is
+    // reported, and the environment is not retried until it changes again.
     private void ApplyEnvironment()
     {
-        try { SetEnvironment(Lighting.Environment); }
+        try { UploadReported(Lighting.CurrentEnvironment); }
         catch (Exception) { }
     }
 
     private void UploadEnvironment(EnvironmentMap? environment)
     {
-        Lighting.Environment = environment;
         (_uploadedEnvironment, _environmentUploaded) = (environment, true);
         if (environment is null)
         {
@@ -217,13 +224,13 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         byte[] pixels = [];
         // An offscreen frame is exactly the one asked for: a pipeline variant that is not ready compiles before drawing.
         _executor.ExactPipelines = !AsyncPipelines;
-        Frame(width, height, seconds, () => pixels = _executor.ReadOutput());
+        Frame(width, height, seconds, () => pixels = _executor.ReadOutput(), exact: true);
         return new RenderedImage(Math.Max(1, width), Math.Max(1, height), pixels);
     }
 
     // Advances the weather, syncs the live scene, uploads what is new, builds and replays the packet, then runs
     // `finish` (a readback or a presentation) inside the same error scopes.
-    private void Frame(int width, int height, double seconds, Action finish)
+    private void Frame(int width, int height, double seconds, Action finish, bool exact = false)
     {
         // The wireframe and overdraw views need their own buffers or pipelines: switching to or from them reloads.
         if (NeedsRebuild && Scene is { } scene) LoadResources(scene, frameCamera: false);
@@ -231,9 +238,11 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         ProcessEvents();
         if (_lost && DeviceRecoveryAttempts > 0) RecoverDevice();
         Scene?.Weather.Advance(seconds);
+        // An offscreen frame is exact: a sky that moved generates its environment now, not after the throttle.
+        Lighting.AdvanceSky(seconds, exact);
         var (resized, uploaded) = (_size != (Math.Max(1, width), Math.Max(1, height)), _uploaded);
         _size = (Math.Max(1, width), Math.Max(1, height));
-        if (!ReferenceEquals(Lighting.Environment, _uploadedEnvironment)) ApplyEnvironment();
+        if (!ReferenceEquals(Lighting.CurrentEnvironment, _uploadedEnvironment)) ApplyEnvironment();
         try
         {
             frame.Sync();

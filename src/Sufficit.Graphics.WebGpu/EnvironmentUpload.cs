@@ -22,10 +22,15 @@ internal sealed record EnvironmentUpload(int Width, int Height, byte[] Equirect,
         using var activity = WebGpuTelemetry.Source.StartActivity("graphics.environment.prepare");
         var source = environment;
         while (source.Width > 1024) source = source.Downsample();
-        var sh = source.Width > 256 ? source.Downsample().IrradianceSH9() : source.IrradianceSH9();
+        // Maps that ask for a small cube are smooth (a procedural sky): half their resolution is plenty for SH9 irradiance.
+        var sh = source.Width > 256 || (environment.CubeSize is not null && source.Width > 64) ? source.Downsample().IrradianceSH9() : source.IrradianceSH9();
         var roughness = new float[SpecularMipLevels];
         for (var level = 0; level < SpecularMipLevels; level++) roughness[level] = (float)level / (SpecularMipLevels - 1);
-        return new EnvironmentUpload(source.Width, source.Height, BrdfLut.ToHalf(source.Rgb, 3, 4), BaseCubeSize, SpecularCubeSize, roughness,
+        // A map may ask for a smaller cube (EnvironmentMap.CubeSize: the procedural sky uses 128); the base cube that the
+        // prefilter reads keeps twice the specular size.
+        var specular = environment.CubeSize is { } size ? (int)BitOperations.RoundUpToPowerOf2((uint)Math.Clamp(size, 16, 512)) : SpecularCubeSize;
+        var baseSize = specular == SpecularCubeSize ? BaseCubeSize : specular * 2;
+        return new EnvironmentUpload(source.Width, source.Height, BrdfLut.ToHalf(source.Rgb, 3, 4), baseSize, specular, roughness,
             PrefilterSamples, LutTexels, SharedLut.Value, sh);
     }
 }

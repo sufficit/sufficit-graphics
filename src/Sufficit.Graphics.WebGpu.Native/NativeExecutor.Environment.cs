@@ -5,6 +5,8 @@ namespace Sufficit.Graphics.WebGpu.Native;
 
 internal sealed partial class NativeExecutor
 {
+    private RenderPipeline? _equirectPipeline, _prefilterPipeline;
+
     /// <summary>
     /// Builds the image-based lighting from C#-prepared data, running the C#-provided WGSL: equirectangular source to a
     /// base cube (mipmapped), GGX prefilter per mip and face, BRDF LUT upload.
@@ -30,8 +32,9 @@ internal sealed partial class NativeExecutor
                 Fragment = new FragmentState { Module = module, EntryPoint = "fs", Targets = [new() { Format = Hdr }] }
             });
         }
-        var equirect = Pipeline(_shaders["equirect"], "equirect");
-        var prefilter = Pipeline(_shaders["prefilter"], "prefilter");
+        // Compiled once per executor: a procedural sky (C27) builds its environment again as the sun moves.
+        var equirect = _equirectPipeline ??= Pipeline(_shaders["equirect"], "equirect");
+        var prefilter = _prefilterPipeline ??= Pipeline(_shaders["prefilter"], "prefilter");
         var buffers = new List<Buffer>();
         void Run(CommandEncoder encoder, RenderPipeline pipeline, TextureView target, float a, float b, float c, float d, TextureView sourceView)
         {

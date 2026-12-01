@@ -24,6 +24,12 @@ public sealed partial class EnvironmentMap
     public float[] Rgb { get; }
     /// <summary>Optional name.</summary>
     public string? Name { get; set; }
+    /// <summary>
+    /// Face size in texels of the prefiltered cube a renderer builds from this map (a power of two from 16 to 512), or null
+    /// for the renderer's default (256). Smooth maps such as a procedural sky look the same at 128 and prefilter in a
+    /// quarter of the time.
+    /// </summary>
+    public int? CubeSize { get; init; }
 
     /// <summary>Unit direction at the centre of pixel (x, y).</summary>
     public Vector3 Direction(int x, int y)
@@ -113,6 +119,6 @@ public sealed partial class EnvironmentMap
                 for (var c = 0; c < 3; c++)
                     rgb[(y * w + x) * 3 + c] = .25f * (Rgb[((2 * y) * Width + 2 * x) * 3 + c] + Rgb[((2 * y) * Width + 2 * x + 1) * 3 + c]
                         + Rgb[((2 * y + 1) * Width + 2 * x) * 3 + c] + Rgb[((2 * y + 1) * Width + 2 * x + 1) * 3 + c]);
-        return new EnvironmentMap(w, h, rgb) { Name = Name };
+        return new EnvironmentMap(w, h, rgb) { Name = Name, CubeSize = CubeSize };
     }
 }

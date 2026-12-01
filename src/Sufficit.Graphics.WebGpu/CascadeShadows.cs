@@ -19,15 +19,16 @@ internal sealed class CascadeShadows(FrameScene scene)
     private float[] _splits = [], _texels = [], _bands = [];
 
     /// <summary>
-    /// Cascade shadow light: the default sun when the scene has no lights (<paramref name="localLights"/> is 0), else the first
+    /// Cascade shadow light: the default sun (or the sky's) when the scene has no lights (<paramref name="localLights"/> is 0, or any
+    /// count with a sky), else the first
     /// directional light. Spot lights have their own budget (<see cref="SpotShadowPlanner"/>) and point lights theirs
     /// (<see cref="PointShadowPlanner"/>).
     /// </summary>
     internal ShadowSetup Prepare(SceneLighting lighting, List<Node> lights, int localLights, BoundingBox casters, OrbitCamera camera, float aspect)
     {
         if (!lighting.Shadows) return ShadowSetup.Disabled(-1);
-        if (lights.Count == 0 && localLights == 0)
-            return lighting.SunIntensity > 0 ? Cascades(0, Vector3.Normalize(lighting.SunDirection), camera, aspect, lighting, casters) : ShadowSetup.Disabled(-1);
+        if (lighting.UsesDefaultSun(lights.Count, localLights))
+            return lighting.HasDefaultSun ? Cascades(0, lighting.DefaultSunDirection, camera, aspect, lighting, casters) : ShadowSetup.Disabled(-1);
         for (var i = 0; i < lights.Count; i++)
             if (lights[i].Light!.Kind == LightKind.Directional)
                 return Cascades(i, Vector3.Normalize(Vector3.TransformNormal(-Vector3.UnitZ, scene.World(lights[i]))), camera, aspect, lighting, casters);

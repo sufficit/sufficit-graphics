@@ -31,6 +31,15 @@ public sealed class SceneLighting
     public float EnvironmentRotation { get; set; }
     /// <summary>Show the environment as the background (skybox) instead of <see cref="Background"/>.</summary>
     public bool ShowEnvironment { get; set; }
+    /// <summary>
+    /// A procedural sky (C27), or null (the default) for <see cref="Environment"/> and the sun properties. While set, the sky
+    /// replaces the environment map (image-based lighting and, with <see cref="WebGpu.Sky.ShowBackground"/>, the background),
+    /// its sun or moon replaces the default sun (<see cref="SunDirection"/>, <see cref="SunColor"/>, <see cref="SunIntensity"/>;
+    /// it stays lit when the scene has only point and spot lights, and a scene directional light still replaces it), and
+    /// its exposure adaptation multiplies <see cref="Exposure"/>. <see cref="EnvironmentIntensity"/> and
+    /// <see cref="EnvironmentRotation"/> do not apply to it. Setting it back to null restores those properties as they were.
+    /// </summary>
+    public Sky? Sky { get; set; }
     /// <summary>Background colour in display (sRGB) space.</summary>
     public Vector3 Background { get; set; } = new(.06f, .07f, .09f);
     /// <summary>Highlight compression; glTF light units (candela, lux) need it for bright scenes.</summary>
@@ -122,6 +131,49 @@ public sealed class SceneLighting
     /// without tone mapping, fog, ambient occlusion or bloom.
     /// </summary>
     internal static bool IsRawDebugView(DebugView view) => view is not (DebugView.None or DebugView.DirectOnly or DebugView.IblOnly);
+
+    // The sky's per-frame state; only allocated once a sky is set.
+    private SkyState? _sky;
+    internal SkyState? SkyState => Sky is null ? null : _sky;
+
+    /// <summary>Environments generated from <see cref="Sky"/> by this lighting so far (telemetry; 0 without a sky).</summary>
+    public int SkyEnvironments => _sky?.Generations ?? 0;
+    /// <summary>C# time of the last sky environment generation in milliseconds (the model and the map, before the upload).</summary>
+    public double SkyGenerationMs => _sky?.LastGenerationMs ?? 0;
+
+    /// <summary>The environment the renderer must have on the GPU: the sky's generated map while a sky is set.</summary>
+    internal EnvironmentMap? CurrentEnvironment => Sky is not null && _sky?.Environment is { } sky ? sky : Environment;
+
+    /// <summary>
+    /// Advances the sky by a frame (positions, light, exposure; a new environment when due). <paramref name="exact"/>
+    /// generates without the throttle (offscreen renders, the first frame of a load).
+    /// </summary>
+    internal void AdvanceSky(double seconds, bool exact)
+    {
+        if (Sky is not { } sky) return;
+        (_sky ??= new SkyState()).Advance(sky, seconds, exact);
+    }
+
+    /// <summary>
+    /// Whether the default sun (or the sky's key light) lights the frame: without scene lights, or with only point and spot
+    /// lights while a sky is set.
+    /// </summary>
+    internal bool UsesDefaultSun(int directional, int local) => directional == 0 && (local == 0 || SkyState is not null);
+
+    /// <summary>The default sun has light to give.</summary>
+    internal bool HasDefaultSun => SkyState is { } sky ? sky.KeyRadiance != Vector3.Zero : SunIntensity > 0;
+    /// <summary>Direction the default sun's light travels (normalised).</summary>
+    internal Vector3 DefaultSunDirection => SkyState is { } sky ? sky.KeyDirection : Vector3.Normalize(SunDirection);
+    /// <summary>Colour times intensity of the default sun.</summary>
+    internal Vector3 DefaultSunRadiance => SkyState is { } sky ? sky.KeyRadiance : SunColor * SunIntensity;
+    /// <summary>The exposure of this frame (with the sky's adaptation).</summary>
+    internal float FrameExposure => Exposure * (SkyState?.ExposureScale ?? 1);
+    /// <summary>The background shows the environment (or the sky).</summary>
+    internal bool ShowsEnvironment => SkyState is not null ? Sky!.ShowBackground : ShowEnvironment;
+    /// <summary>Multiplier of the image-based lighting this frame.</summary>
+    internal float FrameEnvironmentIntensity => SkyState is not null ? 1 : EnvironmentIntensity;
+    /// <summary>Rotation of the environment this frame.</summary>
+    internal float FrameEnvironmentRotation => SkyState is not null ? 0 : EnvironmentRotation;
 
     // Filled by the renderer once the environment is on the GPU.
     internal Vector3[]? EnvironmentSH { get; set; }

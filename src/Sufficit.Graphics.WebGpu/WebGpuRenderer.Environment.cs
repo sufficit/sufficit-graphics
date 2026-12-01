@@ -9,10 +9,10 @@ public sealed partial class WebGpuRenderer
     private long _environmentBytes = GpuMemoryEstimator.NoEnvironmentBytes;
 
     /// <summary>
-    /// True once <see cref="SceneLighting.Environment"/> is uploaded and its irradiance is in use (or IBL is off).
+    /// True once <see cref="SceneLighting.Environment"/> (or the map generated from <see cref="SceneLighting.Sky"/>) is uploaded and its irradiance is in use (or IBL is off).
     /// Captures and tests wait for it: decoding and prefiltering a large HDR can take several frames.
     /// </summary>
-    public bool EnvironmentReady => ReferenceEquals(Lighting.Environment, _appliedEnvironment);
+    public bool EnvironmentReady => ReferenceEquals(Lighting.CurrentEnvironment, _appliedEnvironment);
 
     /// <summary>
     /// Replaces the image-based lighting. C# prepares the equirectangular data, the SH9 irradiance and the BRDF LUT;
@@ -20,6 +20,13 @@ public sealed partial class WebGpuRenderer
     /// </summary>
     /// <remarks>A failure is reported as <see cref="WebGpuDiagnosticCode.EnvironmentFailed"/> and rethrown; the previous lighting stays.</remarks>
     public async Task SetEnvironmentAsync(EnvironmentMap? environment)
+    {
+        Lighting.Environment = environment;
+        await UploadReportedAsync(Lighting.CurrentEnvironment);
+    }
+
+    // Uploads the environment the frame needs (a sky's generated map while SceneLighting.Sky is set); failures are reported.
+    private async Task UploadReportedAsync(EnvironmentMap? environment)
     {
         try { await UploadEnvironmentAsync(environment); }
         catch (Exception e) when (e is not JSDisconnectedException and not OperationCanceledException)
@@ -30,17 +37,16 @@ public sealed partial class WebGpuRenderer
         }
     }
 
-    // The frame loop and LoadAsync apply SceneLighting.Environment without throwing: a failure is already reported, and the
-    // environment is not retried until it changes again.
+    // The frame loop and LoadAsync apply the current environment (SceneLighting.Environment or the sky's) without throwing: a
+    // failure is already reported, and the environment is not retried until it changes again.
     private async Task ApplyEnvironmentAsync()
     {
-        try { await SetEnvironmentAsync(Lighting.Environment); }
+        try { await UploadReportedAsync(Lighting.CurrentEnvironment); }
         catch (Exception e) when (e is not JSDisconnectedException and not OperationCanceledException) { }
     }
 
     private async Task UploadEnvironmentAsync(EnvironmentMap? environment)
     {
-        Lighting.Environment = environment;
         _uploadedEnvironment = environment;
         if (environment is null)
         {
