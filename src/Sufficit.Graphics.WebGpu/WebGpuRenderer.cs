@@ -72,6 +72,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             options.ShadowMapSize,
             // The executor caps window.devicePixelRatio at this when it sizes the canvas (0: no cap).
             options.MaxPixelRatio,
+            // The floor of the canvas pixel ratio when C# asks for a smaller canvas (dynamic resolution; 0: never smaller).
+            MinPixelRatio = options.DynamicResolution?.MinPixelRatio ?? 0,
             // Timestamp queries per pass (requested only when the adapter has them) and the pass table C# owns.
             options.GpuTiming,
             options.Labels,
@@ -167,7 +169,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     /// <summary>Adapter, draw calls, frame rate, packet size, the estimated GPU memory, the quality choices and render scale and, with <see cref="WebGpuViewOptions.GpuTiming"/>, GPU time per pass.</summary>
     public async ValueTask<WebGpuStats> StatsAsync()
     {
-        var stats = await _executor.StatsAsync() with { Memory = Memory, Quality = Quality, RenderScale = RenderScale };
+        var stats = await _executor.StatsAsync() with { Memory = Memory, Quality = Quality, RenderScale = RenderScale, CanvasScale = CanvasScale };
         CheckBudget();
         if (!_options.GpuTiming) return stats;
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.
@@ -238,11 +240,11 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
         };
     }
 
-    private byte[] BuildFrame(double seconds, int width, int height, bool full)
+    private byte[] BuildFrame(double seconds, int width, int height, bool full, double canvasScale = 1)
     {
-        var render = SetSize(seconds, width, height);
+        var render = SetSize(seconds, width, height, canvasScale);
         if (_frame is not { } frame) return [];
-        frame.RenderSize = render;
+        (frame.RenderSize, frame.CanvasScale) = (render, _scale.CanvasRequest);
         // A capture starts with a packet that carries every object slot.
         full |= _recorder?.TakeFull() ?? false;
         var packet = WebGpuTelemetry.Build(frame, Camera, _aspect, Lighting, full);

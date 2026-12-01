@@ -18,7 +18,13 @@ namespace Sufficit.Graphics.WebGpu;
 /// </param>
 /// <param name="Passes">That frame's GPU time per pass kind, in kind order (empty when <paramref name="GpuMs"/> is null).</param>
 /// <param name="Quality">The renderer's quality choices (<see cref="WebGpuRenderer.Quality"/>).</param>
-/// <param name="RenderScale">The render scale per axis (below 1 while dynamic resolution draws below the canvas resolution).</param>
+/// <param name="RenderScale">The render targets' scale per axis against the canvas as it is (below 1 while dynamic resolution draws below the canvas resolution).</param>
+/// <param name="PixelRatio">The canvas backing store's device pixels per CSS pixel, as the executor sized it (0: not reported).</param>
+/// <param name="CanvasScale">
+/// The canvas backing store's scale per axis against its full pixel ratio (below 1 while dynamic resolution has reduced the
+/// canvas, see <see cref="DynamicResolution.MinPixelRatio"/>). The scene's resolution against the full canvas is
+/// <paramref name="RenderScale"/> times this.
+/// </param>
 public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
     int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null, double? GpuMs = null, IReadOnlyList<PassTiming>? Passes = null,
-    RenderQuality? Quality = null, float RenderScale = 1);
+    RenderQuality? Quality = null, float RenderScale = 1, double PixelRatio = 0, float CanvasScale = 1);

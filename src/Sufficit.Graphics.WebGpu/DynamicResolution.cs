@@ -5,7 +5,9 @@ namespace Sufficit.Graphics.WebGpu;
 /// <see cref="TargetFrameTime"/>, and the output pass scales it up to the canvas. C# measures the time between frames,
 /// steps the render scale by <see cref="Step"/> between <see cref="MinScale"/> and <see cref="MaxScale"/> with
 /// hysteresis, and sends the render size in the frame packet; the executor reallocates its render targets only when a
-/// step changes it. Picking, annotations and the canvas size are unaffected.
+/// step changes it. Once a reduced scale has held for a few seconds, C# also asks for a smaller canvas backing store
+/// (down to <see cref="MinPixelRatio"/>), so the output pass runs at the reduced size too and the browser's compositor
+/// scales the canvas up to its CSS size. Picking, annotations, pointer input and the CSS size are unaffected.
 /// </summary>
 public sealed class DynamicResolution
 {
@@ -17,4 +19,11 @@ public sealed class DynamicResolution
     public float MaxScale { get; set; } = 1;
     /// <summary>The size of one step of the scale per axis (default 0.125); sizes only take these values, so targets are not reallocated for small changes.</summary>
     public float Step { get; set; } = .125f;
+    /// <summary>
+    /// The smallest device pixel ratio the canvas backing store is reduced to while the scene renders below the canvas
+    /// (default 1, one device pixel per CSS pixel). Below the full ratio the output pass (tone mapping, bloom, ambient
+    /// occlusion upsampling) runs on fewer pixels and the compositor scales the canvas up, as the output pass would have
+    /// scaled the scene. A value at or above the canvas's pixel ratio keeps the canvas at its full size.
+    /// </summary>
+    public float MinPixelRatio { get; set; } = 1;
 }

@@ -11,8 +11,17 @@ public sealed partial class WebGpuRenderer
     /// </summary>
     public RenderQuality Quality { get; }
 
-    /// <summary>The render scale per axis of the next frame: below 1 while dynamic resolution draws below the canvas resolution.</summary>
-    public float RenderScale => _scale.Scale;
+    /// <summary>
+    /// The render targets' scale per axis against the canvas as it is: below 1 while dynamic resolution draws below the
+    /// canvas resolution. The scene's resolution against the canvas at its full pixel ratio is this times <see cref="CanvasScale"/>.
+    /// </summary>
+    public float RenderScale => _scale.TargetScale;
+
+    /// <summary>
+    /// The canvas backing store's scale per axis against its full pixel ratio, as the executor reported it with the last
+    /// frame: below 1 while dynamic resolution has moved its reduction to the canvas (<see cref="DynamicResolution.MinPixelRatio"/>).
+    /// </summary>
+    public float CanvasScale => _scale.CanvasScale;
 
     private readonly RenderScale _scale;
 

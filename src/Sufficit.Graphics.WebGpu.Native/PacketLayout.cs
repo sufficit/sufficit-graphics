@@ -49,6 +49,9 @@ internal readonly record struct PacketLayout
         LikelyFeatures = Header > 42 ? words[42] : 0;
         // Header words 43 and 44: the render size (dynamic resolution); 0 means the output size.
         (RenderWidth, RenderHeight) = Header > 44 ? (words[43], words[44]) : (0u, 0u);
+        // Header word 45: the canvas scale the browser's dynamic resolution asks for (thousandths; 0: full). The native
+        // executor ignores it: a window or an offscreen target is sized by its host (NativeRenderer is given the size).
+        CanvasScaleRequest = Header > 45 ? words[45] : 0;
         Length = GraphOffset + GraphEntries * GraphEntrySize * 4;
     }
 
@@ -60,6 +63,9 @@ internal readonly record struct PacketLayout
 
     /// <inheritdoc cref="RenderWidth" />
     internal uint RenderHeight { get; }
+
+    /// <summary>Header word 45: the canvas scale asked for in thousandths (0: full). Read for completeness; the native executor does not resize its surface.</summary>
+    internal uint CanvasScaleRequest { get; }
 
     /// <summary>Scene features that may turn on (header word 42): the executor prepares those pipelines ahead of time.</summary>
     internal uint LikelyFeatures { get; }

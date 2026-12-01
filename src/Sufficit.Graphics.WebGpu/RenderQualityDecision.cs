@@ -59,6 +59,10 @@ internal static class RenderQualityDecision
         if (settings is null || settings.TargetFrameTime <= 0) return null;
         var max = Math.Clamp(settings.MaxScale, .1f, 1);
         var min = Math.Clamp(settings.MinScale, .1f, max);
-        return new DynamicResolution { TargetFrameTime = settings.TargetFrameTime, MinScale = min, MaxScale = max, Step = Math.Clamp(settings.Step, .01f, 1) };
+        return new DynamicResolution
+        {
+            TargetFrameTime = settings.TargetFrameTime, MinScale = min, MaxScale = max, Step = Math.Clamp(settings.Step, .01f, 1),
+            MinPixelRatio = Math.Max(.25f, settings.MinPixelRatio)
+        };
     }
 }

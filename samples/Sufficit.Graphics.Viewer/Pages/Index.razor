@@ -156,6 +156,11 @@
         if (query.GetValueOrDefault("dynres") == "0") _gpuOptions.DynamicResolution = _gpuOptions.Mobile!.DynamicResolution = null;
         else if (double.TryParse(query.GetValueOrDefault("dynres"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var target))
             _gpuOptions.DynamicResolution = _gpuOptions.Mobile!.DynamicResolution = new DynamicResolution { TargetFrameTime = target };
+        // minratio=<n>: the smallest canvas pixel ratio dynamic resolution reduces the canvas to (DynamicResolution.MinPixelRatio,
+        // C24); a value at or above the canvas's ratio keeps the canvas at its full size.
+        if (float.TryParse(query.GetValueOrDefault("minratio"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var minRatio))
+            foreach (var dynamic in new[] { _gpuOptions.DynamicResolution, _gpuOptions.Mobile?.DynamicResolution })
+                if (dynamic is not null) dynamic.MinPixelRatio = minRatio;
         if (int.TryParse(query.GetValueOrDefault("shadowsize"), out var shadowSize)) _gpuOptions.ShadowMapSize = _gpuOptions.Mobile!.ShadowMapSize = shadowSize;
         if (query.GetValueOrDefault("msaa") is { } msaa && int.TryParse(msaa, out var mobileSamples)) _gpuOptions.Mobile!.SampleCount = mobileSamples;
         if (query.GetValueOrDefault("preset") == "fidelity") (_gpuOptions.Mobile, _gpuOptions.HalfPrecision, _gpuOptions.DynamicResolution) = (null, false, null);
@@ -411,8 +416,10 @@
         var ready = !_environmentPending && gpu.EnvironmentReady ? " · IBL ready" : "";
         // "GPU n ms (pass ms, ...)": timestamp queries; tools/bench/gpu-bench.mjs reads both.
         var gpuTime = s.GpuMs is { } gpuMs ? FormattableString.Invariant($" · GPU {gpuMs:0.00} ms ({string.Join(", ", s.Passes ?? [])})") : "";
-        // "scale n%": dynamic resolution below the canvas resolution; "quality ...": RenderQuality.Summary.
+        // "scale n%": dynamic resolution below the canvas resolution; "canvas ratio r": dynamic resolution reduced the canvas
+        // backing store to that pixel ratio (C24); "quality ...": RenderQuality.Summary.
         var scale = s.RenderScale < 1 ? FormattableString.Invariant($" · scale {s.RenderScale * 100:0}%") : "";
+        if (s.CanvasScale < 1) scale += FormattableString.Invariant($" · canvas ratio {s.PixelRatio:0.##}");
         var quality = s.Quality is { } q ? $" · quality {q.Summary}" : "";
         return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{scale}{quality}{ready}");
     }

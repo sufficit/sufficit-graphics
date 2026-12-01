@@ -15,10 +15,10 @@ internal static partial class WorkerExports
 
     /// <summary>Builds a frame on the asynchronous path. Returns the packet size; <see cref="AsyncPacket"/> reads it.</summary>
     [JSExport]
-    internal static async Task<int> Frame(int renderer, double seconds, int width, int height, bool full)
+    internal static async Task<int> Frame(int renderer, double seconds, int width, int height, bool full, double canvasScale)
     {
         if (WebGpuRenderer.Find(renderer) is not { } owner) return 0;
-        var packet = await owner.FrameCallbacks.OnFrame(seconds, width, height, full);
+        var packet = await owner.FrameCallbacks.OnFrame(seconds, width, height, full, canvasScale);
         Packets[renderer] = packet;
         return packet.Length;
     }

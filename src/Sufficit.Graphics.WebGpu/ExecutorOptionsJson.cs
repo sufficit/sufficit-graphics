@@ -25,6 +25,8 @@ internal static class ExecutorOptionsJson
             json.WriteBoolean("interactive", options.Interactive);
             json.WriteNumber("shadowMapSize", options.ShadowMapSize);
             json.WriteNumber("maxPixelRatio", options.MaxPixelRatio);
+            // The floor of the canvas pixel ratio when C# asks for a smaller canvas (dynamic resolution; 0: never smaller).
+            json.WriteNumber("minPixelRatio", options.DynamicResolution?.MinPixelRatio ?? 0);
             json.WriteBoolean("gpuTiming", options.GpuTiming);
             json.WriteBoolean("labels", options.Labels);
             // Optional device features C# decided to use (RenderQualityDecision); the executor asks for those the adapter has.

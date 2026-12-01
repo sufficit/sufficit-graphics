@@ -19,7 +19,7 @@ public sealed partial class WebGpuRenderer
     /// Runs one frame without awaiting anything. Returns the packet size, or -1 when something has to be awaited first
     /// (the frame callback, an environment or new scene resources): the executor then calls the asynchronous path.
     /// </summary>
-    internal int TryFrame(double seconds, int width, int height, bool full)
+    internal int TryFrame(double seconds, int width, int height, bool full, double canvasScale = 1)
     {
         Scene?.Weather.Advance(seconds);
         var callback = _callbacks.Value.Advance(seconds);
@@ -33,7 +33,7 @@ public sealed partial class WebGpuRenderer
         if (NeedsRebuild) return -1;
         frame.Sync();
         if (HasPending(resources)) return -1;
-        frame.RenderSize = SetSize(seconds, width, height);
+        (frame.RenderSize, frame.CanvasScale) = (SetSize(seconds, width, height, canvasScale), _scale.CanvasRequest);
         // A capture starts with a packet that carries every object slot.
         full |= _recorder?.TakeFull() ?? false;
         LastPacket = WebGpuTelemetry.Build(frame, Camera, _aspect, Lighting, full);

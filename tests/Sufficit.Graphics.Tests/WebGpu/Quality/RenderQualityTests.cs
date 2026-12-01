@@ -84,6 +84,27 @@ public class RenderQualityTests
         Assert.Equal((6, 4, 0, 0), (desktop.Header(22), desktop.Header(21), desktop.Header(43), desktop.Header(44)));
         var mobile = Frame(RenderQualityDecision.Decide(new WebGpuViewOptions(), "arm bifrost", null), (411, 650));
         Assert.Equal((4, 2, 411, 650), (mobile.Header(22), mobile.Header(21), mobile.Header(43), mobile.Header(44)));
+        // Header word 45: the canvas scale asked for, in thousandths (0: the full ratio).
+        Assert.Equal(0, desktop.Header(45));
+        var reduced = new PacketReader(new FrameBuilder(drawn, new GpuResources(drawn, scene.Water), scene) { CanvasScale = .625f }
+            .Build(camera, 1.5f, new SceneLighting { Environment = null }));
+        Assert.Equal(625, reduced.Header(45));
+    }
+
+    [Fact]
+    public void TheCanvasRatioFloorReachesTheExecutor()
+    {
+        var mobile = RenderQualityDecision.Decide(new WebGpuViewOptions(), "arm bifrost", null);
+        Assert.Equal(1f, mobile.DynamicResolution!.MinPixelRatio);
+        Assert.EndsWith("dynamic 50-100%, canvas ratio down to 1", mobile.Summary, StringComparison.Ordinal);
+        using var json = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(RenderQualityDecision.Apply(new WebGpuViewOptions(), mobile), 1));
+        Assert.Equal(1, json.RootElement.GetProperty("minPixelRatio").GetDouble());
+        // The desktop has no dynamic resolution by default: the canvas keeps its ratio.
+        var desktop = RenderQualityDecision.Decide(new WebGpuViewOptions(), "amd", null);
+        using var plain = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(RenderQualityDecision.Apply(new WebGpuViewOptions(), desktop), 1));
+        Assert.Equal(0, plain.RootElement.GetProperty("minPixelRatio").GetDouble());
+        var custom = RenderQualityDecision.Decide(new WebGpuViewOptions { DynamicResolution = new DynamicResolution { MinPixelRatio = 1.5f } }, "amd", null);
+        Assert.Equal(1.5f, custom.DynamicResolution!.MinPixelRatio);
     }
 
     [Fact]

@@ -16,9 +16,9 @@ namespace Sufficit.Graphics.WebGpu;
 public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int ShadowMapSize, int MaxShadowCascades, int BloomMips,
     float MaxPixelRatio, AmbientOcclusionQuality AmbientOcclusion, bool HalfPrecision, DynamicResolution? DynamicResolution)
 {
-    /// <summary>A one-line summary for overlays and logs, e.g. <c>mobile, MSAA 4, shadows 1024 x2, bloom 4, AO medium, f16, dynamic 50-100%</c>.</summary>
+    /// <summary>A one-line summary for overlays and logs, e.g. <c>mobile, MSAA 4, shadows 1024 x2, bloom 4, AO medium, f16, dynamic 50-100%, canvas ratio down to 1</c>.</summary>
     public string Summary =>
         $"{(DeviceClass == DeviceClass.Mobile ? "mobile" : "desktop")}, MSAA {SampleCount}, shadows {ShadowMapSize} x{MaxShadowCascades}, bloom {BloomMips}, "
         + $"AO {AmbientOcclusion.ToString().ToLowerInvariant()}, {(HalfPrecision ? "f16" : "f32")}"
-        + (DynamicResolution is { } d ? $", dynamic {d.MinScale * 100:0}-{d.MaxScale * 100:0}%" : "");
+        + (DynamicResolution is { } d ? FormattableString.Invariant($", dynamic {d.MinScale * 100:0}-{d.MaxScale * 100:0}%, canvas ratio down to {d.MinPixelRatio:0.##}") : "");
 }

@@ -280,7 +280,14 @@ class Executor {
     // A worker host has no layout: it reports the CSS size and pixel ratio through api.resize().
     const host = this.hostSize ?? { width: this.canvas.clientWidth, height: this.canvas.clientHeight, ratio: globalThis.devicePixelRatio || 1 };
     // C# caps the pixel ratio (WebGpuViewOptions.MaxPixelRatio): phones report 2.5 or more.
-    const ratio = Math.min(host.ratio, this.options.maxPixelRatio > 0 ? this.options.maxPixelRatio : Infinity);
+    const full = Math.min(host.ratio, this.options.maxPixelRatio > 0 ? this.options.maxPixelRatio : Infinity);
+    // Dynamic resolution may ask for a smaller backing store (header word 45, a fraction of the full ratio), never below
+    // the minPixelRatio option C# sent; the compositor scales the canvas up to its CSS size, and pointer input, picking
+    // and annotations stay in CSS pixels. The scale applied goes back to C# with every frame.
+    const asked = this.canvasRequest > 0 && this.canvasRequest < 1 ? full * this.canvasRequest : full;
+    const ratio = Math.min(full, Math.max(asked, this.options.minPixelRatio > 0 ? this.options.minPixelRatio : full));
+    this.canvasScale = full > 0 ? ratio / full : 1;
+    this.stats.pixelRatio = ratio;
     const w = Math.max(1, Math.round(host.width * ratio)), h = Math.max(1, Math.round(host.height * ratio));
     if (this.canvas.width === w && this.canvas.height === h && this.depth) return;
     this.canvas.width = w; this.canvas.height = h;
@@ -332,7 +339,7 @@ class Executor {
         };
         // On WebAssembly a frame is two direct calls and the packet is read in place, without a copy. C# answers -1 when
         // it has to await something first (an asynchronous frame callback, an upload): that frame takes the slow path.
-        const size = this.frames ? this.frames.Frame(this.options.renderer, dt, this.canvas.width, this.canvas.height, full) : -1;
+        const size = this.frames ? this.frames.Frame(this.options.renderer, dt, this.canvas.width, this.canvas.height, full, this.canvasScale ?? 1) : -1;
         let received;
         if (size >= 0) {
           received = performance.now();
@@ -341,7 +348,7 @@ class Executor {
             try { draw(view._unsafe_create_view()); } finally { view.dispose(); }
           }
         } else {
-          const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height, full);
+          const packet = await this.callbacks.invokeMethodAsync("OnFrame", dt, this.canvas.width, this.canvas.height, full, this.canvasScale ?? 1);
           received = performance.now();
           if (packet && packet.byteLength) draw(bytes(packet));
         }
@@ -790,6 +797,8 @@ class Executor {
     this.sceneShaderFeatures(HEADER > 41 ? words[41] : 0xFFFFFFFF, HEADER > 42 ? words[42] : 0);
     // Header words 43 and 44: the render size (dynamic resolution); 0 means the canvas size.
     this.renderTargets(HEADER > 44 && words[43] ? words[43] : this.canvas.width, HEADER > 44 && words[44] ? words[44] : this.canvas.height);
+    // Header word 45: the canvas scale C# asks for, in thousandths of the full pixel ratio (0: full); resize() applies it.
+    this.canvasRequest = HEADER > 45 ? words[45] / 1000 : 0;
     // Header word 38 (when the header has it): C# asks for GPU timing this frame.
     this.timing = HEADER > 38 && words[38] && this.readbacks ? this.readbacks.find((r) => !r.busy) ?? null : null;
     if (this.timing) this.timing.kinds.length = 0;

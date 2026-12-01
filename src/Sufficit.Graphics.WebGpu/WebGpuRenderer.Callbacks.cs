@@ -20,8 +20,9 @@ public sealed partial class WebGpuRenderer
         /// <param name="width">Canvas width in pixels.</param>
         /// <param name="height">Canvas height in pixels.</param>
         /// <param name="full">The executor lost object slots (dropped packet or new buffer): resend all of them.</param>
+        /// <param name="canvasScale">The canvas backing store's scale against its full pixel ratio (below 1 after C# asked for a smaller canvas, header word 45).</param>
         [JSInvokable]
-        public async ValueTask<byte[]> OnFrame(double seconds, int width, int height, bool full = false)
+        public async ValueTask<byte[]> OnFrame(double seconds, int width, int height, bool full = false, double canvasScale = 1)
         {
             if (Owner?._pendingCallback is { } pending)
             {
@@ -41,7 +42,7 @@ public sealed partial class WebGpuRenderer
             if (Owner is { NeedsRebuild: true, Scene: { } scene } rebuilt) await rebuilt.LoadResourcesAsync(scene, frameCamera: false);
             // The scene is live: pick up added, removed or edited content and upload what it needs before drawing.
             if (Owner is { } live) await live.SyncSceneAsync();
-            return Owner?.BuildFrame(seconds, width, height, full) ?? [];
+            return Owner?.BuildFrame(seconds, width, height, full, canvasScale) ?? [];
         }
 
         /// <summary>Pointer drag in pixels.</summary>

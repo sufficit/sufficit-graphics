@@ -3,39 +3,79 @@ using System.Runtime.CompilerServices;
 namespace Sufficit.Graphics.WebGpu;
 
 /// <summary>
-/// Dynamic resolution (<see cref="DynamicResolution"/>): picks the render size of each frame from the measured time
-/// between frames. The scale moves in whole steps from <see cref="DynamicResolution.MaxScale"/> down to
-/// <see cref="DynamicResolution.MinScale"/>, so render targets are only reallocated when a step changes. Hysteresis: a
-/// step down needs the smoothed frame time 15% above the target after the last change settled; a step up needs the time
-/// predicted at the larger size (scaled by the pixel ratio) 15% below it, after two seconds' worth of frames. A step down
-/// that did not make frames at least 8% faster (a frame bound by something other than pixels) is undone and the scale stays
-/// at or above that step for a while. Allocation-free per frame.
+/// Dynamic resolution (<see cref="DynamicResolution"/>): picks the scene's resolution of each frame from the measured time
+/// between frames. The scale (relative to the canvas at its full pixel ratio) moves in whole steps from
+/// <see cref="DynamicResolution.MaxScale"/> down to <see cref="DynamicResolution.MinScale"/>, so render targets are only
+/// reallocated when a step changes. Hysteresis: a step down needs the smoothed frame time 15% above the target after the
+/// last change settled; a step up needs the time predicted at the larger size (scaled by the pixel ratio) 15% below it,
+/// after two seconds' worth of frames. A step down that did not make frames at least 8% faster (a frame bound by something
+/// other than pixels) is undone and the scale stays at or above that step for a while.
+/// <para>
+/// The canvas (C24): once a scale below the canvas has held for <see cref="CanvasSettle"/> frames, the reduction moves to
+/// the canvas backing store (<see cref="CanvasRequest"/>, header word 45), so the output pass also runs at the smaller
+/// size and the compositor scales the canvas up. The executor clamps the request at
+/// <see cref="DynamicResolution.MinPixelRatio"/> and reports the canvas scale it applied with each frame; the render
+/// targets cover what the canvas does not. A step up beyond the canvas raises it at once. Requests are whole steps of the
+/// scale, so the canvas only takes a few sizes. Allocation-free per frame.
+/// </para>
 /// </summary>
 internal sealed class RenderScale(DynamicResolution? settings)
 {
     // Frames ignored after a change (the reallocation and the frames already in flight), then frames averaged before deciding.
     internal const int Warmup = 4, Settle = 20, UpSettle = 60, Blocked = 600;
+    // Frames a scale below the canvas must hold before the canvas follows it (about three seconds at 30 fps).
+    internal const int CanvasSettle = 90;
     private const double Down = 1.15, Up = .85, MinGain = .92, Smoothing = .1;
+    private const float Same = 1e-3f;
     private readonly int _levels = settings is null ? 0 : (int)Math.Ceiling((settings.MaxScale - settings.MinScale) / settings.Step - 1e-4);
-    private int _level, _frames, _floor = -1, _floorFrames;
+    private int _level, _frames, _floor = -1, _floorFrames, _held;
     private double _average = -1, _before = -1;
+    private float _applied = 1, _request = 1;
 
-    /// <summary>The render scale per axis of the next frame (1 without dynamic resolution).</summary>
+    /// <summary>The scene's resolution per axis relative to the canvas at its full pixel ratio (1 without dynamic resolution).</summary>
     internal float Scale => settings is null ? 1 : ScaleOf(_level);
+
+    /// <summary>The render targets' scale per axis relative to the canvas as it is (1: the canvas size).</summary>
+    internal float TargetScale => Math.Min(1, Scale / _applied);
+
+    /// <summary>The canvas scale per axis the executor reported with the last frame (1: the full pixel ratio).</summary>
+    internal float CanvasScale => _applied;
+
+    /// <summary>The canvas scale per axis asked of the executor (header word 45; 1: the full pixel ratio).</summary>
+    internal float CanvasRequest => _request;
 
     /// <summary>The smoothed time between frames in milliseconds (negative before the first measurement).</summary>
     internal double AverageMs => _average;
 
     private float ScaleOf(int level) => Math.Max(settings!.MinScale, settings.MaxScale - level * settings.Step);
 
-    /// <summary>Feeds the time since the previous frame and returns the render size for a canvas of <paramref name="width"/> by <paramref name="height"/>.</summary>
+    /// <summary>
+    /// Feeds the time since the previous frame and returns the render size for a canvas of <paramref name="width"/> by
+    /// <paramref name="height"/>, whose backing store the executor sized at <paramref name="canvasScale"/> of its full pixel ratio.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal (int Width, int Height) Next(double seconds, int width, int height)
+    internal (int Width, int Height) Next(double seconds, int width, int height, double canvasScale = 1)
     {
         if (settings is null) return (width, height);
+        var applied = canvasScale is > 0 and < 1 ? (float)canvasScale : 1f;
+        if (Math.Abs(applied - _applied) > Same)
+        {
+            // The canvas changed size: the frame times before it no longer apply.
+            _applied = applied;
+            Restart();
+        }
         Measure(seconds * 1000);
         var scale = ScaleOf(_level);
-        return scale >= 1 ? (width, height) : (Math.Max(1, (int)MathF.Round(width * scale)), Math.Max(1, (int)MathF.Round(height * scale)));
+        Canvas(scale);
+        var target = Math.Min(1, scale / _applied);
+        return target >= 1 - Same ? (width, height) : (Math.Max(1, (int)MathF.Round(width * target)), Math.Max(1, (int)MathF.Round(height * target)));
+    }
+
+    // Moves the reduction to the canvas once the scale has held, and raises the canvas at once when the scale outgrows it.
+    private void Canvas(float scale)
+    {
+        if (_held < CanvasSettle) _held++;
+        if (scale > _applied + Same || (scale < _applied - Same && _held >= CanvasSettle)) _request = scale;
     }
 
     private void Measure(double ms)
@@ -70,8 +110,8 @@ internal sealed class RenderScale(DynamicResolution? settings)
         }
     }
 
-    private void Change(int level)
-    {
-        (_level, _frames, _average) = (level, 0, -1);
-    }
+    private void Change(int level) => (_level, _frames, _average, _held) = (level, 0, -1, 0);
+
+    // A new canvas size: measure again, and judge no pending step down by frames of another size.
+    private void Restart() => (_frames, _average, _before) = (0, -1, -1);
 }

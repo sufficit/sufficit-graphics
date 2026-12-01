@@ -18,7 +18,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed class FrameBuilder
 {
-    internal const int HeaderWords = 45, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
+    internal const int HeaderWords = 46, ObjectWords = 44, DrawWords = 5, ShadowDrawWords = 5;
 
     /// <inheritdoc cref="FrameLights.MaxLights" />
     internal const int MaxLights = FrameLights.MaxLights;
@@ -136,6 +136,12 @@ internal sealed class FrameBuilder
     /// size. The output pass scales it up to the canvas.
     /// </summary>
     internal (int Width, int Height) RenderSize { get; set; }
+
+    /// <summary>
+    /// The canvas backing store's scale against its full pixel ratio that C# asks for (dynamic resolution, header word 45 in
+    /// thousandths; 1 or more: the full ratio, written as 0). The executor applies it when it next sizes the canvas.
+    /// </summary>
+    internal float CanvasScale { get; set; } = 1;
 
     /// <summary>Resolution divisor of the last frame's ambient occlusion target (0: the frame had no occlusion pass).</summary>
     internal uint OcclusionScale { get; private set; }
@@ -278,7 +284,9 @@ internal sealed class FrameBuilder
         // lights that are hidden now: the executor compiles the pipelines of [41] | [42] in the background, so turning
         // them on swaps pipelines instead of compiling them in that frame), 43 and 44 the render width and height in pixels
         // (dynamic resolution: the scene's targets have this size and the output pass scales it up to the canvas; 0 means
-        // the canvas size). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
+        // the canvas size), 45 the canvas scale in thousandths (dynamic resolution: the executor sizes the canvas backing
+        // store at this fraction of its full pixel ratio, clamped at its minPixelRatio option, from the next frame on, and
+        // reports the scale it applied with each frame; 0 means the full ratio). Every shadow pass has a 16-word matrix after the globals, a draw count after the main
         // draws and its draws in the shadow draw list; pass i < [21] renders cascade layer i, the next [27] render spot layer
         // i - [21], the others point-shadow layer i - [21] - [27]. The local lights and the clusters follow the water; each is
         // sent only when it changed (0: keep the copy). The tint section comes last, only when [33] > 0: one [36]-word entry
@@ -297,7 +305,8 @@ internal sealed class FrameBuilder
             (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)tint.Layers, (uint)residency.Tint.Size,
             (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u, (uint)_graph.Count, PassGraph.EntryWords,
             (uint)ShaderFeatureSet.OfScene(_lights.Local.Count, residency.Points.Layers > 0 || residency.Spots.Layers > 0, residency.Tint.Size > 0,
-                lighting.DebugView), (uint)ShaderFeatureSet.Likely(_scene.Lights, lighting), (uint)RenderSize.Width, (uint)RenderSize.Height);
+                lighting.DebugView), (uint)ShaderFeatureSet.Likely(_scene.Lights, lighting), (uint)RenderSize.Width, (uint)RenderSize.Height,
+            CanvasScale < 1 ? (uint)MathF.Round(Math.Max(CanvasScale, .001f) * 1000) : 0u);
         LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count + tint.Draws;
         var shadowsDrawn = shadows.CascadesDrawn;
         _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion);

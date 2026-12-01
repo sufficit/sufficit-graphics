@@ -18,8 +18,8 @@ export async function create(canvas, optionsJson, renderer) {
     invokeMethodAsync: async (name, ...args) => {
       switch (name) {
         case "OnFrame": {
-          const [seconds, width, height, full] = args;
-          const size = await exports.Frame(renderer, seconds, width, height, !!full);
+          const [seconds, width, height, full, canvasScale = 1] = args;
+          const size = await exports.Frame(renderer, seconds, width, height, !!full, canvasScale);
           if (size <= 0) return new Uint8Array(0);
           const view = exports.AsyncPacket(renderer);
           try { return view.slice(); } finally { view.dispose(); }
@@ -75,6 +75,8 @@ export async function maxTextureDimension(api) { return await api.maxTextureDime
 
 export async function reloadShaders(api, shadersJson) { return api.reloadShaders(JSON.parse(shadersJson)); }
 
+// The host reports the CSS size and pixel ratio; the executor owns the OffscreenCanvas's backing size (the ratio capped
+// by maxPixelRatio and, under dynamic resolution, reduced toward minPixelRatio as C# asks in header word 45).
 export function resize(api, width, height, ratio) { api.resize(width, height, ratio); }
 
 export function pointer(api, kind, x, y, button, width, height) {
