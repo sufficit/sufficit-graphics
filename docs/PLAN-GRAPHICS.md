@@ -1069,6 +1069,66 @@ Published as a separate MIT repository so it can be shared publicly.
     stays above the floor for a while after a step it judged useless (the 600-frame undo block; seen with both builds),
     which makes default-option frame rates noisy; the fixed-resolution rows above are the comparison. The worker host gets the
     same options and modules but was not run on the phone.
+- [x] C26. Frame captures record the shader module variant; dynamic resolution no longer sticks after a step it judged
+  useless (2026-12-01). The two open items of C25. Same phone and method as C21 to C25 (Galaxy A51, Mali-G72 MP3 "arm
+  bifrost", Chrome 158, CDP over `adb`).
+  - Captures. `FrameCapture.FormatVersion` 3 writes, after the cascade shadow map size, the local-shadow filter taps (int32,
+    16 or 4) and a byte for the half-precision scene module: the WGSL choices a renderer makes at creation besides the
+    sample count, which was already recorded (`WgslSources.Get` takes nothing else). `FrameCapture.LocalShadowTaps`,
+    `HalfPrecision` and `Version`; `ToString` names them. Version 2 files still load (`MinFormatVersion` 2) as 16 taps in
+    full precision, the modules every version-2 recorder used unless it ran the mobile profile or f16; bad tap counts or
+    flags are a corrupt file. Both recorders pass what they compiled (`WebGpuViewOptions` as applied by
+    `RenderQualityDecision`, so f16 only when the adapter had `shader-f16`; `NativeRenderer.HalfPrecision`).
+    `NativeRenderer.Replay` resolves the modules from the capture (WGSL overrides of the replaying renderer still apply); a
+    half-precision capture on a renderer without f16 replays in full precision with a warning (`Other`, detail
+    `shader-f16`). `sufficit-graphics replay` creates its renderer with the capture's taps and precision. No executor or
+    packet change.
+  - Dynamic resolution, root cause. `RenderScale` judged a step down by an exponential average (weight 0.1) seeded with the
+    first frame measured after the change: that frame kept 0.9^19 = 13.5% of the weight at the decision, so one stalled
+    frame there (render targets reallocated, a pipeline compiled on first use, a canvas reconfigured, frames in flight)
+    added a seventh of the stall to the "after" time. A 100 ms stall made the useful step 1 to 0.875 look useless: it was
+    undone, the scale was held for 600 frames (40 s at 15 fps), and every retry met the same stall, so in a synthetic model
+    (`FrameTimeModel`: 9 ms fixed, 72 ms scene and 10 ms output at the full canvas, the canvas floor at half the ratio) C25
+    stayed at 1 for the whole run instead of reaching 0.5 at frame 96. On the phone the same pattern held the lights demo at
+    0.875 or 0.75 for 28 to 80 s.
+  - Fix. Decisions read the mean of the last frame times without the fastest and slowest tenth (`RenderScale.FrameWindow`, a
+    preallocated ring, insertion sort, no allocation): a step down and its judgement read the last 20, a step up the last
+    60; the time to beat is the larger of the 20-frame and newest-10-frame means, so a step taken while frames are getting
+    slower is not judged against older, faster frames. An undone step holds the scale for a back-off measured in frame time
+    (`BlockMs` 4 s, doubled for each further useless try from the same scale, at most `MaxBlockMs` 32 s), and the hold is
+    lifted at once when frames at the kept scale become 15% slower than when it was set (the scene changed). A first
+    version used the median: on the phone the helmet then stepped up from 0.5 into 32 ms frames (30 fps instead of 40),
+    because a GPU-bound browser presents at whole display intervals (a 24 ms frame alternates 16.7 and 33.3 ms) and the
+    median of such intervals can be the short one; `FrameTimeModel.VsyncMs` reproduces it, and the trimmed mean over 60
+    frames holds 0.5.
+  - Tests. `RenderScaleConvergenceTests` (deterministic noise): a 100 to 250 ms stall on frame 1, 5 or 6 after each resize
+    still reaches 0.5 by frame 96 (C25: stuck at 1 with the stall on frame 5); display-quantized frames hold 0.5 for 5400 frames
+    (five seeds); a pixel-bound device (70 ms at the full canvas) converges to 0.625 from above and from below; no
+    oscillation in 16000 noisy frames (noise 15% and 25%, the converged device and one sitting 1.6% under the step-down
+    threshold: at most one further step, never back); a 2 s spike of 40 ms per frame steps down and returns to 0.625 within
+    120 frames with no hold left; a CPU-bound device (60 ms at any scale) retries after 4, 8, 16, 32 and 32 s; a heavier
+    scene lifts a 32 s hold and steps down 5 frames later; stalls, spikes and holds allocate nothing. `RenderScaleTests`
+    (the existing undo test now spans the first back-off), `CanvasScaleTests` unchanged and green.
+    `FrameCaptureTests` (the variant round-trips, a rewritten version-2 file loads with 16 taps and f32 and replays record
+    for record, bad fields and older versions are rejected), `NativeFrameCaptureTests` on RADV (a capture of the 4-tap
+    profile replays byte for byte on a renderer created with 16 taps, while the same file rewritten as version 2 differs;
+    an f16 capture replays byte for byte on an f16 renderer and within 0.5 levels with a warning on an f32 one).
+  - Phone, `main` (`6ad7b97`, C25) against C26 interleaved, defaults (`dynres` on), status line every 2 s for 90 s after the
+    first frame, four rounds:
+
+    | Scene | `main` | C26 |
+    |---|---|---|
+    | lights (`demo=lights&count=8`) | settled at 411x650 after 10, 44, 55 and over 91 s: held at 0.875 (canvas 719x1138, 14 to 15 fps) for 36 s and 80 s, and at 0.75 (617x975) for 28 s | settled at 411x650 after 10 to 14 s in all four rounds, then 34 to 35 fps (median; one sample of 22) |
+    | DamagedHelmet | settled at 411x650 after 12 to 14 s, 40 to 41 fps | final build: 411x650 after 12 to 14 s, 39 to 40 fps; the median build of round 1 stepped up to 514x813 (30 to 32 fps), the reason for the trimmed mean |
+
+  - Desktop: unchanged (no dynamic resolution, and captures only gained header fields). Visual regression twelve of twelve
+    at a mean difference of 0.00; `PacketGoldenTests` unchanged (no packet change). Unit tier 1045 passed in Debug and
+    Release (`FrameAllocationTests`, `TestCategoryTests` and `SourceLayoutTests` included); Gpu tier 58 passed and 8 skipped
+    (samples and models not downloaded here, RenderDoc) in Debug and Release on RADV.
+  - Limitations: the controller still predicts a step up as if the whole frame scaled with pixels, so from below it can
+    stop one step under the scale it reached from above when fixed costs are large (the 15% band is deliberate). Captures
+    record only module choices made at creation; a capture taken after `ReloadShadersAsync` replays with the built-in
+    sources. The worker host was not run on the phone.
 
 ## Evidence (2026-11-28)
 
