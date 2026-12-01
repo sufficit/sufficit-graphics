@@ -61,6 +61,17 @@ public partial class WgslSourceTests
 
     [Theory]
     [MemberData(nameof(Shaders))]
+    public void NoTemplatePlaceholderIsLeft(string shader)
+    {
+        // Templates use $NAME$ markers; "$" is not a WGSL character, so a marker that was not replaced (a newline-sensitive
+        // match on a Windows CRLF checkout, 2026-11-30) fails every pipeline. Catch it on any OS.
+        var source = Source(shader);
+        var index = source.IndexOf('$');
+        Assert.True(index < 0, $"{shader} keeps a template marker: ...{source[Math.Max(0, index - 40)..Math.Min(source.Length, index + 40)]}...");
+    }
+
+    [Theory]
+    [MemberData(nameof(Shaders))]
     public void SmoothstepEdgesAreIncreasing(string shader)
     {
         // WGSL rejects constant edges with low >= high (Chrome reports it as a shader error); use 1 - smoothstep(a, b, x).

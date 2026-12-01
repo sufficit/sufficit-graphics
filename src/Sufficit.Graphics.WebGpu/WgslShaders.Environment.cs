@@ -94,7 +94,9 @@ internal static partial class WgslShaders
     internal static string Output(bool multisampled) => Common + (multisampled
         ? "@group(1) @binding(1) var sceneDepth: texture_depth_multisampled_2d;\n"
         : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + DepthWorld + OcclusionUpsample
-        + OutputBody.Replace("$FRAGMENTS$\n", OutputFragments, StringComparison.Ordinal);
+        // No newline in the placeholder: a Windows checkout gives raw strings CRLF line endings, and "$FRAGMENTS$\n" never
+        // matched there, leaving a "$" in the WGSL ("invalid character found" on every Windows CI run of 4f2341b).
+        + OutputBody.Replace("$FRAGMENTS$", OutputFragments, StringComparison.Ordinal);
 
     // Two entry points from one body (C# writes it twice rather than calling a WGSL function: a Mali-G72 ran the shared
     // function about 0.7 ms slower at full resolution). fsOutput reads one texel per pixel at the canvas resolution;
