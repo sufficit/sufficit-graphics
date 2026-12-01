@@ -1107,7 +1107,9 @@ Published as a separate MIT repository so it can be shared publicly.
     oscillation in 16000 noisy frames (noise 15% and 25%, the converged device and one sitting 1.6% under the step-down
     threshold: at most one further step, never back); a 2 s spike of 40 ms per frame steps down and returns to 0.625 within
     120 frames with no hold left; a CPU-bound device (60 ms at any scale) retries after 4, 8, 16, 32 and 32 s; a heavier
-    scene lifts a 32 s hold and steps down 5 frames later; stalls, spikes and holds allocate nothing. `RenderScaleTests`
+    scene lifts a 32 s hold and steps down 5 frames later; stalls, spikes and holds allocate nothing (the controller's allocation tests
+    now take the least of three runs, as `FrameAllocationTests`: the first CI run of C26 saw 3680 bytes once in
+    `CanvasChangesAllocateNothing` under coverage on Linux Debug, not reproducible locally in 1045-test runs). `RenderScaleTests`
     (the existing undo test now spans the first back-off), `CanvasScaleTests` unchanged and green.
     `FrameCaptureTests` (the variant round-trips, a rewritten version-2 file loads with 16 taps and f32 and replays record
     for record, bad fields and older versions are rejected), `NativeFrameCaptureTests` on RADV (a capture of the 4-tap

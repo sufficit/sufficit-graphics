@@ -105,11 +105,18 @@ public partial class CanvasScaleTests
     [Fact]
     public void CanvasChangesAllocateNothing()
     {
-        var scale = new RenderScale(Settings);
-        var executor = new Executor(scale, .5f, 2, 100, 8);
-        executor.Frames(50);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        executor.Frames(1000);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        // The least of three runs, as FrameAllocationTests: the runtime allocates now and then on the calling thread (a
+        // tiering worker started on a slow CI machine), which a per-frame allocation would not escape.
+        var least = long.MaxValue;
+        for (var run = 0; run < 3; run++)
+        {
+            var scale = new RenderScale(Settings);
+            var executor = new Executor(scale, .5f, 2, 100, 8);
+            executor.Frames(50);
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            executor.Frames(1000);
+            least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+        Assert.Equal(0, least);
     }
 }
