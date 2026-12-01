@@ -56,8 +56,9 @@ public class RenderScaleTests
     public void AStepThatDoesNotHelpIsUndone()
     {
         var scale = new RenderScale(Settings);
-        // Bound by something other than pixels (60 ms whatever the scale): one step down, undone, and no further.
-        var seen = Run(scale, RenderScale.Blocked / 2, 60, 0);
+        // Bound by something other than pixels (60 ms whatever the scale): one step down, undone, and no further during the
+        // first back-off (C26: in milliseconds of frame time).
+        var seen = Run(scale, (int)(RenderScale.BlockMs / 60) - 2, 60, 0);
         Assert.Equal([1f, .875f, 1f], seen);
     }
 

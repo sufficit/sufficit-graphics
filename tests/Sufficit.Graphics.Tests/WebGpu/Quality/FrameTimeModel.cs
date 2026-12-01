@@ -1,0 +1,54 @@
+using Sufficit.Graphics.WebGpu;
+
+namespace Sufficit.Graphics.Tests;
+
+/// <summary>
+/// A synthetic GPU-bound device for <see cref="RenderScale"/> (C26): the time between frames is
+/// <c>fixedMs + sceneMs * scale² + outputMs * canvas²</c> (pixel costs relative to the full canvas), times a deterministic
+/// noise factor, plus <see cref="StallMs"/> on the <see cref="StallFrame"/>th frame after every change of the render size
+/// (render targets reallocated, a pipeline compiled on first use, a canvas reconfigured) and <see cref="ExtraMs"/> while
+/// set (a transient spike). Like the executor's <c>resize()</c>, it applies the last canvas request at its floor before the
+/// next frame. Allocation-free per frame.
+/// </summary>
+internal sealed class FrameTimeModel(RenderScale scale, double fixedMs, double sceneMs, double outputMs = 0, float floor = 1, int seed = 1)
+{
+    private readonly Random _random = new(seed);
+    private (int, int) _size = (800, 1200);
+    private int _sinceResize = int.MaxValue / 2;
+
+    /// <summary>Relative noise amplitude: each frame time is multiplied by a uniform factor in [1 - n, 1 + n].</summary>
+    internal double Noise { get; set; } = .08;
+    /// <summary>The stall added to one frame after each change of the render size (0: none).</summary>
+    internal double StallMs { get; set; }
+    /// <summary>Which frame after a size change stalls (1 is the first frame at the new size).</summary>
+    internal int StallFrame { get; set; } = 6;
+    /// <summary>Milliseconds added to every frame (a transient spike while non-zero).</summary>
+    internal double ExtraMs { get; set; }
+    internal double SceneMs { get => sceneMs; set => sceneMs = value; }
+    internal double FixedMs { get => fixedMs; set => fixedMs = value; }
+    internal float Applied { get; private set; } = 1;
+    internal int Changes { get; private set; }
+    internal int Frame { get; private set; }
+
+    /// <summary>The cost of a frame at a scale and canvas scale, without noise, stalls or spikes.</summary>
+    internal double Cost(float s, float canvas) => fixedMs + sceneMs * s * s + outputMs * canvas * canvas;
+
+    /// <summary>Runs <paramref name="count"/> frames; <paramref name="seen"/> (optional) collects (frame, scale) at each change.</summary>
+    internal void Frames(int count, List<(int Frame, float Scale)>? seen = null)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            Applied = Math.Min(1, Math.Max(scale.CanvasRequest, floor));
+            var s = scale.Scale;
+            var ms = Cost(s, Applied) * (1 + Noise * (2 * _random.NextDouble() - 1)) + ExtraMs;
+            if (++_sinceResize == StallFrame) ms += StallMs;
+            var size = scale.Next(ms / 1000, (int)MathF.Round(800 * Applied), (int)MathF.Round(1200 * Applied), Applied);
+            Frame++;
+            if (size != _size || s != scale.Scale)
+            {
+                if (size != _size) (_size, _sinceResize) = (size, 0);
+                if (s != scale.Scale) { Changes++; seen?.Add((Frame, scale.Scale)); }
+            }
+        }
+    }
+}
