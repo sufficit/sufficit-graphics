@@ -958,7 +958,8 @@ class Executor {
 
   getStats() { return { adapter: this.adapter, draws: this.stats.draws, fps: this.stats.fps, frameBytes: this.stats.frameBytes, instances: this.stats.instances ?? 0,
     csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0, updatedObjects: this.stats.updated ?? 0,
-    resident: [this.meshes, this.materials, this.textures].reduce((n, list) => n + list.filter(Boolean).length, 0), released: this.stats.released ?? 0 }; }
+    resident: [this.meshes, this.materials, this.textures].reduce((n, list) => n + list.filter(Boolean).length, 0), released: this.stats.released ?? 0,
+    pixelRatio: this.stats.pixelRatio ?? 0 }; }
 
   // After a lost device: stop drawing and listening; the GPU objects went with the device.
   abandon() { this.disposed = true; cancelAnimationFrame(this.frameRequest); this.listening?.abort(); }

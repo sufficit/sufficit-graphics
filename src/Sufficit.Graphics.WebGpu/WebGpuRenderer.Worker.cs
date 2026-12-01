@@ -37,7 +37,12 @@ public sealed partial class WebGpuRenderer
         return new WebGpuRenderer(executor, callbacks, options, id, quality) { _maxTextureDimension = await executor.MaxTextureDimensionAsync() };
     }
 
-    /// <summary>Reports the drawing size of a canvas without layout, in CSS pixels, and its pixel ratio.</summary>
+    /// <summary>
+    /// Reports the drawing size of a canvas without layout, in CSS pixels, and its pixel ratio. The executor owns the
+    /// canvas backing size: it caps the ratio at <see cref="WebGpuViewOptions.MaxPixelRatio"/> and, under dynamic resolution,
+    /// lowers it toward <see cref="DynamicResolution.MinPixelRatio"/> as C# asks (see <see cref="CanvasScale"/>). The page
+    /// keeps the element's CSS size, so the compositor scales the canvas up.
+    /// </summary>
     /// <param name="width">Width in CSS pixels.</param>
     /// <param name="height">Height in CSS pixels.</param>
     /// <param name="pixelRatio">Device pixels per CSS pixel.</param>

@@ -871,7 +871,7 @@ Published as a separate MIT repository so it can be shared publicly.
     67 to 80 ms). The lights demo cannot reach 30 fps even at 50% and stops there. At 50% the full-resolution output pass
     (8.5 to 9.4 ms) is the largest single cost: the same scene with a canvas at a pixel ratio of 1 (`dpr=1`, the compositor
     scales up) took 25 ms and ran at 38 fps, against 32 ms through `fsOutputScaled`. Shrinking the canvas instead of the
-    render targets is the next step if more headroom is needed.
+    render targets is the next step if more headroom is needed (done in C24).
   - Half precision: `WgslShaders.SceneHalf` is the scene module with `enable f16` and the BRDF's Fresnel and diffuse terms
     and the split-sum IBL colour terms in f16 (`BrdfHalf`); GGX D and visibility (whose peak exceeds the f16 range on
     smooth surfaces), directions, positions, depth, shadow lookups and radiance stay f32. Chosen per device by C#
@@ -909,6 +909,71 @@ Published as a separate MIT repository so it can be shared publicly.
     the native renderer renders at the size it is given (`NativeRenderer.RenderScale` is a test hook). The worker host
     decides quality the same way but was not run on the phone. Frame captures do not record the f16 module (replays use
     f32). The device class still comes from the adapter name.
+- [x] C24. The canvas follows dynamic resolution (2026-11-30). Same phone and method as C21 to C23 (Galaxy A51, Mali-G72
+  MP3 "arm bifrost", Chrome 158, CDP over `adb`, full-screen canvas 411x650 CSS pixels, pixel ratio cap 2). C23 left the
+  output pass at the canvas resolution: at a render scale of 50% it was the largest single cost (helmet 8.5 ms of 31.6).
+  - Design. `RenderScale` keeps its controller (the scale `e` against the canvas at its full pixel ratio, whole steps,
+    the same hysteresis) and now splits `e` between the canvas backing store and the render targets. Once a scale below
+    the canvas has held for `RenderScale.CanvasSettle` (90) frames, C# asks for a canvas at that fraction of the full
+    ratio (`CanvasRequest`, new header word 45 in thousandths, 0 for the full ratio; `HeaderWords` 46); a step up beyond
+    the canvas raises it on the next frame. The executor's `resize()` applies the request, never below
+    `DynamicResolution.MinPixelRatio` (default 1 CSS pixel per device pixel; sent at creation as `minPixelRatio`, 0
+    without dynamic resolution, so the desktop sizes its canvas as before) and reports the scale it applied with every
+    frame (a new last argument of `FrameExports.Frame`, `Callbacks.OnFrame` and `WorkerExports.Frame`). The render
+    targets take the rest (`e / applied`), so a clamped request still reaches the scale. Requests are whole steps of the
+    scale, so the canvas only takes a few sizes, and a new canvas size restarts the frame-time measurement. The CSS size
+    does not change: the compositor scales the canvas up; pointer input, picking (normalised by the CSS rectangle) and
+    annotations (placed in CSS pixels) are unaffected, and the overlay stays HTML. Reported in `WebGpuStats.PixelRatio`
+    (from the executor), `CanvasScale` and `RenderScale` (now the targets against the canvas as it is; the scene against
+    the full canvas is their product), `WebGpuRenderer.CanvasScale`, the overlay's "Quality" row (`canvas ratio r (n%)`),
+    `RenderQuality.Summary` (`canvas ratio down to 1`) and the viewer status line (`canvas ratio r`). Viewer: `minratio=`
+    (a value at or above the canvas's ratio keeps the C23 behaviour).
+  - Worker host: the executor owns the `OffscreenCanvas` backing size (the host reports CSS size and ratio through
+    `ResizeAsync`/`resize(width, height, ratio)`), so it gets the same behaviour from the same `resize()`; the host's
+    `OnFrame` shim forwards the applied scale. Not run on the phone (the viewer's worker option is checkpoint 4 of
+    [PLAN-WORKER-HOSTING.md](PLAN-WORKER-HOSTING.md)). Native: not applicable; a window or an offscreen target is sized by
+    its host, and `PacketLayout` reads word 45 without acting on it.
+  - Phone, the same build interleaved: C23 behaviour (`minratio=9`) against C24 defaults, steady samples 16 to 30 s after
+    the first frame, GPU ms per frame and fps:
+
+    | Scene | C23 behaviour (render 50%, canvas 822x1300) | C24 (canvas 411x650 at ratio 1, render 100% of it) |
+    |---|---|---|
+    | DamagedHelmet | 30.6 to 32.1 ms (output 8.45 to 8.65), 29 to 31 fps (one 22) | 23.3 to 25.6 ms (output 2.42 to 2.69), 38 to 40 fps |
+    | forest, 20 trees | 26.2 to 27.1 ms (output 8.39 to 8.65), 34 to 36 fps | 15.9 to 20.3 ms (output 2.36 to 3.41), 48 to 49 fps (one 35) |
+    | lights (8 lights, local shadows) | 72.9 to 81.4 ms (output 8.59 to 8.98), 12 to 13 fps | 66.6 to 71.1 ms (output 2.36 to 2.95), 14 to 15 fps |
+
+    The other passes are unchanged (they already ran at the render size). Stability, helmet, status line every 2 s for 90 s:
+    100% to 50% within 10 s of the first frame (88%, 63%, 50%), the canvas moved to 411x650 two seconds later and never
+    changed again (one resize in the run); then 37 to 40 fps for 80 s with a single 28 fps sample, against C23's 28 to 30.
+    The faster frames do not step the scale back up: the predicted time at the next step (25 ms x (0.625/0.5)^2 = 39 ms)
+    is above the target.
+  - Sharpness: phone screenshots (`Page.captureScreenshot`, the compositor's output at 1080x1706 device pixels) of the
+    helmet with a fixed camera (`still=1&radius=2.2&azim=30&elev=10`) after 30 s: full resolution (`dynres=0`), C23 (render
+    50%, `fsOutputScaled`) and C24 (canvas at ratio 1, compositor upscale). Mean gradient magnitude 4.33, 3.21 and 3.33;
+    mean absolute difference from full resolution 3.78 (C23) and 3.37 (C24), 1.08 between C23 and C24. A zoomed crop of
+    the visor shows the same detail in both reduced modes and slightly crisper thin lines with C24: the compositor's
+    bilinear upscale of the tone-mapped image is as sharp as the output pass's bilinear upscale of the HDR scene.
+  - Desktop: unchanged by default (no dynamic resolution, so no request and `minPixelRatio` 0). The twelve visual
+    regression scenarios stay at a mean difference of 0.00 (they also resize every scenario and fail on validation
+    warnings). `tools/bench/gpu-bench.mjs --gpu real --uncapped` on the AMD RDNA 2 integrated GPU at 1280x720: DamagedHelmet
+    124 fps (output 0.65 ms), forest 99, lake 113, night 49, 104 lights 80, 260 lights 53, live 124, picking unchanged;
+    within C23's figures and run-to-run noise. Render Fidelity: DamagedHelmet, MetalRoughSpheres, TransmissionTest,
+    ClearCoatCarPaint and SheenChair render byte for byte the same PNG with `main` (`00af5f6`) and C24 (SwiftShader,
+    `tools/fidelity/render.mjs` driven for both builds into separate directories), so every figure in
+    [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md) stands.
+  - Evidence: `CanvasScaleTests` (a held scale moves to the canvas and the targets return to the canvas size, the canvas
+    waits until the scale has held, a floor keeps the rest on the render targets, a step up raises the canvas at once, a
+    steady scene resizes once, no request without dynamic resolution, no allocation), `RenderScaleTests` unchanged,
+    `RenderQualityTests` (word 45 in thousandths, `minPixelRatio` in the worker options, the summary), `PacketGoldenTests`
+    regenerated (all 69 packets 4 bytes longer: header word 45, zero; nothing else changed), `GpuTimingTests` and
+    `ShaderFeatureTests` (46 header words). Unit tier 977 passed in Debug and Release (`FrameAllocationTests` included);
+    Gpu tier 53 passed, 8 skipped (Blender and RenderDoc) in Debug and Release; with the models the DamagedHelmet parity
+    test passed too. The Samples tests skipped here without the downloaded samples (the CI `samples` job runs them;
+    nothing they read changed).
+  - Limitations: the canvas follows the scale only after it held for 90 frames, so a scene that keeps changing cost stays
+    on the render targets; every step up past the canvas resizes it (bounded by the controller's two-second up rule). A
+    page that gives the canvas no CSS size would see its layout follow the backing store (true before C24 for any pixel
+    ratio). The worker path was not measured on the phone, and the native renderer keeps the size it is given.
 
 ## Evidence (2026-11-28)
 

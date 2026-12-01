@@ -45,14 +45,23 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   desktop options as they are or `WebGpuViewOptions.Mobile` (`MobileQuality`: MSAA 4, shadow map 1024, at most 2
   cascades, 4 bloom levels, pixel ratio cap 2, automatic AO = `Medium`, f16 off, dynamic resolution at 30 fps from 50%
   to 100%). Set one property of `Mobile` to override it, or `Mobile = null` for the same options everywhere.
-  `renderer.Quality` (`RenderQuality`, `Summary`) reports the choice; `WebGpuStats.Quality` and `RenderScale`, the
-  overlay's "Quality" row and the viewer status line (`scale n%`, `quality ...`) show it.
+  `renderer.Quality` (`RenderQuality`, `Summary`) reports the choice; `WebGpuStats.Quality`, `RenderScale`, `PixelRatio`
+  and `CanvasScale`, the overlay's "Quality" row and the viewer status line (`scale n%`, `canvas ratio r`, `quality ...`)
+  show it.
 - **Dynamic resolution.** `WebGpuViewOptions.DynamicResolution` / `MobileQuality.DynamicResolution` (`TargetFrameTime`,
   `MinScale`, `MaxScale`, `Step`): `RenderScale` (C#) measures the time between frames and steps the render scale with
   hysteresis (down at 15% over the target, up when the time predicted at the larger size is 15% under it, a step that
   did not make frames 8% faster is undone); header words 43 and 44 carry the render size, the executors size the scene
-  targets to it and `fsOutputScaled` scales it up to the canvas. Off on the desktop by default. The output pass still
-  runs at the canvas resolution (about 9 ms on the A51), so a smaller canvas (`dpr=1`) is faster than the same scale.
+  targets to it and `fsOutputScaled` scales it up to the canvas. Off on the desktop by default. Canvas (C24): once a scale
+  below the canvas has held for 90 frames, C# asks for a smaller canvas backing store (header word 45, thousandths of the
+  full pixel ratio; `RenderScale.CanvasRequest`) and the executor's `resize()` applies it, never below
+  `DynamicResolution.MinPixelRatio` (default 1, sent as the `minPixelRatio` option), and reports the scale it applied
+  with every frame (the last argument of `Frame`/`OnFrame`); the render targets cover the rest, and a step up beyond the
+  canvas raises it at once. The compositor scales the canvas up; pointer input, picking and annotations are in CSS pixels
+  and the overlay is HTML, so none of them change. On the A51 the output pass went from 8.5 to 2.5 ms (helmet 30 to 39
+  fps). The worker host gets it from the same executor code (it owns the `OffscreenCanvas` size; the host only reports CSS
+  size and ratio through `ResizeAsync`); the native executor ignores the word (its host sizes the surface). Viewer:
+  `minratio=` (a value at or above the canvas's ratio keeps the canvas full, i.e. the C23 behaviour).
 - **Half precision.** `WebGpuViewOptions.HalfPrecision` (and `MobileQuality.HalfPrecision`, `NativeRendererOptions.HalfPrecision`):
   with `shader-f16` the scene module is `WgslShaders.SceneHalf` (`enable f16`; Fresnel, diffuse and split-sum colour terms
   in f16, GGX D and visibility, positions, shadows and radiance in f32). Off by default: on the Mali-G72 it was 8% slower.
@@ -139,7 +148,8 @@ Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/example
   2 s; before C22 full-resolution SSAO cost 55 to 60 ms in the output pass (helmet 10 fps). `ao=0` gives the helmet
   16 fps, `aoq=low` 14. A cool phone runs the same scenes about 1.5 times faster: compare builds interleaved. On a tiler the
   timestamps of adjacent passes overlap (cascade shadows and opaque trade milliseconds from sample to sample): compare
-  their sum. Since C23 the mobile profile and dynamic resolution hold the helmet at about 30 fps (see C23 in the plan).
+  their sum. Since C23 the mobile profile and dynamic resolution hold the helmet at about 30 fps (see C23 in the plan);
+  since C24 the canvas follows the render scale down to a ratio of 1 and the helmet runs at 37 to 40 fps (forest 48, lights 15).
 
 ## 3. Debugging
 
@@ -259,7 +269,7 @@ Work from the outside in.
    adapter description by `OcclusionSettings.IsMobileAdapter`). A hitch when a light or a debug view turns on is a
    pipeline compile: `PipelineCompilations` (overlay row "Pipelines") says how long and whether it ran in the background.
    Shader edits through `shaders=` change the WGSL, so Chrome's pipeline cache misses: use a unique comment in the
-   module to measure a cold compile (C22). Quality experiments: `device=desktop|mobile`, `f16=0|1`, `dynres=0|<ms>`,
+   module to measure a cold compile (C22). Quality experiments: `device=desktop|mobile`, `f16=0|1`, `dynres=0|<ms>`, `minratio=`,
    `shadowsize=`, `msaa=`, `dpr=`. Where the opaque pass goes on the A51 (C23 bisect): shadow lookups about a third, the
    BRDF and image-based lighting (mostly its three texture samples) another third; f16 arithmetic does not help there.
 10. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
