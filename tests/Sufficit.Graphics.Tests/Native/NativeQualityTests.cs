@@ -6,7 +6,8 @@ namespace Sufficit.Graphics.Tests;
 
 /// <summary>
 /// C23 on the GPU: the half-precision scene module compiles and draws close to the full-precision one, and a scene rendered
-/// below the output size (dynamic resolution, header words 43 and 44) is scaled up by the output pass.
+/// below the output size (dynamic resolution, header words 43 and 44) is scaled up by the output pass. C25: the four-tap
+/// local-shadow filter draws close to the 16-tap one.
 /// </summary>
 [Trait(TestCategory.Name, TestCategory.Gpu)]
 [Collection(GpuCollection.Name)]
@@ -45,5 +46,34 @@ public class NativeQualityTests(ITestOutputHelper output)
         renderer.RenderScale = 1;
         Assert.Equal(exact.Rgba, renderer.Render(160, 120).Rgba);
         Assert.Empty(renderer.Diagnostics);
+    }
+
+    [SkippableFact]
+    public void TheFourTapLocalShadowFilterDrawsCloseToSixteenTaps()
+    {
+        // C25: the mobile filter compiles on the device and keeps the spot and point-light shadows where they were.
+        using var four = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1, LocalShadowTaps = 4 });
+        using var sixteen = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
+        Assert.Equal(4, four.Quality.LocalShadowTaps);
+        Assert.Equal(16, sixteen.Quality.LocalShadowTaps);
+        foreach (var r in new[] { four, sixteen })
+        {
+            // A spot light beside a crate: the crate's shadow and penumbra fill much of the frame.
+            var scene = WebGpuSpotShadowTests.Lamps((new(2.5f, 3, 0), 60));
+            scene.Nodes.First(n => n.Name == "crate").Translation = new(1, .5f, 0);
+            r.Load(scene);
+            (r.Camera.Target, r.Camera.Radius, r.Camera.Beta) = (new(.5f, 0, 0), 5, .6f);
+            r.Lighting.AmbientOcclusion = 0;
+            r.Lighting.EnvironmentIntensity = .1f;
+        }
+        var (a, b) = (four.Render(200, 150), sixteen.Render(200, 150));
+        sixteen.Lighting.SpotShadows = 0;
+        var unshadowed = sixteen.Render(200, 150);
+        var filter = a.Compare(b);
+        var shadows = b.Compare(unshadowed);
+        output.WriteLine($"4 taps against 16: mean {filter.MeanDifference:0.000}, {filter.OffShare:P2} off; local shadows themselves: mean {shadows.MeanDifference:0.000}");
+        Assert.True(filter.MeanDifference > 0, "the filters differ");
+        Assert.True(filter.MeanDifference < shadows.MeanDifference / 4, $"{filter} against {shadows}");
+        Assert.Empty(four.Diagnostics);
     }
 }

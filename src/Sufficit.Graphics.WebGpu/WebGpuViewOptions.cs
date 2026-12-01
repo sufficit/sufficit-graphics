@@ -51,8 +51,8 @@ public sealed class WebGpuViewOptions
     public DeviceClass DeviceClass { get; set; }
     /// <summary>
     /// On a mobile GPU these values replace <see cref="SampleCount"/>, <see cref="ShadowMapSize"/>, <see cref="MaxPixelRatio"/>,
-    /// <see cref="HalfPrecision"/> and <see cref="DynamicResolution"/>, and set the shadow cascades, bloom levels and what
-    /// <see cref="AmbientOcclusionQuality.Automatic"/> means. Null uses this object's values on every device.
+    /// <see cref="HalfPrecision"/>, <see cref="LocalShadowTaps"/> and <see cref="DynamicResolution"/>, and set the shadow cascades,
+    /// bloom levels, local shadow budgets and map sizes, the lights per pixel and what <see cref="AmbientOcclusionQuality.Automatic"/> means. Null uses this object's values on every device.
     /// </summary>
     public MobileQuality? Mobile { get; set; } = new();
     /// <summary>
@@ -61,6 +61,12 @@ public sealed class WebGpuViewOptions
     /// (on a Mali-G72 it was slower, see <see cref="MobileQuality.HalfPrecision"/>, which applies on mobile GPUs instead).
     /// </summary>
     public bool HalfPrecision { get; set; }
+    /// <summary>
+    /// Percentage-closer filter taps of spot and point-light shadow lookups: 16 (a Poisson disc, the default) or 4 (a rotated
+    /// grid; values from 1 to 4). The scene module is built with that filter at creation. On mobile GPUs
+    /// <see cref="MobileQuality.LocalShadowTaps"/> applies instead.
+    /// </summary>
+    public int LocalShadowTaps { get; set; } = 16;
     /// <summary>Dynamic resolution on desktop-class GPUs (null, the default: always the canvas resolution). See <see cref="Sufficit.Graphics.WebGpu.DynamicResolution"/>.</summary>
     public DynamicResolution? DynamicResolution { get; set; }
 

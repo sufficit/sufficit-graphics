@@ -163,6 +163,13 @@
                 if (dynamic is not null) dynamic.MinPixelRatio = minRatio;
         if (int.TryParse(query.GetValueOrDefault("shadowsize"), out var shadowSize)) _gpuOptions.ShadowMapSize = _gpuOptions.Mobile!.ShadowMapSize = shadowSize;
         if (query.GetValueOrDefault("msaa") is { } msaa && int.TryParse(msaa, out var mobileSamples)) _gpuOptions.Mobile!.SampleCount = mobileSamples;
+        // Local shadows (C25): taps=4|16 the spot and point-light filter taps on either class; sshadows=, pshadows=,
+        // sshadowsize= and pshadowsize= also replace the mobile caps, so the value is the budget or size on either class.
+        if (int.TryParse(query.GetValueOrDefault("taps"), out var taps)) _gpuOptions.LocalShadowTaps = _gpuOptions.Mobile!.LocalShadowTaps = taps;
+        if (int.TryParse(query.GetValueOrDefault("sshadows"), out var spotCap)) _gpuOptions.Mobile!.SpotShadows = spotCap;
+        if (int.TryParse(query.GetValueOrDefault("pshadows"), out var pointCap)) _gpuOptions.Mobile!.PointShadows = pointCap;
+        if (int.TryParse(query.GetValueOrDefault("sshadowsize"), out var spotSize)) _gpuOptions.Mobile!.SpotShadowMapSize = spotSize;
+        if (int.TryParse(query.GetValueOrDefault("pshadowsize"), out var pointSize)) _gpuOptions.Mobile!.PointShadowMapSize = pointSize;
         if (query.GetValueOrDefault("preset") == "fidelity") (_gpuOptions.Mobile, _gpuOptions.HalfPrecision, _gpuOptions.DynamicResolution) = (null, false, null);
         // labels=1: GPU object labels and pass debug groups (for validation messages and capture tools).
         _gpuOptions.Labels = query.GetValueOrDefault("labels") == "1";
@@ -286,13 +293,18 @@
         // aoq=automatic|high|medium|low (AmbientOcclusionQuality).
         if (Enum.TryParse<AmbientOcclusionQuality>(_query.GetValueOrDefault("aoq"), true, out var occlusionQuality))
             renderer.Lighting.AmbientOcclusionQuality = occlusionQuality;
-        // Cost experiments: shadows=0, tshadows=0 (transmissive), pshadows=, sshadows=, cascades=, smap=, bloom=.
+        // Cost experiments: shadows=0, tshadows=0 (transmissive), pshadows=, sshadows=, cascades=, sshadowsize=, pshadowsize=,
+        // shadowcache=0, bloom=.
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         if (_query.GetValueOrDefault("shadows") == "0") renderer.Lighting.Shadows = false;
         if (_query.GetValueOrDefault("tshadows") == "0") renderer.Lighting.TransmissiveShadows = false;
         if (int.TryParse(_query.GetValueOrDefault("pshadows"), out var pointShadows)) renderer.Lighting.PointShadows = pointShadows;
         if (int.TryParse(_query.GetValueOrDefault("sshadows"), out var spotShadows)) renderer.Lighting.SpotShadows = spotShadows;
         if (int.TryParse(_query.GetValueOrDefault("cascades"), out var cascades)) renderer.Lighting.ShadowCascades = cascades;
+        if (int.TryParse(_query.GetValueOrDefault("sshadowsize"), out var spotMapSize)) renderer.Lighting.SpotShadowMapSize = spotMapSize;
+        if (int.TryParse(_query.GetValueOrDefault("pshadowsize"), out var pointMapSize)) renderer.Lighting.PointShadowMapSize = pointMapSize;
+        // shadowcache=0: draw every shadow map every frame (SceneLighting.ShadowMapCaching, C25).
+        if (_query.GetValueOrDefault("shadowcache") == "0") renderer.Lighting.ShadowMapCaching = false;
         if (float.TryParse(_query.GetValueOrDefault("bloom"), invariant, out var bloom)) renderer.Lighting.Bloom = bloom;
         // debug=<DebugView name>, case-insensitive (basecolor, roughness, shadingnormal, uv0, shadowcascades, lightclusters, ...).
         if (Enum.TryParse<DebugView>(_query.GetValueOrDefault("debug"), ignoreCase: true, out var debugView)) renderer.Lighting.DebugView = debugView;

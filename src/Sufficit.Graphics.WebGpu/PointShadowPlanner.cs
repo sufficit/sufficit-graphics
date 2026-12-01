@@ -30,18 +30,17 @@ internal sealed class PointShadowPlanner(FrameScene scene)
     ];
 
     /// <summary>
-    /// Picks up to <see cref="SceneLighting.PointShadows"/> point lights whose reach is on screen, strongest first
+    /// Picks up to the budget's point lights (<see cref="SceneLighting.PointShadows"/>, capped by the quality) whose reach is on screen, strongest first
     /// (intensity over the squared distance to the camera), and builds the six face projections of each. Faces are
     /// three texels per side wider than 90° so the filter never reads past a face edge. A light chosen again keeps its
     /// layers (<see cref="ShadowSlots"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal List<PointShadow> Prepare(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
+    internal List<PointShadow> Prepare(LocalShadowBudget budget, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
     {
         var result = _pointShadows;
         result.Clear();
-        var budget = Math.Clamp(lighting.PointShadows, 0, MaxPointShadows);
-        if (!lighting.Shadows || budget == 0) return result;
+        if (budget.Points == 0) return result;
         var candidates = _shadowCandidates;
         candidates.Clear();
         for (var i = 0; i < lights.Count; i++)
@@ -56,9 +55,9 @@ internal sealed class PointShadowPlanner(FrameScene scene)
         }
         // Strongest first; equal scores keep the light order, so the choice is deterministic.
         candidates.Sort(static (a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Index - b.Index);
-        var size = Math.Max(16, lighting.PointShadowMapSize);
+        var size = budget.PointSize;
         var fov = 2 * MathF.Atan(1 + PointFaceMargin / size);
-        var count = Math.Min(budget, candidates.Count);
+        var count = Math.Min(budget.Points, candidates.Count);
         // Lights chosen again keep their layers, so cached faces stay valid while the camera reorders the scores.
         var order = _slots.Assign(candidates, count, lights);
         for (var slot = 0; slot < count; slot++)
@@ -90,8 +89,7 @@ internal sealed class PointShadowPlanner(FrameScene scene)
         ReferenceEquals(item.Node, light.Node) || ReferenceEquals(item.Node, light.Node.Parent);
 
     /// <summary>Width of a point-light shadow texel per metre along the face axis: texels widen linearly with distance.</summary>
-    internal static float PointTexelPerMetre(SceneLighting lighting) =>
-        2 * (1 + PointFaceMargin / Math.Max(16, lighting.PointShadowMapSize)) / Math.Max(16, lighting.PointShadowMapSize);
+    internal static float PointTexelPerMetre(int size) => 2 * (1 + PointFaceMargin / size) / size;
 
     /// <summary>Slot + 1 of light <paramref name="light"/> among the point-light cube shadows (0 when it has none).</summary>
     internal static int PointSlot(List<PointShadow> shadows, int light)

@@ -242,8 +242,10 @@ internal sealed class FrameBuilder
         var items = _collector.Collect(view, joints, out var sceneBounds);
         _cascades.MaxCount = Quality?.MaxShadowCascades ?? CascadeShadows.MaxCascades;
         var shadow = _cascades.Prepare(lighting, _lights.Directional, _lights.Local.Count, sceneBounds, camera, aspect);
-        var spotShadows = _spotShadows.Prepare(lighting, _lights.Local, cameraFrustum, camera.Position);
-        var pointShadows = _pointShadows.Prepare(lighting, _lights.Local, cameraFrustum, camera.Position);
+        // Spot and point-light shadow budgets and map sizes, capped by the quality (the mobile local-shadow profile).
+        var budget = LocalShadowBudget.Of(lighting, Quality);
+        var spotShadows = _spotShadows.Prepare(budget, _lights.Local, cameraFrustum, camera.Position);
+        var pointShadows = _pointShadows.Prepare(budget, _lights.Local, cameraFrustum, camera.Position);
         _slots.WriteItems(items, weights, _resources);
 
         // Opaque: cull, then batch equal draws into instanced draws. Blended: one draw per item, farthest first.
@@ -255,7 +257,7 @@ internal sealed class FrameBuilder
         // A packet that resends everything follows lost executor state (a dropped packet, a new device, a capture start).
         if (full) shadows.Cache.Invalidate();
         shadows.Cache.Begin(lighting.ShadowMapCaching, items, _slots, joints, weights, _scene.Source.Weather.Wind.Speed);
-        shadows.Build(items, lighting, shadow, spotShadows, pointShadows, instances);
+        shadows.Build(items, lighting, budget, shadow, spotShadows, pointShadows, instances);
         var local = _lights.Prepare(view, projection, camera, pointShadows, spotShadows, full);
         var water = _water.Collect(cameraFrustum);
         var reflection = _water.PrepareReflection(water, view, projection, camera.Position, items, instances);
@@ -310,22 +312,22 @@ internal sealed class FrameBuilder
             (uint)(reflection.Draws.Count / DrawWords), (uint)water.Count, WaterBlock.Words, (uint)opaqueDraws, reflection.Enabled ? 1u : 0u,
             RainDrops(_scene.Source.Weather.Rain), (uint)runs.Count, (uint)_slots.Capacity, (uint)instances.Count,
             split ? 1u : 0u, (uint)shadows.CascadePasses, bloomMips,
-            (uint)shadows.PointPasses, (uint)Math.Max(16, lighting.PointShadowMapSize),
+            (uint)shadows.PointPasses, (uint)budget.PointSize,
             (uint)residency.Points.Layers, (uint)residency.Cascades.Layers, (uint)shadows.SpotPasses,
-            (uint)Math.Max(16, lighting.SpotShadowMapSize), (uint)residency.Spots.Layers,
+            (uint)budget.SpotSize, (uint)residency.Spots.Layers,
             (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)tint.Layers, (uint)residency.Tint.Size,
             (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u, (uint)_graph.Count, PassGraph.EntryWords,
             (uint)ShaderFeatureSet.OfScene(_lights.Local.Count, residency.Points.Layers > 0 || residency.Spots.Layers > 0, residency.Tint.Size > 0,
-                lighting.DebugView), (uint)ShaderFeatureSet.Likely(_scene.Lights, lighting), (uint)RenderSize.Width, (uint)RenderSize.Height,
+                lighting.DebugView), (uint)ShaderFeatureSet.Likely(_scene.Lights, budget), (uint)RenderSize.Width, (uint)RenderSize.Height,
             CanvasScale < 1 ? (uint)MathF.Round(Math.Max(CanvasScale, .001f) * 1000) : 0u);
         LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count + tint.Draws;
         var shadowsDrawn = shadows.CascadesDrawn;
-        _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion);
+        _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion, budget);
         var offset = HeaderWords + GlobalWords;
         if (reflection.Enabled)
         {
             var mirrored = words.Slice(offset, GlobalWords);
-            _globals.Write(mirrored, reflection.ViewProj, reflection.Eye, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion);
+            _globals.Write(mirrored, reflection.ViewProj, reflection.Eye, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion, budget);
             // Keep only what is above the water (a few centimetres of overlap hide the seam at the shore).
             Set(mirrored, GlobalsLayout.ClipPlane, new Vector4(0, 1, 0, -reflection.Level + .05f));
             _lights.WriteClusterGlobals(mirrored, clustered: false);

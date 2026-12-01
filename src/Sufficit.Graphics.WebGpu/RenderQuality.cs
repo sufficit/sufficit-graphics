@@ -16,9 +16,35 @@ namespace Sufficit.Graphics.WebGpu;
 public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int ShadowMapSize, int MaxShadowCascades, int BloomMips,
     float MaxPixelRatio, AmbientOcclusionQuality AmbientOcclusion, bool HalfPrecision, DynamicResolution? DynamicResolution)
 {
-    /// <summary>A one-line summary for overlays and logs, e.g. <c>mobile, MSAA 4, shadows 1024 x2, bloom 4, AO medium, f16, dynamic 50-100%, canvas ratio down to 1</c>.</summary>
+    /// <summary>The most spot lights with shadows, whatever <see cref="SceneLighting.SpotShadows"/> asks (desktop 8, the most there are).</summary>
+    public int MaxSpotShadows { get; init; } = SpotShadowPlanner.MaxSpotShadows;
+
+    /// <summary>The most point lights with cube shadows, whatever <see cref="SceneLighting.PointShadows"/> asks (desktop 4, the most there are).</summary>
+    public int MaxPointShadows { get; init; } = PointShadowPlanner.MaxPointShadows;
+
+    /// <summary>The largest spot-light shadow map in texels, whatever <see cref="SceneLighting.SpotShadowMapSize"/> asks (0: no cap, the desktop).</summary>
+    public int MaxSpotShadowMapSize { get; init; }
+
+    /// <summary>The largest point-light shadow face in texels, whatever <see cref="SceneLighting.PointShadowMapSize"/> asks (0: no cap, the desktop).</summary>
+    public int MaxPointShadowMapSize { get; init; }
+
+    /// <summary>Percentage-closer filter taps of spot and point-light shadow lookups: 16 (desktop) or 4.</summary>
+    public int LocalShadowTaps { get; init; } = 16;
+
+    /// <summary>
+    /// A one-line summary for overlays and logs, e.g. <c>mobile, MSAA 4, shadows 1024 x2, bloom 4, AO medium, f32, dynamic
+    /// 50-100%, canvas ratio down to 1, local shadows 2 spot x512 1 point x256 PCF 4</c>. The local shadow part
+    /// appears only when it differs from the desktop defaults.
+    /// </summary>
     public string Summary =>
         $"{(DeviceClass == DeviceClass.Mobile ? "mobile" : "desktop")}, MSAA {SampleCount}, shadows {ShadowMapSize} x{MaxShadowCascades}, bloom {BloomMips}, "
         + $"AO {AmbientOcclusion.ToString().ToLowerInvariant()}, {(HalfPrecision ? "f16" : "f32")}"
-        + (DynamicResolution is { } d ? FormattableString.Invariant($", dynamic {d.MinScale * 100:0}-{d.MaxScale * 100:0}%, canvas ratio down to {d.MinPixelRatio:0.##}") : "");
+        + (DynamicResolution is { } d ? FormattableString.Invariant($", dynamic {d.MinScale * 100:0}-{d.MaxScale * 100:0}%, canvas ratio down to {d.MinPixelRatio:0.##}") : "")
+        + (LimitsLocalShadows ? $", local shadows {MaxSpotShadows} spot{Size(MaxSpotShadowMapSize)} {MaxPointShadows} point{Size(MaxPointShadowMapSize)} PCF {LocalShadowTaps}" : "");
+
+    // The local shadow choices differ from the desktop defaults.
+    private bool LimitsLocalShadows => MaxSpotShadows < SpotShadowPlanner.MaxSpotShadows || MaxPointShadows < PointShadowPlanner.MaxPointShadows
+        || MaxSpotShadowMapSize > 0 || MaxPointShadowMapSize > 0 || LocalShadowTaps != 16;
+
+    private static string Size(int texels) => texels > 0 ? $" x{texels}" : "";
 }

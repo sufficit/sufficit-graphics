@@ -21,10 +21,20 @@ internal static class RenderQualityDecision
         if (mobileClass && options.Mobile is { } m)
             return new RenderQuality(DeviceClass.Mobile, m.SampleCount == 1 ? 1 : 4, Math.Max(16, m.ShadowMapSize), Math.Clamp(m.MaxShadowCascades, 1, CascadeShadows.MaxCascades),
                 Math.Clamp(m.BloomMips, 1, DesktopBloomMips), m.MaxPixelRatio, Concrete(m.AmbientOcclusion, AmbientOcclusionQuality.Medium),
-                m.HalfPrecision && f16, Valid(m.DynamicResolution));
+                m.HalfPrecision && f16, Valid(m.DynamicResolution))
+            {
+                MaxSpotShadows = Math.Clamp(m.SpotShadows, 0, SpotShadowPlanner.MaxSpotShadows),
+                MaxPointShadows = Math.Clamp(m.PointShadows, 0, PointShadowPlanner.MaxPointShadows),
+                MaxSpotShadowMapSize = m.SpotShadowMapSize > 0 ? Math.Max(16, m.SpotShadowMapSize) : 0,
+                MaxPointShadowMapSize = m.PointShadowMapSize > 0 ? Math.Max(16, m.PointShadowMapSize) : 0,
+                LocalShadowTaps = WgslShaders.LocalShadowTaps(m.LocalShadowTaps),
+            };
         return new RenderQuality(mobileClass ? DeviceClass.Mobile : DeviceClass.Desktop, options.SampleCount == 1 ? 1 : 4, options.ShadowMapSize,
             CascadeShadows.MaxCascades, DesktopBloomMips, options.MaxPixelRatio,
-            mobileClass ? AmbientOcclusionQuality.Medium : AmbientOcclusionQuality.High, options.HalfPrecision && f16, Valid(options.DynamicResolution));
+            mobileClass ? AmbientOcclusionQuality.Medium : AmbientOcclusionQuality.High, options.HalfPrecision && f16, Valid(options.DynamicResolution))
+        {
+            LocalShadowTaps = WgslShaders.LocalShadowTaps(options.LocalShadowTaps),
+        };
     }
 
     /// <summary>
@@ -47,6 +57,7 @@ internal static class RenderQualityDecision
         applied.MaxPixelRatio = quality.MaxPixelRatio;
         applied.HalfPrecision = quality.HalfPrecision;
         applied.DynamicResolution = quality.DynamicResolution;
+        applied.LocalShadowTaps = quality.LocalShadowTaps;
         return applied;
     }
 

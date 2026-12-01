@@ -30,6 +30,25 @@ public sealed class MobileQuality
     /// sampling and shadow lookups). Measure on the target device before turning it on.
     /// </summary>
     public bool HalfPrecision { get; set; }
+    /// <summary>
+    /// The most spot lights with shadows (0 to 8), whatever <see cref="SceneLighting.SpotShadows"/> asks. Default 2: each
+    /// shadowed light adds a map pass and a filtered lookup per lit pixel (C25).
+    /// </summary>
+    public int SpotShadows { get; set; } = 2;
+    /// <summary>
+    /// The most point lights with cube shadows (0 to 4), whatever <see cref="SceneLighting.PointShadows"/> asks. Default 1:
+    /// a cube shadow is six map passes.
+    /// </summary>
+    public int PointShadows { get; set; } = 1;
+    /// <summary>The largest spot-light shadow map in texels (desktop: <see cref="SceneLighting.SpotShadowMapSize"/>, 1024 by default). Default 512.</summary>
+    public int SpotShadowMapSize { get; set; } = 512;
+    /// <summary>The largest point-light shadow face in texels (desktop: <see cref="SceneLighting.PointShadowMapSize"/>, 512 by default). Default 256.</summary>
+    public int PointShadowMapSize { get; set; } = 256;
+    /// <summary>
+    /// Percentage-closer filter taps of spot and point-light shadow lookups (see <see cref="WebGpuViewOptions.LocalShadowTaps"/>).
+    /// Default 4: on a Mali-G72 the 16-tap filter took about a third of the lights demo's opaque pass.
+    /// </summary>
+    public int LocalShadowTaps { get; set; } = 4;
     /// <summary>Dynamic resolution on mobile GPUs (null: always the canvas resolution). Default: hold 30 frames per second, down to half the resolution per axis.</summary>
     public DynamicResolution? DynamicResolution { get; set; } = new();
 }

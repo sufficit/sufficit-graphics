@@ -6,8 +6,11 @@ internal static partial class WgslShaders
     /// <summary>Scene shader: glTF metallic-roughness PBR, punctual lights, shadows, GPU skinning and morph targets.</summary>
     internal static string Scene => field ??= Common + ShaderFeatureSet.Wgsl + Vertex + Fragment + Brdf + Extensions + Iridescence + Layers + Tint + DebugViews;
 
-    // The globals struct is generated from GlobalsLayout, the single definition shared with the frame builder.
-    private static string Common => field ??= """
+    private static string Common => field ??= CommonWith(LocalFilter16);
+
+    // Common with the given local-shadow filter (C25: 16 taps on the desktop, 4 in the mobile profile). The globals struct is
+    // generated from GlobalsLayout, the single definition shared with the frame builder.
+    private static string CommonWith(string filter) => """
         // cone: x outer cosine, y point-shadow slot + 1, z spot-shadow slot + 1, w spot-shadow texel width per metre
         struct Light { position: vec4f, direction: vec4f, color: vec4f, cone: vec4f };
         """ + "\n" + GlobalsLayout.Wgsl + """
@@ -243,25 +246,7 @@ internal static partial class WgslShaders
           let lifted = world + n * (g.localShadowBias.z * texelWorld * sine);
           return array<vec3f, 2>(lifted, lifted + l * (texelWorld * (g.localShadowBias.x + g.localShadowBias.y * slope)));
         }
-
-        // Percentage-closer filter over a 16-tap Poisson disc (each tap is a bilinear comparison); coarse lookups (fog
-        // marching) take a single tap.
-        fn localFilter(map: texture_depth_2d_array, uv: vec2f, layer: i32, depth: f32, texel: f32, fine: bool) -> f32 {
-          if (!fine) { return textureSampleCompareLevel(map, shadowSampler, uv, layer, depth); }
-          var sum = 0.0;
-          for (var k = 0; k < 16; k++) {
-            let tap = clamp(uv + poissonDisc[k] * (g.localShadowBias.w * texel), vec2f(0.0), vec2f(1.0));
-            sum += textureSampleCompareLevel(map, shadowSampler, tap, layer, depth);
-          }
-          return sum / 16.0;
-        }
-
-        var<private> poissonDisc: array<vec2f, 16> = array<vec2f, 16>(
-          vec2f(-0.9420, -0.3991), vec2f(0.9456, -0.7689), vec2f(-0.0942, -0.9294), vec2f(0.3450, 0.2939),
-          vec2f(-0.9159, 0.4577), vec2f(-0.8154, -0.8791), vec2f(-0.3828, 0.2768), vec2f(0.9748, 0.7565),
-          vec2f(0.4432, -0.9751), vec2f(0.5374, -0.4737), vec2f(-0.2650, -0.4189), vec2f(0.7920, 0.1909),
-          vec2f(-0.2419, 0.9971), vec2f(-0.8141, 0.9144), vec2f(0.1998, 0.7864), vec2f(0.1438, -0.1410));
-
+        """ + "\n\n" + filter + "\n\n" + """
         // Local lights reaching a point: (first, count, listed). A listed range indexes the cluster lists; otherwise (the
         // mirror pass, whose view has no clusters) it covers the whole local light array.
         fn localRange(world: vec3f) -> vec3u {

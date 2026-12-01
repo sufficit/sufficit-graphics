@@ -11,7 +11,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
 {
     /// <summary>Writes one globals block for a view.</summary>
     internal void Write(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, ShadowSetup shadow,
-        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows, (uint Scale, uint Samples) occlusion)
+        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows, (uint Scale, uint Samples) occlusion, LocalShadowBudget budget)
     {
         var lights = frameLights.Directional;
         PacketWords.Write(g.Slice(GlobalsLayout.ViewProj, 16), viewProj);
@@ -38,12 +38,12 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
                 light.Color * light.Intensity, 0, 0);
             count++;
         }
-        Set(g, GlobalsLayout.SpotShadowParams, new Vector4(spotShadows.Count, 0, 1f / Math.Max(16, lighting.SpotShadowMapSize), 0));
+        Set(g, GlobalsLayout.SpotShadowParams, new Vector4(spotShadows.Count, 0, 1f / budget.SpotSize, 0));
         Set(g, GlobalsLayout.LocalShadowBias, new Vector4(FrameBuilder.LocalShadowDepthBias, FrameBuilder.LocalShadowSlopeBias, lighting.ShadowNormalBias,
             FrameBuilder.LocalShadowFilterRadius));
         for (var s = 0; s < spotShadows.Count; s++) PacketWords.Write(g.Slice(GlobalsLayout.SpotShadows + s * 16, 16), spotShadows[s].Matrix);
-        Set(g, GlobalsLayout.PointShadowParams, new Vector4(pointShadows.Count, 0, 1f / Math.Max(16, lighting.PointShadowMapSize),
-            PointShadowPlanner.PointTexelPerMetre(lighting)));
+        Set(g, GlobalsLayout.PointShadowParams, new Vector4(pointShadows.Count, 0, 1f / budget.PointSize,
+            PointShadowPlanner.PointTexelPerMetre(budget.PointSize)));
         for (var p = 0; p < pointShadows.Count; p++)
             for (var f = 0; f < 6; f++) PacketWords.Write(g.Slice(GlobalsLayout.PointShadows + (p * 6 + f) * 16, 16), pointShadows[p].Faces[f]);
         Set(g, GlobalsLayout.Params, new Vector4(lighting.Exposure, 1 / lighting.Gamma, count, shadow.LightIndex));

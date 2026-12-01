@@ -37,6 +37,11 @@ public sealed class NativeRendererOptions
     /// </summary>
     public bool HalfPrecision { get; set; }
     /// <summary>
+    /// Percentage-closer filter taps of spot and point-light shadow lookups, as <see cref="WebGpuViewOptions.LocalShadowTaps"/>:
+    /// 16 (the default) or 4.
+    /// </summary>
+    public int LocalShadowTaps { get; set; } = 16;
+    /// <summary>
     /// Optional GPU memory budget in bytes, as <see cref="WebGpuViewOptions.MemoryBudget"/>: the renderer reports
     /// <see cref="WebGpuDiagnosticCode.MemoryBudgetExceeded"/> once when <see cref="NativeRenderer.Memory"/> goes above it
     /// after a load, an upload or a size change. Null or 0 disables the check.

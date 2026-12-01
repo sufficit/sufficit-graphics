@@ -61,7 +61,7 @@ internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowR
     /// its matrix but sends no draws and is left out of the pass graph; the transmissive tint layers always run.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal void Build(List<DrawItem> items, SceneLighting lighting, ShadowSetup shadow, List<SpotShadow> spotShadows,
+    internal void Build(List<DrawItem> items, SceneLighting lighting, LocalShadowBudget budget, ShadowSetup shadow, List<SpotShadow> spotShadows,
         List<PointShadow> pointShadows, List<uint> instances)
     {
         var (counts, draws, matrices, rendered) = (Counts, Draws, Matrices, Rendered);
@@ -70,7 +70,7 @@ internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowR
         tint.Begin(lighting);
         var transmissive = lighting.TransmissiveShadows;
         // The depth arrays are decided before the passes: one allocated again this frame holds nothing to reuse.
-        residency.UpdateDepth(lighting, shadow.Enabled ? shadow.Matrices.Length : 0, spotShadows.Count, pointShadows.Count * 6);
+        residency.UpdateDepth(lighting, budget, shadow.Enabled ? shadow.Matrices.Length : 0, spotShadows.Count, pointShadows.Count * 6);
         Cache.Targets(residency);
         if (shadow.Enabled)
             for (var c = 0; c < shadow.Matrices.Length; c++)

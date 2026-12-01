@@ -15,18 +15,17 @@ internal sealed class SpotShadowPlanner(FrameScene scene)
     private readonly ShadowSlots _slots = new(MaxSpotShadows);
 
     /// <summary>
-    /// Picks up to <see cref="SceneLighting.SpotShadows"/> spot lights whose cone reaches the screen, strongest first
+    /// Picks up to the budget's spot lights (<see cref="SceneLighting.SpotShadows"/>, capped by the quality) whose cone reaches the screen, strongest first
     /// (intensity over the squared distance to the camera, like the point-light budget), and builds the perspective
     /// projection of each through its cone (a little wider, so the filter stays inside the map). A light chosen again keeps
     /// its layer (<see cref="ShadowSlots"/>).
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal List<SpotShadow> Prepare(SceneLighting lighting, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
+    internal List<SpotShadow> Prepare(LocalShadowBudget budget, List<Node> lights, Frustum cameraFrustum, Vector3 eye)
     {
         var result = _spotShadows;
         result.Clear();
-        var budget = Math.Clamp(lighting.SpotShadows, 0, MaxSpotShadows);
-        if (!lighting.Shadows || budget == 0) return result;
+        if (budget.Spots == 0) return result;
         var candidates = _shadowCandidates;
         candidates.Clear();
         for (var i = 0; i < lights.Count; i++)
@@ -43,8 +42,8 @@ internal sealed class SpotShadowPlanner(FrameScene scene)
         }
         // Strongest first; equal scores keep the light order, so the choice is deterministic.
         candidates.Sort(static (a, b) => a.Score != b.Score ? b.Score.CompareTo(a.Score) : a.Index - b.Index);
-        var size = Math.Max(16, lighting.SpotShadowMapSize);
-        var count = Math.Min(budget, candidates.Count);
+        var size = budget.SpotSize;
+        var count = Math.Min(budget.Spots, candidates.Count);
         // Lights chosen again keep their layer, so a cached map stays valid while the camera reorders the scores.
         var order = _slots.Assign(candidates, count, lights);
         for (var slot = 0; slot < count; slot++)

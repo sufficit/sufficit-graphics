@@ -30,13 +30,11 @@ internal sealed class ShadowResidency
     /// Decides which depth arrays (cascades, spot and point lights) the executor keeps this frame. A layer capacity of 0
     /// tells the executor to release that array and bind its 1x1 stand-in.
     /// </summary>
-    internal void UpdateDepth(SceneLighting lighting, int cascadePasses, int spotPasses, int pointPasses)
+    internal void UpdateDepth(SceneLighting lighting, LocalShadowBudget budget, int cascadePasses, int spotPasses, int pointPasses)
     {
-        var spotBudget = lighting.Shadows ? Math.Clamp(lighting.SpotShadows, 0, SpotShadowPlanner.MaxSpotShadows) : 0;
-        var pointBudget = lighting.Shadows ? Math.Clamp(lighting.PointShadows, 0, PointShadowPlanner.MaxPointShadows) : 0;
         Cascades.Keep(lighting.Shadows ? CascadeShadows.MaxCascades : 0, 1, cascadePasses > 0);
-        Spots.Keep(spotBudget, Math.Max(16, lighting.SpotShadowMapSize), spotPasses > 0);
-        Points.Keep(pointBudget * 6, Math.Max(16, lighting.PointShadowMapSize), pointPasses > 0);
+        Spots.Keep(budget.Spots, budget.SpotSize, spotPasses > 0);
+        Points.Keep(budget.Points * 6, budget.PointSize, pointPasses > 0);
     }
 
     /// <summary>Decides the transmissive tint layers (a size of 0 releases them), after the passes counted theirs.</summary>

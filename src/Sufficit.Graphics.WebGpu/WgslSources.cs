@@ -26,9 +26,16 @@ public static class WgslSources
     /// <see cref="WebGpuViewOptions.HalfPrecision"/>). Other modules are the same either way.
     /// </summary>
     /// <exception cref="ArgumentException">Not one of <see cref="Names"/>.</exception>
-    public static string Get(string name, int sampleCount, bool halfPrecision) => name switch
+    public static string Get(string name, int sampleCount, bool halfPrecision) => Get(name, sampleCount, halfPrecision, 16);
+
+    /// <summary>
+    /// The built-in source of module <paramref name="name"/>, with a scene module whose spot and point-light shadow lookups
+    /// take <paramref name="localShadowTaps"/> filter taps (16 or 4; see <see cref="MobileQuality.LocalShadowTaps"/>).
+    /// </summary>
+    /// <exception cref="ArgumentException">Not one of <see cref="Names"/>.</exception>
+    public static string Get(string name, int sampleCount, bool halfPrecision, int localShadowTaps) => name switch
     {
-        "scene" => halfPrecision ? WgslShaders.SceneHalf : WgslShaders.Scene,
+        "scene" => WgslShaders.SceneWith(localShadowTaps, halfPrecision),
         "mipmap" => WgslShaders.Mipmap,
         "output" => WgslShaders.Output(sampleCount > 1),
         "equirect" => WgslShaders.Equirect,
@@ -71,13 +78,14 @@ public static class WgslSources
     }
 
     /// <summary>Every module: the overrides where given, the built-in source otherwise.</summary>
-    internal static Dictionary<string, string> Resolve(IReadOnlyDictionary<string, string>? overrides, int sampleCount, bool halfPrecision = false)
+    internal static Dictionary<string, string> Resolve(IReadOnlyDictionary<string, string>? overrides, int sampleCount, bool halfPrecision = false,
+        int localShadowTaps = 16)
     {
         if (overrides is not null)
             foreach (var name in overrides.Keys)
                 if (!Names.Contains(name)) throw new ArgumentException($"Unknown WGSL module '{name}'; the names are {string.Join(", ", Names)}.", nameof(overrides));
         var sources = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var name in Names) sources[name] = overrides?.GetValueOrDefault(name) ?? Get(name, sampleCount, halfPrecision);
+        foreach (var name in Names) sources[name] = overrides?.GetValueOrDefault(name) ?? Get(name, sampleCount, halfPrecision, localShadowTaps);
         return sources;
     }
 }

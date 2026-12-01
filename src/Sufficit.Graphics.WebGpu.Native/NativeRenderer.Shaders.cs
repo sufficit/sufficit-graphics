@@ -9,7 +9,8 @@ public sealed partial class NativeRenderer
     public bool HalfPrecision { get; private set; }
 
     /// <summary>The quality in use: device class, MSAA, shadow map size and what automatic ambient occlusion means (see <see cref="RenderQuality"/>).</summary>
-    public RenderQuality Quality => RenderQualityDecision.Native(Adapter, _options.SampleCount, _options.ShadowMapSize, HalfPrecision);
+    public RenderQuality Quality => RenderQualityDecision.Native(Adapter, _options.SampleCount, _options.ShadowMapSize, HalfPrecision)
+        with { LocalShadowTaps = WgslShaders.LocalShadowTaps(_options.LocalShadowTaps) };
 
     /// <summary>
     /// Development aid: replaces the WGSL modules the executor compiles (by <see cref="WgslSources.Names"/>; modules left out
@@ -22,7 +23,7 @@ public sealed partial class NativeRenderer
     /// <exception cref="ArgumentException">A name that is not a module.</exception>
     public void ReloadShaders(IReadOnlyDictionary<string, string>? sources = null)
     {
-        _shaders = sources is null || sources.Count == 0 ? null : WgslSources.Resolve(sources, _options.SampleCount, HalfPrecision);
+        _shaders = sources is null || sources.Count == 0 ? null : WgslSources.Resolve(sources, _options.SampleCount, HalfPrecision, _options.LocalShadowTaps);
         var transcoder = _executor.Ktx2Transcoder;
         _executor.Dispose();
         _executor = CreateExecutor(transcoder);

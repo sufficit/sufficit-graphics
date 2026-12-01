@@ -64,7 +64,7 @@ internal static class ExecutorOptionsJson
             json.WriteString("tint", FrameBuilder.TintShadowFormat);
             json.WriteEndObject();
             json.WritePropertyName("shaders");
-            WriteShaders(json, WgslSources.Resolve(null, options.SampleCount, options.HalfPrecision));
+            WriteShaders(json, WgslSources.Resolve(null, options.SampleCount, options.HalfPrecision, options.LocalShadowTaps));
             json.WriteEndObject();
         }
         return Encoding.UTF8.GetString(stream.ToArray());

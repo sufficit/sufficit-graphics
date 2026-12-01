@@ -26,12 +26,14 @@ public partial class WgslSourceTests
         "where", "with", "writeonly", "yield",
     ];
 
-    public static TheoryData<string> Shaders => new() { "scene", "scene-f16", "water", "water-ms", "rain", "output", "output-ms", "equirect", "prefilter", "mipmap", "bloom", "occlusion", "occlusion-ms", "present" };
+    public static TheoryData<string> Shaders => new() { "scene", "scene-f16", "scene-4", "scene-f16-4", "water", "water-ms", "rain", "output", "output-ms", "equirect", "prefilter", "mipmap", "bloom", "occlusion", "occlusion-ms", "present" };
 
     private static string Source(string name) => name switch
     {
         "scene" => WgslShaders.Scene,
         "scene-f16" => WgslShaders.SceneHalf,
+        "scene-4" => WgslShaders.SceneWith(4, false),
+        "scene-f16-4" => WgslShaders.SceneWith(4, true),
         "water" => WgslShaders.Water(false),
         "water-ms" => WgslShaders.Water(true),
         "rain" => WgslShaders.Rain,

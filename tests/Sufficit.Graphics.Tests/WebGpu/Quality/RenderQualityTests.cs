@@ -96,7 +96,7 @@ public class RenderQualityTests
     {
         var mobile = RenderQualityDecision.Decide(new WebGpuViewOptions(), "arm bifrost", null);
         Assert.Equal(1f, mobile.DynamicResolution!.MinPixelRatio);
-        Assert.EndsWith("dynamic 50-100%, canvas ratio down to 1", mobile.Summary, StringComparison.Ordinal);
+        Assert.Contains("dynamic 50-100%, canvas ratio down to 1,", mobile.Summary, StringComparison.Ordinal);
         using var json = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(RenderQualityDecision.Apply(new WebGpuViewOptions(), mobile), 1));
         Assert.Equal(1, json.RootElement.GetProperty("minPixelRatio").GetDouble());
         // The desktop has no dynamic resolution by default: the canvas keeps its ratio.
