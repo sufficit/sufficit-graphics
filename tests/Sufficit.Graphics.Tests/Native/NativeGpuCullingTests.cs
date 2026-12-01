@@ -38,7 +38,8 @@ public class NativeGpuCullingTests(ITestOutputHelper output)
         {
             Skip.IfNot(gpuRenderer.GpuCulling, "The adapter has no indirect-first-instance.");
             Assert.Equal(6000, gpuRenderer.GpuCulledInstances);                     // the grass; the 7 trees stay on the CPU
-            Assert.Contains(gpuRenderer.Passes ?? [], p => p.Kind == Sufficit.Graphics.WebGpu.RenderPassKind.Culling);
+            // The culling pass is timed like the others where the device has timestamp queries (not macOS's paravirtual device).
+            if (gpuRenderer.GpuTimingSupported) Assert.Contains(gpuRenderer.Passes ?? [], p => p.Kind == Sufficit.Graphics.WebGpu.RenderPassKind.Culling);
         }
         if (Environment.GetEnvironmentVariable("SG_CULL_SHOTS") is { Length: > 0 } shots) { cpu.SavePng(Path.Combine(shots, "cpu.png")); gpuImage.SavePng(Path.Combine(shots, "gpu.png")); }
         var comparison = cpu.Compare(gpuImage);
