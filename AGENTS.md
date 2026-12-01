@@ -14,7 +14,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 - Rain, water, wind and volumetric fog are frozen: keep them working, do not extend them.
 - There is one renderer. The Babylon.js backend was removed on 2026-11-29; a browser without WebGPU gets the message
   built by `WebGpuAvailability` (wording decided in C#, facts from the executor's `probe()`), never a second backend.
-- Levels of detail, GPU culling and render bundles wait for a real-GPU measurement that asks for them
+- Render bundles wait for a real-GPU measurement that asks for them; GPU culling of large instance sets (C29) and crowd
+  levels of detail (C28) were measured before they went in
   (`tools/bench/gpu-bench.mjs`). Clustered lighting was requested by the maintainer and measured in C15k (260 lights on
   the integrated GPU: 26 to 28 fps clustered, 5 fps looping over every light).
 
@@ -143,7 +144,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   flags: `--enable-unsafe-webgpu --enable-features=Vulkan --use-vulkan=swiftshader --use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader`
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
   validation errors.
-- Viewer query options: `demo=live|forest|lake|night|lights|glass|crowd` (`count=` trees, lights or characters; crowd: `nodes=1`, `names=1`), `model=<url>`, `clip=`, `preset=fidelity`,
+- Viewer query options: `demo=live|forest|lake|night|lights|glass|crowd|meadow` (`count=` trees, lights, characters or grass clumps; crowd: `nodes=1`, `names=1`; meadow: `culling=cpu|gpu`), `model=<url>`, `clip=`, `preset=fidelity`,
   `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `variant=<name|index>`, `annotations=1`, `wind=`, `winddir=`, `rain=`, `fog=`,
   `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, `wireframe`, `overdraw`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `inspector=1` (the `<SceneInspector>` panel), `shaders=<url>` (WGSL hot reload from `<url>/<name>.wgsl`), `gputiming=0` (no timestamp queries), `budget=<MiB>` (memory budget diagnostic), `labels=1` (GPU object labels and pass debug groups), `dpr=<n>` (largest pixel ratio, 0 for the screen's; default 2), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `sshadowsize=`, `pshadowsize=`, `taps=4|16`, `maxlights=`, `shadowcache=0`, `cascades=`, `bloom=`, `ao=`, `aoq=automatic|high|medium|low`, `msaa=1`, `shadowsize=`), quality (`device=desktop|mobile`, `f16=0|1`, `dynres=0|<target ms>`, `minratio=<n>` (smallest canvas pixel ratio dynamic resolution reduces the canvas to; default 1), `minscale=<n>` (smallest render scale; default 0.5); the status line ends with `scale n%` while dynamic resolution renders below the canvas, `canvas ratio r` while it has reduced the canvas, and `quality ...`, `RenderQuality.Summary`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, shadow maps drawn and cached, resident and released GPU resources, packet size, the C#/JS time per frame and, with

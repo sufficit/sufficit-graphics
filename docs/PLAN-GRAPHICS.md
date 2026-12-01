@@ -1131,6 +1131,110 @@ Published as a separate MIT repository so it can be shared publicly.
     stop one step under the scale it reached from above when fixed costs are large (the 15% band is deliberate). Captures
     record only module choices made at creation; a capture taken after `ReloadShadersAsync` replays with the built-in
     sources. The worker host was not run on the phone.
+- [x] C28. Skinned crowds and labels in a worker (2026-12-01). Ultima's renderer plan (checkpoint 5) needs many animated
+  characters and their name labels in its rendering worker.
+  - Instanced skinning. The renderer already batches every part sharing (pipeline, material, mesh) into one instanced draw,
+    and each object entry carries its own joint offset, so what was missing was a palette per instance and a way to pose
+    them without a node per joint. Core: `InstancePoses` (`NodeInstances.Poses`): one joint palette per instance in the mesh's
+    space (`inverseBind * joint` relative to the mesh node, as `Skin.ComputeJointMatrices`), packed instance after instance,
+    with `Bounds` enclosing every pose. `SkinnedCrowd` (Animation) takes a skinned template (mesh, skin, clips that animate its
+    joint nodes, as read from glTF), maps each clip's channels to joint indices once, orders the joints parents first and
+    evaluates poses straight into the palettes (`Place`, `Play`, `Evaluate`, `Update(dt, eye, viewProjection)`); its bounds
+    come from sampling every clip, padded as the renderer pads a skinned node. `PartCollector` appends a crowd's whole
+    palette block once per frame, so each instance keeps a fixed joint offset and an animated character standing still
+    resends no object entry. GPU pose evaluation was not needed: C# stayed under a millisecond for 500 characters.
+  - Level of detail. `CrowdLod`: poses every frame up to 15 m, every 2, 4, 8 frames past 15, 30, 60 m, every 8 frames outside
+    the view (a sphere test against the view-projection; shadows of off-screen characters still move), staggered by index
+    (`IsDue`). `AddLevel(mesh, fromDistance)` adds a simpler mesh with the same skin layout as a sibling node sharing the
+    palettes; `NodeInstances.SetVisible` (new, per instance, honoured by the renderer, picking, bounds and occlusion) shows each
+    character in one level. Culling per character is the existing per-part frustum culling.
+  - Labels in a worker: HTML placed from C#, not text sprites. Sprites would need a glyph atlas (a font binary in the package,
+    or `OffscreenCanvas` text that the native executor and captures cannot reproduce) and lose crisp text in any script, CSS,
+    accessibility and clicks. Contract: `AnnotationBuffer` packs the count, x, y, depth and `AnnotationVisibility` per
+    annotation and, new, the list's version (a hash of the annotations and their names) as the last word, so the Blazor
+    overlay reads it unchanged. `WebGpuRenderer.SendAnnotations(target?)` makes the worker's executor post
+    `{ sufficitGraphics: "annotation-names", renderer, version, names }` when the version changes and
+    `{ sufficitGraphics: "annotations", renderer, version, data }` when a placement changes (nothing while the view stands
+    still); the page calls `receiveAnnotations(worker, canvas, layer, { create })` from `sufficit-graphics-webgpu-annotations.js`.
+    New export `AnnotationNames` and callback `OnAnnotationNames` serve the names; the host module exports `annotationTarget`.
+  - Viewer: `demo=crowd&count=` (a procedural twelve-joint mannequin, `Mannequin`, walking in rings or waving, a simpler mesh
+    past 30 m), `nodes=1` one node hierarchy and `AnimationPlayer` per character, `names=1` a label per character.
+    `WebGpuRenderer.Aspect` (new) gives the frame's projection to view-dependent updates.
+  - Desktop (`tools/bench/gpu-bench.mjs --gpu real --uncapped --only crowd`, AMD RDNA 2 integrated, 1280x720, AOT build,
+    machine load 22 to 35, two runs agreeing within noise): crowd 50 / 200 / 500 characters: C# 0.2 / 0.4 to 0.5 / 0.7 ms,
+    GPU 6.7 to 6.9 / 6.7 to 6.9 / 7.2 to 7.3 ms (cascade shadows 0.8 to 1.0 ms x3, opaque 1.9 to 2.2), 120 to 148 fps; as nodes:
+    C# 0.3 to 0.4 / 1.7 to 1.8 / 3.6 to 3.9 ms, GPU 7.0 / 8.8 / 11.4 to 11.7 ms (cascade shadows 2.4 ms x3 and opaque 4.9 to 5.1
+    at 500: no simpler mesh far away), 86 to 89 fps at 500. `CrowdBenchmarkTests` (C#, Release, the same busy machine): 500
+    characters 0.41 ms per update and frame against 0.91 ms as nodes; packets carry every visible palette (381 KiB per frame
+    at 500 twelve-joint characters).
+  - Phone (Galaxy A51, Mali-G72, Chrome, CDP over `adb`, fixed 411x650, `dynres=0&dpr=1`, three samples each): crowd 50 / 200 /
+    500: 48 to 52 / 49 to 51 / 34 to 35 fps, C# 2.9 to 3.2 / 5.4 to 5.7 / 9.3 to 10.4 ms, GPU 18 to 20 / 19 to 20 / 28 ms
+    (cascade shadows 7 to 9 ms x2 at 50 and 200, 15 ms x2 at 500; one sample at 500 read 72 ms of cascades, the tiler's
+    overlapping timestamps); as nodes 200 / 500: 26 to 27 / 15 fps, C# 17 to 19 / 35 to 37 ms, GPU 37 to 38 / 66 ms.
+  - Evidence: `SkinnedCrowdTests` (palettes equal the joint matrices of a posed node hierarchy within 1e-5, packing, LOD
+    intervals and staggering, far and out-of-view characters evaluated less often, mesh levels by distance, bounds and
+    looping, picking in each character's pose and not hidden ones), `WebGpuCrowdTests` (one draw for 50 characters, each
+    entry's joint offset at its palette, animation in place resends no object, levels and hidden instances, 200 characters
+    with levels allocate 0 bytes per update and frame), `AnnotationBufferTests` (placements of crowd labels through the
+    worker contract, the version changes only with the list, 300 walking labelled characters allocate nothing),
+    `NativeCrowdTests` (24 characters as a crowd against 24 node hierarchies on RADV: mean difference 0.00001, no pixel
+    off), `CrowdBenchmarkTests`, visual scenario `crowd`. The page side was checked with a fake DOM (names, placements,
+    stale versions ignored); the worker path was not run end to end here (the viewer's worker option is checkpoint 4 of
+    [PLAN-WORKER-HOSTING.md](PLAN-WORKER-HOSTING.md)).
+  - Limitations: palettes travel whole every frame (the level of detail saves evaluation, not bandwidth); no blending
+    between clips in a crowd; label text comes from `Annotation.Name`; animated casters redraw the cascades every frame
+    (the phone's largest cost with 500 characters).
+- [x] C29. Vegetation at scale with GPU culling (2026-12-01). Ultima's checkpoint 8 (grass, lawn and canopy).
+  - Decision in C#: `GpuInstanceSets` sends a node's instances to the GPU when the executor can (`RenderQuality.GpuCulling`:
+    `WebGpuViewOptions.GpuCulling`, default true, and the adapter's `indirect-first-instance`; natively
+    `NativeRendererOptions.GpuCulling`), the node asks for it (`NodeInstances.Culling = Gpu`) or is automatic with at least
+    `GpuCullingThreshold` (4,096) instances, and nothing needs the CPU path (no skin, poses or morph targets, triangle lists,
+    no blended or transmissive material). Smaller sets stay draw items. One set per (node, primitive, chunk of 2^20).
+  - Data: each instance's world matrix (12 floats) in one shared record buffer, uploaded in runs of at most 131,072 per frame
+    and again when the node or its instances move or change visibility (old records draw meanwhile); a full packet uploads
+    everything again and the executors ask for one when they recreate the buffer. Per frame: header words 46 to 51 (sets,
+    entry size, argument records, instance buffer size, record capacity, upload runs) and, after the pass graph, 32-word set
+    entries, 5-word `drawIndexedIndirect` records and the upload runs. Each set's main and shadow lists have regions after
+    the instance list C# builds.
+  - The pass: pass graph operation `Cull` (`RenderPassKind.Culling`), first, one dispatch per set of the `cull` module (new in
+    `WgslSources`): hidden (zero scale) and beyond `NodeInstances.DrawDistance` (from the instance's origin) are dropped,
+    the main list keeps a sphere inside the camera frustum, the shadow list one within `SceneLighting.ShadowDistance` (the
+    conservative variant, drawn by every shadow pass); each survivor takes `atomicAdd` of its list's instance count and
+    writes `0x80000000 | set << 20 | instance` into the instance list. The scene shader's `instanceObject` (all vertex entry
+    points) recognises that entry and builds the model from the record, the normal matrix from its cofactors, the fade
+    (`NodeInstances.FadeDistance`, a smoothstep to 0 at the draw distance, `cullFade` = `NodeInstances.Fade`) and the
+    wind base and height from the plant box through the instance; the CPU path does the same in `PartCollector`
+    (instances now bend from their own base, keyed by root and instance). Draw entries with instance count 0xFFFFFFFF are
+    indirect. Shadow map caching redraws layers with GPU casters when records upload, the camera moves or the wind sways them.
+  - Executors: `sufficit-graphics-webgpu-culling.js` and `NativeExecutor.Culling.cs` (bindings 17 and 18 of group 0, the
+    compute pipeline and its group, indirect draws in the main and shadow lists, the compute pass timed like the others);
+    the device asks for `indirect-first-instance`. Without it (or with the option off) every set is drawn by the CPU path.
+  - Viewer `demo=meadow&count=` (`MeadowDemo`: 18-triangle grass clumps with wind, 60 m draw distance and 15 m fade, one tree
+    per 800 clumps), `culling=cpu|gpu`; the status line adds `n GPU-culled`, `WebGpuStats.GpuCulledInstances` and
+    `NativeRenderer.GpuCulledInstances` report it, `GpuMemoryEstimator` counts the records.
+  - Desktop (same bench, `--only meadow`, load 15 to 16): 100k / 300k / 1M clumps: 71 / 68 / 61 to 62 fps, C# 0.2 / 0.4 / 0.9 to
+    1.0 ms, GPU 13.9 / 14.0 / 15.3 to 15.5 ms with culling 0.09 / 0.25 / 0.8 to 1.0 ms (opaque 8.4 to 9.0: grass overdraw
+    within 60 m; shadow maps cached while nothing moves); 1M with `wind=5`: 43 fps, cascades redrawn every frame (7.6 ms x3).
+    CPU path: 100k / 300k: 31 / 20 fps, C# 32 / 53 ms.
+  - Phone (same method as C28): 20k / 50k / 100k clumps GPU-culled: 23 / 26 / 18 fps, C# 2.5 to 2.9 / 3.1 to 3.4 / 5.1 to
+    5.7 ms, GPU 42 / 38 / 55 ms (culling 0.6 to 0.7 / 0.6 to 0.7 / 1.9 to 2.0 ms, the rest grass shading); CPU path 20k /
+    50k: 11 / 5 fps with C# 86 / 179 ms. A phone meadow wants the 20k to 50k range and a shorter draw distance.
+  - Evidence: `WebGpuCullingTests` (header words, set entry, argument records, regions after the instance list, upload runs
+    and the first record, culling pass first in the graph, the decision and its threshold, uploads in runs and again after a
+    move, a hidden instance or a full packet, the fade and draw distance on the CPU path, 20,000 GPU-culled clumps orbiting
+    allocate 0 bytes per frame), `NativeGpuCullingTests` (a meadow culled on the GPU against the CPU path on RADV: mean
+    difference 0.0009 levels, no pixel off by more than 24; with wind and the fade band 0.00; the culling pass is timed),
+    `RenderQualityTests` (the feature decides, the fallback asks for no feature), visual scenario `meadow`.
+    `PacketGoldenTests` regenerated: every packet 24 bytes longer (header words 46 to 51, zero), checked by building the
+    goldens with the old header size, which matched byte for byte. With C28, after rebasing on C27 and C30: unit tier 1154
+    passed in Debug and Release (`FrameAllocationTests`, `TestCategoryTests`, `SourceLayoutTests` included), Gpu tier 70
+    passed and 8 skipped (samples, Blender, RenderDoc) in Debug and Release on RADV; visual regression 18 of 18 at 0.00 (the
+    new `crowd` and `meadow` goldens included); Render Fidelity DamagedHelmet, MetalRoughSpheres and TransmissionTest render
+    byte for byte the same PNG with `main` (`b47a313`) and this build (SwiftShader, `tools/fidelity/render.mjs`).
+  - Limitations: instance records are world matrices, so a moving GPU-culled node uploads all of them again; reflections
+    (water) do not draw GPU-culled sets; the shadow list is a distance test, so every shadow pass draws all GPU casters within
+    the shadow distance; instance counts drawn are known only on the GPU (`Instances` counts C#'s); a capture with sets needs
+    `indirect-first-instance` where it is replayed.
 
 ## Evidence (2026-11-28)
 

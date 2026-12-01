@@ -108,6 +108,15 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   nothing. Picking tests each character in its own pose. Cost: the palettes of every visible character travel in each
   packet (64 bytes per joint), so 500 twelve-joint characters send about 380 KiB per frame. Viewer: `demo=crowd&count=`
   (`nodes=1` for one node hierarchy per character, `names=1` for labels).
+- **Vegetation and other large instance sets (C29).** A node whose `Instances` has at least
+  `WebGpuViewOptions.GpuCullingThreshold` (4,096) instances, or `Culling = InstanceCulling.Gpu`, is culled on the GPU when
+  the adapter has `indirect-first-instance` (`renderer.Quality.GpuCulling`, "GPU culling" in the summary): C# uploads each
+  instance's world matrix once (in runs, again when the node or instances move), a compute pass (`cull` WGSL module,
+  `RenderPassKind.Culling`) keeps what the camera sees and what lies within the shadow distance and draws each list with
+  `drawIndexedIndirect`. `DrawDistance` and `FadeDistance` (shrinking, no discard) work on both paths, and so does wind.
+  Skinned, morphed, blended or transmissive sets stay on the CPU path, as does everything when `GpuCulling = false`.
+  `WebGpuStats.GpuCulledInstances` / status `n GPU-culled`; `Instances` counts only what C# culled. 1M clumps cost about
+  1 ms of culling on the AMD iGPU; on the A51, 100k cost 2 ms and the grass shading dominates. Viewer `demo=meadow&count=`.
 - **Labels in a worker (C28).** A renderer created on an `OffscreenCanvas` (`CreateAsync(JSObject, ...)`) has no DOM, so
   it posts the annotation placements to the page: call `renderer.SendAnnotations()` (or pass a `MessagePort`). The
   executor posts `{ sufficitGraphics: "annotation-names", renderer, version, names }` when the list or a name changes and
