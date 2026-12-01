@@ -17,7 +17,14 @@ internal sealed class FrameRecorder
     private int _remaining;
     private bool _full = true;
 
-    internal FrameRecorder(int frames, int sampleCount, int shadowMapSize, string source, string adapter)
+    /// <param name="frames">Frames to record.</param>
+    /// <param name="sampleCount">MSAA samples of the recording executor.</param>
+    /// <param name="shadowMapSize">Its cascade shadow map size.</param>
+    /// <param name="source"><c>browser</c> or <c>native</c>.</param>
+    /// <param name="adapter">The adapter name.</param>
+    /// <param name="localShadowTaps">The local-shadow filter taps of its scene module (16 or 4).</param>
+    /// <param name="halfPrecision">It compiled the half-precision scene module.</param>
+    internal FrameRecorder(int frames, int sampleCount, int shadowMapSize, string source, string adapter, int localShadowTaps = 16, bool halfPrecision = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         _remaining = frames;
@@ -26,6 +33,8 @@ internal sealed class FrameRecorder
         _writer.Write(FrameCapture.FormatVersion);
         _writer.Write(sampleCount);
         _writer.Write(shadowMapSize);
+        _writer.Write(WgslShaders.LocalShadowTaps(localShadowTaps));
+        _writer.Write((byte)(halfPrecision ? 1 : 0));
         _writer.Write(source);
         _writer.Write(adapter);
     }

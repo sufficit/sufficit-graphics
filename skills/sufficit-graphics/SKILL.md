@@ -60,7 +60,11 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 - **Dynamic resolution.** `WebGpuViewOptions.DynamicResolution` / `MobileQuality.DynamicResolution` (`TargetFrameTime`,
   `MinScale`, `MaxScale`, `Step`): `RenderScale` (C#) measures the time between frames and steps the render scale with
   hysteresis (down at 15% over the target, up when the time predicted at the larger size is 15% under it, a step that
-  did not make frames 8% faster is undone); header words 43 and 44 carry the render size, the executors size the scene
+  did not make frames 8% faster is undone). Decisions read the median of the last 20 frame times (C26: C23's exponential
+  average took the first frame after a resize at full weight, so one stall there undid a useful step); an undone step
+  holds the scale for a back-off of 4 s of frame time, doubled per further useless try from the same scale up to 32 s,
+  lifted early when frames at the kept scale get 15% slower. `RenderScaleConvergenceTests` drive it with a synthetic
+  device (`FrameTimeModel`: fixed + pixel cost, noise, stalls, spikes); extend those for controller changes. Header words 43 and 44 carry the render size, the executors size the scene
   targets to it and `fsOutputScaled` scales it up to the canvas. Off on the desktop by default. Canvas (C24): once a scale
   below the canvas has held for 90 frames, C# asks for a smaller canvas backing store (header word 45, thousandths of the
   full pixel ratio; `RenderScale.CanvasRequest`) and the executor's `resize()` applies it, never below
@@ -243,7 +247,10 @@ Work from the outside in.
    "Download .sgcap" button (`<WebGpuDiagnostics>` expanded). Native: `renderer.CaptureAsync(frames)` completes during
    the next N `Render`/`Present` calls; the CLI has `render ... --sgcap file.sgcap`. Replay headless with
    `nativeRenderer.Replay(capture)` (its own executor; the loaded scene is untouched) or `sufficit-graphics replay
-   file.sgcap out.png [--compare golden.png]`, so the frame becomes a GPU test on lavapipe. A renderer only holds a
+   file.sgcap out.png [--compare golden.png]`, so the frame becomes a GPU test on lavapipe. Format version 3 (C26) also
+   records the shader module variant decided at creation (`FrameCapture.LocalShadowTaps`, `HalfPrecision`, besides
+   `SampleCount`), and the replay compiles the same modules (f16 only on a device with `shader-f16`, else a warning);
+   version 2 files still load as 16 taps, f32. A new creation-time WGSL choice must be added to the header too. A renderer only holds a
    recorder while a capture is pending. A capture belongs to one library version (the packet layout is not frozen).
 7. **Iterate on WGSL without restarting.** `WgslSources` names the modules (`scene`, `mipmap`, `output`, `equirect`,
    `prefilter`, `water`, `rain`, `bloom`), `Get`s the built-in source, `Export`s them as `<name>.wgsl` files and `Read`s a

@@ -14,7 +14,8 @@ public sealed partial class NativeRenderer
     public Task<FrameCapture> CaptureAsync(int frames = 1)
     {
         _recorder?.Cancel();
-        var recorder = new FrameRecorder(frames, _options.SampleCount, _options.ShadowMapSize, "native", Adapter);
+        var recorder = new FrameRecorder(frames, _options.SampleCount, _options.ShadowMapSize, "native", Adapter,
+            _options.LocalShadowTaps, HalfPrecision);
         recorder.Snapshot(_resources, _uploaded.Textures, _uploaded.Materials, _uploaded.Meshes, _uploaded.Pipelines,
             _uploadedEnvironment is { } environment ? EnvironmentUpload.Prepare(environment) : null, _maxTextureDimension);
         _recorder = recorder;
@@ -23,8 +24,11 @@ public sealed partial class NativeRenderer
 
     /// <summary>
     /// Replays <paramref name="capture"/> headless on this renderer's device, in an executor of its own (the loaded scene
-    /// is untouched), and returns its last frame. Diagnostics of the replay (validation errors, undecodable textures) go to
-    /// <see cref="Diagnostics"/>.
+    /// is untouched), and returns its last frame. The executor compiles the shader modules the recording renderer used
+    /// (<see cref="FrameCapture.SampleCount"/>, <see cref="FrameCapture.LocalShadowTaps"/>, <see cref="FrameCapture.HalfPrecision"/>);
+    /// a half-precision capture replays in full precision, with a warning, unless this renderer's device has
+    /// <c>shader-f16</c> (<see cref="HalfPrecision"/>; create it with <see cref="NativeRendererOptions.HalfPrecision"/>).
+    /// Diagnostics of the replay (validation errors, undecodable textures) go to <see cref="Diagnostics"/>.
     /// </summary>
     public RenderedImage Replay(FrameCapture capture)
     {
@@ -34,10 +38,13 @@ public sealed partial class NativeRenderer
         try
         {
             NativeReplayTarget? target = null;
+            var half = capture.HalfPrecision && HalfPrecision;
+            if (capture.HalfPrecision && !half) _log.Report(NativeDiagnosticFacts.ReplayPrecision(Adapter));
             Scoped(() =>
             {
+                // The modules the recording renderer decided at creation; WGSL overrides of this renderer still apply.
                 executor = new NativeExecutor(_device, capture.SampleCount, capture.ShadowMapSize, _log,
-                    _shaders is null ? null : WgslSources.Resolve(_shaders, capture.SampleCount)) { Ktx2Transcoder = _executor.Ktx2Transcoder };
+                    WgslSources.Resolve(_shaders, capture.SampleCount, half, capture.LocalShadowTaps)) { Ktx2Transcoder = _executor.Ktx2Transcoder };
                 target = new NativeReplayTarget(executor, capture.Frames);
                 capture.Replay(target);
             });

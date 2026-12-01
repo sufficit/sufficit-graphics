@@ -33,4 +33,9 @@ internal static class NativeDiagnosticFacts
 
     internal static WebGpuDiagnostic Environment(Exception e) =>
         new(EnvironmentFailed, Error, Native, $"The environment could not be prepared or uploaded: {e.Message}", e.GetType().Name);
+
+    // A capture recorded with the f16 scene module replayed on a device without shader-f16 (or a renderer without HalfPrecision).
+    internal static WebGpuDiagnostic ReplayPrecision(string adapter) =>
+        new(Other, Warning, Native, $"The capture used the half-precision scene module; {adapter} replays it in full precision "
+            + "(create the replaying renderer with HalfPrecision on a device with shader-f16 for the same image).", "shader-f16");
 }

@@ -18,7 +18,7 @@ internal static class ReplayCommand
         try { capture = FrameCapture.Load(args[1]); }
         catch (InvalidDataException e) { Console.Error.WriteLine($"{args[1]}: {e.Message}"); return 1; }
         Console.WriteLine($"{args[1]}: {capture}");
-        if (!NativeRenderer.TryCreate(out var created, out var reason, new NativeRendererOptions { SampleCount = capture.SampleCount }.UseKtx2()))
+        if (!NativeRenderer.TryCreate(out var created, out var reason, new NativeRendererOptions { SampleCount = capture.SampleCount, HalfPrecision = capture.HalfPrecision, LocalShadowTaps = capture.LocalShadowTaps }.UseKtx2()))
         {
             Console.Error.WriteLine($"No native GPU: {reason}");
             return 3;

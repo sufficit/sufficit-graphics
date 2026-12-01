@@ -20,7 +20,8 @@ public sealed partial class WebGpuRenderer
         // The adapter name goes into the file header (one interop call per capture).
         try { _adapter = (await _executor.StatsAsync()).Adapter; }
         catch (JSException) { }
-        var recorder = new FrameRecorder(frames, _options.SampleCount, _options.ShadowMapSize, "browser", _adapter);
+        var recorder = new FrameRecorder(frames, _options.SampleCount, _options.ShadowMapSize, "browser", _adapter,
+            _options.LocalShadowTaps, _options.HalfPrecision);
         recorder.Snapshot(_resources, _uploaded.Textures, _uploaded.Materials, _uploaded.Meshes, _uploaded.Pipelines,
             _uploadedEnvironment is { } environment ? EnvironmentUpload.Prepare(environment) : null, _maxTextureDimension);
         _recorder = recorder;
