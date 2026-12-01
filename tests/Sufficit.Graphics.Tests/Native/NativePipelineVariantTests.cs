@@ -41,7 +41,10 @@ public class NativePipelineVariantTests(ITestOutputHelper output)
         window.Load(scene);
         // The likely variant (local lights and their shadows) compiles in the background while frames keep coming.
         var likely = (uint)(ShaderFeatures.LocalLights | ShaderFeatures.LocalShadows);
-        for (var frame = 0; frame < 600 && !window.PipelineCompilations.Any(c => c.Background && (c.Features & likely) == likely); frame++)
+        // Bounded by time, not frames: with cached shadow maps (C25) a frame on WARP is short enough that 600 of them ended
+        // before the background compile did.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(90) && !window.PipelineCompilations.Any(c => c.Background && (c.Features & likely) == likely))
             window.Render(16, 16);
         foreach (var c in window.PipelineCompilations) output.WriteLine(c.ToString());
         Assert.Contains(window.PipelineCompilations, c => c.Background && (c.Features & likely) == likely);
