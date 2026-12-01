@@ -9,19 +9,26 @@ namespace Sufficit.Graphics.Tests;
 [Collection(GpuCollection.Name)]
 public class NativeDebugViewTests(ITestOutputHelper output)
 {
-    public static TheoryData<DebugView> Views => [.. Enum.GetValues<DebugView>()];
-
-    [SkippableTheory]
-    [MemberData(nameof(Views))]
-    public void EveryViewRendersWithoutValidationErrors(DebugView view)
+    // One renderer for every view: creating a renderer and compiling the scene's pipelines per view took 12 s each on WARP
+    // (4 to 8 minutes per configuration of the Windows job, a third of its time); a view only adds a pipeline variant.
+    [SkippableFact]
+    public void EveryViewRendersWithoutValidationErrors()
     {
         using var renderer = NativeGpu.Create(output);
         renderer.Load(TestScenes.Everything());
         (renderer.Camera.Radius, renderer.Camera.Beta) = (9, 1.15f);
-        renderer.Lighting.DebugView = view;
-        var image = renderer.Render(96, 72, .1);
-        Assert.Empty(renderer.Diagnostics);
-        Assert.Contains(image.Rgba, b => b != 0);
+        var failures = new List<string>();
+        foreach (var view in Enum.GetValues<DebugView>())
+        {
+            renderer.Lighting.DebugView = view;
+            var image = renderer.Render(96, 72, .1);
+            if (!image.Rgba.AsSpan().ContainsAnyExcept((byte)0)) failures.Add($"{view}: a black image");
+            // Diagnostics accumulate: the first view that reports one is named, and the views after it are not blamed.
+            if (renderer.Diagnostics.Count == 0) continue;
+            failures.Add($"{view}: {string.Join("; ", renderer.Messages)}");
+            break;
+        }
+        Assert.Empty(failures);
     }
 
     [SkippableFact]
