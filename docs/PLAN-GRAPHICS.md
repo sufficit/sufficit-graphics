@@ -974,6 +974,101 @@ Published as a separate MIT repository so it can be shared publicly.
     on the render targets; every step up past the canvas resizes it (bounded by the controller's two-second up rule). A
     page that gives the canvas no CSS size would see its layout follow the backing store (true before C24 for any pixel
     ratio). The worker path was not measured on the phone, and the native renderer keeps the size it is given.
+- [x] C25. Local lights on mobile: shadow map caching, a mobile local-shadow profile, a per-pixel light limit and a
+  dynamic-resolution floor below 50% (2026-11-30). Same phone and method as C21 to C24 (Galaxy A51, Mali-G72 MP3 "arm
+  bifrost", Chrome 158, CDP over `adb`). The lights demo (`demo=lights&count=8`: 9 moving point lights and 4 spots with
+  overlapping ranges) ran at 14 to 15 fps even at 50%: 16 shadow-map passes per frame (4 spot, 2 points x 6 faces), 16-tap
+  Poisson lookups per shadowed light and up to eight lights shaded per pixel.
+  - Shadow map caching (`ShadowCache`, C#). Each layer (cascade, spot slot, point-light face) keeps the signature of the
+    pass that last drew it: the light projection's bits and, per shadow draw, pipeline, mesh, material and the object slots
+    of its instances. A pass runs again only when the signature differs or one of its casters changed this frame: its object
+    entry changed (moved, new instance transform, new slot), it is skinned or morphed and any joint or morph weight changed,
+    or it sways in a wind that blows (or blew last frame). A structure or material change (`Sync`), a full packet (lost
+    executor state, a capture start) and a shadow array allocated again forget every layer; both executors now ask for a
+    full packet after a failed frame. A reused pass keeps its matrix (the globals and the tint passes use it) but sends no
+    draws and is left out of the pass graph, so the executors need no new code; transmissive tint layers always run.
+    `ShadowSlots` keeps a light chosen again in its previous layer, so a camera that reorders the budget's scores does not
+    swap layers. `SceneLighting.ShadowMapCaching` (default on) turns it off. Reported as `ShadowPassCounts` in
+    `WebGpuStats.ShadowPasses` and `NativeRenderer.ShadowPasses`, the `graphics.shadow.passes` counter (`cached` true or
+    false), a "Shadow maps" overlay row and the viewer status line (`shadow maps n drawn, m cached`).
+  - Mobile local-shadow profile. `RenderQuality` gains `MaxSpotShadows`, `MaxPointShadows`, `MaxSpotShadowMapSize`,
+    `MaxPointShadowMapSize` and `LocalShadowTaps`; `MobileQuality` sets 2 spot and 1 point shadows, 512 and 256 texels and 4
+    taps (desktop: the lighting's values, 16 taps). `LocalShadowBudget` is the one place the frame reads budgets and sizes,
+    so `SceneLighting`'s own smaller values still win. The tap count is a compile-time choice of the scene module made in C#
+    at creation (`WebGpuViewOptions.LocalShadowTaps`, `NativeRendererOptions.LocalShadowTaps`, `WgslSources`): the 4-tap
+    filter is a rotated grid of bilinear comparisons written out without a loop or private array, f32, no `discard`. `Common`
+    is composed from parts, never by string matching; every exported module with 16 taps is byte for byte the C24 text.
+  - Per-pixel light limit. `LightClusters.Build` keeps, in a cluster touched by more than N point and spot lights, the N with
+    the highest estimated radiance at the cluster (`LightClusters.Significance`: peak intensity over the squared distance to
+    the box centre, floored at half its diagonal, the glTF range window at the nearest point and the spot cone towards the
+    centre), lists them in light order and packs the lists again; the shader is unchanged. `SceneLighting.MaxLightsPerPixel`
+    (0, no limit) and `RenderQuality.MaxLightsPerPixel` (mobile 8, desktop 0); the smaller set value wins. The first score
+    (peak over the distance to the nearest point of the box) let small lights inside a cluster outrank the spots: phone
+    captures with 4 per pixel had visible cluster edges (mean 2.65 levels, 4.4% of the pixels off by more than 24). With the
+    final score: 4 per pixel 1.40 and 2.4%, 6 per pixel 0.61 and 1.1% (both still with visible edges on columns lit by
+    several coloured lights), 8 per pixel 0.03 and 0.01%. Opaque pass at 411x650: no limit 17.7 ms, 8 per pixel 16.0 to 16.3,
+    4 per pixel 12.4 to 12.5. The mobile default is therefore 8; 4 is an option for scenes that accept the seams.
+  - Dynamic-resolution floor. `DynamicResolution.MinScale` already accepted values down to 0.1; its documentation now states
+    the trade-off (pixel cost follows the square of the scale, but below the canvas floor the output pass scales the scene up
+    bilinearly, so edges and thin features blur and shimmer, and fixed costs do not shrink). Viewer `minscale=`. With the
+    other changes the lights demo holds 34 to 35 fps at 50%, so the mobile default stays 0.5. `demo=lights&count=64` at the
+    0.5 floor ran at 28 to 29 fps (GPU 34 to 35 ms, opaque 22); with `minscale=0.25` the scale settled at 25% (canvas 411x650,
+    render targets at half of it) and 51 fps (GPU 16.5 ms), visibly softer.
+  - Phone, `main` (`a62ee4a`, C24) against C25 (`1922fac`) interleaved, GPU ms per frame and fps (status line samples, a
+    warm phone):
+
+    | Scene | C24 | C25 |
+    |---|---|---|
+    | lights, 411x650 fixed (`dynres=0&dpr=1`) | 42.6 to 42.9 ms (spot shadow 7.0 x4, point 2.3 x12, opaque 26.3 to 26.9), 23 fps | 27.8 to 28.3 ms (spot shadow 4.6 to 5.1 x2, point 0.6 to 0.7 x6, opaque 15.8 to 16.1), 35 fps |
+    | lights `still=1`, 411x650 fixed | 42.1 to 43.5 ms, 22 to 23 fps | 26.6 to 27.1 ms (shadow maps 0 drawn, 8 cached; opaque 16.7 to 20.1), 35 to 36 fps |
+    | lights, 822x1300 fixed (`dynres=0`) | 109 to 122 ms (opaque 78 to 81), 8 to 9 fps | 81 to 90 ms (opaque 53 to 56), 11 fps |
+    | lights, defaults (dynamic resolution, 25 to 50 s after load) | 22 to 24 fps at 411x650; 13 to 14 fps in a run that stalled at 617x975 | 34 to 35 fps at 411x650 (38 to 41 with 4 lights per pixel); 18 to 19 fps in a run that stalled at 617x975 |
+    | DamagedHelmet, 411x650 fixed | 25.0 to 25.8 ms (cascade shadow 5.6 to 6.4 x2, opaque 12.2 to 12.7), 37 to 38 fps | 23.2 to 25.8 ms (no cascade pass, opaque 15.3 to 17.2), 40 to 41 fps |
+    | forest, 20 trees, 411x650 fixed | 19.6 to 19.7 ms, 48 to 49 fps | 18.6 to 19.0 ms (cascades cached), 50 to 51 fps |
+
+    Attribution on the lights demo at 411x650 (C25 build, options switched back one at a time while the profile defaulted to
+    4 lights per pixel): 16 taps instead of 4 cost 5 ms of opaque (17.2 to 17.6 against 12.4, 33 against 40 fps); the C24
+    budgets, sizes and filter with caching on gave 37.9 to 39.1 ms and 25 fps with `still=1`, and 42.7 to 43.3 ms and 22 to
+    23 fps with `shadowcache=0`. On this tiler the timestamps of the shadow passes overlap the opaque pass: with the mobile
+    profile, caching the eight remaining passes of the still demo moved the GPU frame by about 0.5 ms (27.3 to 27.8 ms with
+    `shadowcache=0`) and the helmet's cached cascades did not change its GPU frame (25.1 to 26.2 ms uncached); the passes
+    that are not run are visible in the frame rate only where they were a larger share (C24 budgets: 22 to 25 fps).
+  - Image check on the phone (`Page.captureScreenshot`, 1080x2186, fixed camera, `still=1`, `dynres=0&dpr=1`): DamagedHelmet
+    (`radius=2.2&azim=30&elev=10`) and the forest (`wind=0`) are byte for byte the same with C24 and C25; the C25 build with
+    the C24 budgets, sizes, 16 taps and no light limit is byte for byte C24 (caching changes nothing on the device); 4 taps
+    against 16 differ by a mean of 0.013 levels (at most 20); the lights demo with the C25 defaults differs from C24 by 0.42
+    levels (0.80% of the pixels by more than 24), from the lights that no longer cast shadows within the smaller budgets.
+  - Desktop: unchanged by default (desktop class, the lighting's budgets and sizes, 16 taps, no light limit; caching gives
+    identical images). Visual regression twelve of twelve at a mean difference of 0.00 after each change. Render Fidelity:
+    DamagedHelmet and LightsPunctualLamp render byte for byte the same PNG with C24 and C25 (SwiftShader,
+    `tools/fidelity/render.mjs`; SheenChair failed to render in both builds, a harness emulation error), and every exported
+    WGSL module is byte for byte the C24 text. `tools/bench/gpu-bench.mjs --gpu real --uncapped` on the AMD RDNA 2 integrated
+    GPU at 1280x720, two runs of each build (machine load 13 to 21): GPU ms per frame C24 against C25, forest 8.6 to 8.8
+    against 8.0 to 8.1, lake 7.0 to 7.5 against 6.4 to 6.9, night 16.4 to 16.8 against 16.2 to 16.5, 104 lights 10.1 to 10.3
+    against 10.1 to 10.4, 260 lights 15.0 to 15.1 against 15.3 to 15.8, live 6.3 to 6.6 against 5.4 to 5.5, DamagedHelmet
+    6.6 against 5.6 to 5.9 (the cached cascades); frame rates within the run-to-run noise of the loaded machine (helmet 118
+    to 119 against 126 to 139, 104 lights 68 to 75 against 61 to 68), picking unchanged. The forest bench's "with wind"
+    scenario has no wind (`Wind.Speed` defaults to 0): its cascades are cached; with `wind=5` they are drawn every frame.
+  - Evidence: `ShadowCacheTests` (a static scene draws its maps once, then none; a moving caster or light redraws only the
+    layers that see it; a full packet, a reassigned material, a new array and the switch redraw everything; swaying casters
+    redraw while the wind blows and once after; a light chosen again keeps its layer; cached and redrawn frames allocate
+    nothing), `NativeShadowCacheTests` (a nine-frame sequence of static frames, a moving crate, spot light, lantern and camera
+    is byte for byte the uncached image on RADV, with 0 passes drawn on static frames and 1 for the moved spot),
+    `LocalShadowProfileTests`, `WgslSourceTests` (the 4-tap modules), `NativeQualityTests` (4 taps against 16),
+    `LightLimitTests`, `NativeLightLimitTests` (a limit no cluster reaches draws the same bytes; 4 per pixel within 0.5
+    levels of every light), `CanvasScaleTests` (a 0.25 floor goes past the canvas floor onto the render targets),
+    `FrameBenchmarkTests` (a quiet forest frame sends no shadow draws: 8 KiB instead of 19), `NativeTimingTests` (caching
+    off, so every pass kind runs). `PacketGoldenTests` regenerated once, for caching (14 of 69 frames: passes reused); the
+    profile and the light limit leave the desktop packets unchanged. Unit tier 1016 passed in Debug and Release
+    (`FrameAllocationTests` included); Gpu tier 57 passed, 7 skipped (Blender and RenderDoc) in Debug and Release, with the
+    DamagedHelmet parity test.
+  - Limitations: caching is conservative: any change to a caster's object entry, any joint or morph change of any skinned or
+    morphed node, and any wind redraw every layer such a caster is in, and the cascades follow the camera, so an orbiting
+    camera redraws them every frame. A cluster seam remains possible where more than eight comparable lights overlap on
+    mobile. Frame captures do not record the 4-tap module (replays use 16 taps). The dynamic-resolution controller sometimes
+    stays above the floor for a while after a step it judged useless (the 600-frame undo block; seen with both builds),
+    which makes default-option frame rates noisy; the fixed-resolution rows above are the comparison. The worker host gets the
+    same options and modules but was not run on the phone.
 
 ## Evidence (2026-11-28)
 

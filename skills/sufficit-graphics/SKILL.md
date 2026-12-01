@@ -38,13 +38,22 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   `EnvironmentMap.FromRadianceHdr(bytes)`), `ToneMapping`, `Exposure`, `Shadows`, `SpotShadows`, `PointShadows`,
   `Bloom`, `AmbientOcclusion` (and `AmbientOcclusionQuality`: `Automatic` is half resolution on mobile GPUs, full
   elsewhere), `Background`. Transmissive materials cast coloured shadows
-  (`TransmissiveShadows`, `TransmissiveShadowMapSize`).
+  (`TransmissiveShadows`, `TransmissiveShadowMapSize`). `MaxLightsPerPixel` caps the point and spot lights shaded per pixel
+  (each light cluster keeps the most significant, ranked in C# by `LightClusters.Significance`; 0, the default, is no limit).
+- **Shadow map caching (C25).** A shadow layer (cascade, spot slot, point face) is drawn again only when its light projection
+  or one of its casters changed (object entry, visibility, mesh or material, skinned or morphed pose, wind); a structure or
+  material change, a full packet and a reallocated array redraw everything. A still scene draws its maps once. Read
+  `WebGpuStats.ShadowPasses` / `NativeRenderer.ShadowPasses` (`ShadowPassCounts`: drawn, cached), the `graphics.shadow.passes`
+  counter, the overlay's "Shadow maps" row or the status line (`shadow maps n drawn, m cached`). A map that never stops being
+  drawn means a caster in it changes every frame (wind, an animated character, an orbiting camera for the cascades).
+  `SceneLighting.ShadowMapCaching = false` (viewer `shadowcache=0`) draws every map every frame, to measure their cost.
 - **Quality per device class (C23).** `RenderQualityDecision` decides once at creation, from the options and the
   adapter's facts (`adapterFacts()`: description and optional features, before the device exists): `DeviceClass`
   (`Automatic` recognises ARM Mali, Qualcomm Adreno and PowerVR; override with `WebGpuViewOptions.DeviceClass`), then the
   desktop options as they are or `WebGpuViewOptions.Mobile` (`MobileQuality`: MSAA 4, shadow map 1024, at most 2
   cascades, 4 bloom levels, pixel ratio cap 2, automatic AO = `Medium`, f16 off, dynamic resolution at 30 fps from 50%
-  to 100%). Set one property of `Mobile` to override it, or `Mobile = null` for the same options everywhere.
+  to 100%, and since C25 at most 2 spot and 1 point shadows at 512 and 256 texels, a 4-tap local-shadow filter and 8 lights
+  per pixel; `LocalShadowBudget` applies the caps, `SceneLighting`'s smaller values still win). Set one property of `Mobile` to override it, or `Mobile = null` for the same options everywhere.
   `renderer.Quality` (`RenderQuality`, `Summary`) reports the choice; `WebGpuStats.Quality`, `RenderScale`, `PixelRatio`
   and `CanvasScale`, the overlay's "Quality" row and the viewer status line (`scale n%`, `canvas ratio r`, `quality ...`)
   show it.
@@ -61,7 +70,9 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   and the overlay is HTML, so none of them change. On the A51 the output pass went from 8.5 to 2.5 ms (helmet 30 to 39
   fps). The worker host gets it from the same executor code (it owns the `OffscreenCanvas` size; the host only reports CSS
   size and ratio through `ResizeAsync`); the native executor ignores the word (its host sizes the surface). Viewer:
-  `minratio=` (a value at or above the canvas's ratio keeps the canvas full, i.e. the C23 behaviour).
+  `minratio=` (a value at or above the canvas's ratio keeps the canvas full, i.e. the C23 behaviour), `minscale=`
+  (`MinScale` may go below 0.5: pixel cost follows the square of the scale, but below the canvas floor the output pass
+  scales up bilinearly, so the image softens and thin features shimmer; the mobile default stays 0.5).
 - **Half precision.** `WebGpuViewOptions.HalfPrecision` (and `MobileQuality.HalfPrecision`, `NativeRendererOptions.HalfPrecision`):
   with `shader-f16` the scene module is `WgslShaders.SceneHalf` (`enable f16`; Fresnel, diffuse and split-sum colour terms
   in f16, GGX D and visibility, positions, shadows and radiance in f32). Off by default: on the Mali-G72 it was 8% slower.
@@ -124,7 +135,7 @@ Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/example
 | `renderer.PipelineCompilations` (also `NativeRenderer`) → `PipelineCompilation` | The last scene pipeline compilations: shader-feature variant, pipeline count, ms, and whether it compiled in the background while frames kept drawing; histogram `graphics.pipelines.compile` | Read after turning on a light or a debug view. The first frame of a load compiles before drawing; later variants never block a frame in the browser or a window. |
 | `<WebGpuDiagnostics Renderer="r" />` | One line (fps, draws, C#/JS/GPU ms, KiB/frame, MiB, error count); expanded: adapter, resources, GPU ms per pass, memory per category, the last pipeline compilation, the last diagnostics, a debug-view picker and cost toggles (shadows, SSAO, bloom, fog) | Opt-in Blazor component, polls `StatsAsync` at `Interval` (1 s); nothing runs without it. Viewer: `stats=1` (collapsed) or `stats=open`. |
 | `<SceneInspector Renderer="r" />` | The scene as a tree (visibility toggles, local transform as translation, XYZ Euler degrees and scale, world position, instances, lights, primitives with triangles and attributes), materials (factors, editable metallic and roughness, texture slots with size and format), lights, variant buttons and annotations | Opt-in Blazor component; a click on the canvas selects through `Picked` and highlights the parts with an emissive `Material.Clone()` (put back on clear or dispose, and never over a variant chosen meanwhile). It never polls: `↻` reads the scene again. Viewer: `inspector=1`. |
-| Viewer status line | The same numbers (with `GPU n ms (pass ms, ...)`), plus `IBL ready` when the requested HDR is in use and the latest diagnostic | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready`, `[1-9] draws` and `fps`. |
+| Viewer status line | The same numbers (with `GPU n ms (pass ms, ...)`), `shadow maps n drawn, m cached`, plus `IBL ready` when the requested HDR is in use and the latest diagnostic | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready`, `[1-9] draws` and `fps`. |
 | `node tools/bench/gpu-bench.mjs <wwwroot> --gpu real\|swiftshader [--uncapped] [--precise] [--seconds N] [--shots dir]` | A Markdown table of fps, C#/JS ms, GPU ms and GPU ms per pass per scenario (forest, lake, night, helmet, many lights) | Run `npm ci --prefix tests/visual` first. Check `uptime`, because a load above about 20 (a Render Fidelity run, for example) invalidates the numbers. |
 | `node tools/bench/gpu-capture.mjs <wwwroot> <out> [--gpu real\|swiftshader]` | One PNG per visual scenario, copied from the canvas texture on the GPU, and its difference from the golden | Use it where page screenshots of the canvas are black (servers without a display). |
 | `tests/Sufficit.Graphics.Tests/WebGpu/FramePacket/FrameBenchmarkTests.cs` | C# build time, allocations and packet size per frame, without a GPU | `dotnet test -c Release --filter Category=Benchmark` |
@@ -270,7 +281,12 @@ Work from the outside in.
    pipeline compile: `PipelineCompilations` (overlay row "Pipelines") says how long and whether it ran in the background.
    Shader edits through `shaders=` change the WGSL, so Chrome's pipeline cache misses: use a unique comment in the
    module to measure a cold compile (C22). Quality experiments: `device=desktop|mobile`, `f16=0|1`, `dynres=0|<ms>`, `minratio=`,
-   `shadowsize=`, `msaa=`, `dpr=`. Where the opaque pass goes on the A51 (C23 bisect): shadow lookups about a third, the
+   `shadowsize=`, `msaa=`, `dpr=`, and for local lights (C25) `taps=4|16`, `sshadows=`, `pshadows=`, `sshadowsize=`,
+`pshadowsize=` (these also set the mobile caps), `maxlights=`, `shadowcache=0`, `minscale=`. Compare builds at a fixed
+resolution (`dynres=0&dpr=1`): the dynamic-resolution controller sometimes holds a larger size for a while after a step it
+judged useless. On a tiler the shadow passes' timestamps overlap the opaque pass, so judge caching by the GPU frame and the
+frame rate, not by the missing shadow rows. A light limit that drops comparable lights leaves visible cluster edges
+(4 per pixel did in the lights demo; 8 did not). Where the opaque pass goes on the A51 (C23 bisect): shadow lookups about a third, the
    BRDF and image-based lighting (mostly its three texture samples) another third; f16 arithmetic does not help there.
 10. **Crashes only in Release.** This is the .NET 10 on-stack-replacement JIT bug: keep structs returned by calls in
    locals, and mark per-frame hot paths `[MethodImpl(MethodImplOptions.AggressiveOptimization)]`. Always run
