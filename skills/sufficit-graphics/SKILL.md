@@ -70,13 +70,22 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   arithmetic and no sample; the terrain words follow the slot table (`MaterialBlock.TerrainTable`) and the code sits behind
   `ShaderFeatures.Terrain`. Not glTF: the writer ignores it. `Image.FromRgba(w, h, rgba)` encodes procedural textures as PNG.
   Viewer `demo=terrain` (`composed=1`: the same ground baked per chunk on the CPU, for A/B), CLI `demo:terrain`.
+  **Terrain quality (C31).** `TerrainQuality` is decided at creation like the rest of `RenderQuality`
+  (`WebGpuViewOptions.TerrainQuality`, default `High`; `MobileQuality.TerrainQuality`, default `Medium`;
+  `NativeRendererOptions.TerrainQuality`; reported by `renderer.Quality.TerrainQuality` and `, terrain medium` in the
+  summary): `High` keeps normal maps and height blending, `Medium` neither uploads nor samples the layers' normal maps
+  (geometric normal, plain layer roughness), `Low` also mixes the splat weights linearly. It works through feature bits
+  (`ShaderFeatures.TerrainNormals`, `TerrainHeight`) and the material block (normal scales and height depth written as 0),
+  so nothing changes for other materials. A terrain pipeline never has `ExtensionTextures`: its splat and normal maps are
+  read by `extSampleTerrainSplat`/`extSampleTerrainNormal`, and the eleven extension slots it cannot use compile to
+  nothing (they were a quarter of the terrain's frame on a Mali-G72). Viewer `terrainq=high|medium|low`, CLI `--terrain`.
 - **Quality per device class (C23).** `RenderQualityDecision` decides once at creation, from the options and the
   adapter's facts (`adapterFacts()`: description and optional features, before the device exists): `DeviceClass`
   (`Automatic` recognises ARM Mali, Qualcomm Adreno and PowerVR; override with `WebGpuViewOptions.DeviceClass`), then the
   desktop options as they are or `WebGpuViewOptions.Mobile` (`MobileQuality`: MSAA 4, shadow map 1024, at most 2
   cascades, 4 bloom levels, pixel ratio cap 2, automatic AO = `Medium`, f16 off, dynamic resolution at 30 fps from 50%
   to 100%, and since C25 at most 2 spot and 1 point shadows at 512 and 256 texels, a 4-tap local-shadow filter and 8 lights
-  per pixel; `LocalShadowBudget` applies the caps, `SceneLighting`'s smaller values still win). Set one property of `Mobile` to override it, or `Mobile = null` for the same options everywhere.
+  per pixel, and since C31 terrain quality `Medium`; `LocalShadowBudget` applies the caps, `SceneLighting`'s smaller values still win). Set one property of `Mobile` to override it, or `Mobile = null` for the same options everywhere.
   `renderer.Quality` (`RenderQuality`, `Summary`) reports the choice; `WebGpuStats.Quality`, `RenderScale`, `PixelRatio`
   and `CanvasScale`, the overlay's "Quality" row and the viewer status line (`scale n%`, `canvas ratio r`, `quality ...`)
   show it.

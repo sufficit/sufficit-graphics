@@ -183,6 +183,9 @@
         if (int.TryParse(query.GetValueOrDefault("pshadows"), out var pointCap)) _gpuOptions.Mobile!.PointShadows = pointCap;
         if (int.TryParse(query.GetValueOrDefault("sshadowsize"), out var spotSize)) _gpuOptions.Mobile!.SpotShadowMapSize = spotSize;
         if (int.TryParse(query.GetValueOrDefault("pshadowsize"), out var pointSize)) _gpuOptions.Mobile!.PointShadowMapSize = pointSize;
+        // terrainq=high|medium|low: how much of a layered terrain material is shaded on either class (TerrainQuality, C31).
+        if (Enum.TryParse<TerrainQuality>(query.GetValueOrDefault("terrainq"), true, out var terrainQuality))
+            _gpuOptions.TerrainQuality = _gpuOptions.Mobile!.TerrainQuality = terrainQuality;
         // maxlights=<n>: the most lights shaded per pixel on either class (0: no limit; MobileQuality.MaxLightsPerPixel and
         // SceneLighting.MaxLightsPerPixel).
         if (int.TryParse(query.GetValueOrDefault("maxlights"), out var maxLights)) _gpuOptions.Mobile!.MaxLightsPerPixel = maxLights;

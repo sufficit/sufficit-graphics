@@ -12,8 +12,12 @@ internal static partial class MaterialBlock
     /// </summary>
     internal const int UnitCount = 5;
 
-    /// <summary>One texture slot in shader order, without allocating (a terrain material maps its layers, see <see cref="TerrainSlot"/>).</summary>
-    internal static TextureReference? Slot(Material m, int slot) => m.Terrain is { } terrain ? TerrainSlot(terrain, slot) : slot switch
+    /// <summary>
+    /// One texture slot in shader order, without allocating (a terrain material maps its layers, see <see cref="TerrainSlot"/>;
+    /// below <see cref="TerrainQuality.High"/> its normal map slots are empty).
+    /// </summary>
+    internal static TextureReference? Slot(Material m, int slot, TerrainQuality quality = TerrainQuality.High) =>
+        m.Terrain is { } terrain ? TerrainSlot(terrain, slot, quality == TerrainQuality.High) : slot switch
     {
         0 => m.BaseColorTexture, 1 => m.MetallicRoughnessTexture, 2 => m.NormalTexture, 3 => m.OcclusionTexture, 4 => m.EmissiveTexture,
         5 => m.TransmissionTexture, 6 => m.ThicknessTexture, 7 => m.SpecularTexture, 8 => m.SpecularColorTexture,
@@ -41,17 +45,17 @@ internal static partial class MaterialBlock
     /// in one image). Slots beyond the budget get -1 and read as untextured. Returns the number of units used;
     /// <paramref name="unitSlot"/> holds each unit's first slot and <paramref name="unitNeed"/> its encoding.
     /// </summary>
-    internal static int AssignUnits(Material m, Span<int> slotUnit, Span<int> unitSlot, Span<int> unitNeed)
+    internal static int AssignUnits(Material m, Span<int> slotUnit, Span<int> unitSlot, Span<int> unitNeed, TerrainQuality quality = TerrainQuality.High)
     {
         var count = 0;
         for (var slot = 0; slot < SlotCount; slot++)
         {
             slotUnit[slot] = -1;
-            if (slot < CoreSlots || Slot(m, slot) is not { } reference || reference.Texture.Image.Data.IsEmpty) continue;
+            if (slot < CoreSlots || Slot(m, slot, quality) is not { } reference || reference.Texture.Image.Data.IsEmpty) continue;
             var need = Encoding(m, slot);
             for (var u = 0; u < count && slotUnit[slot] < 0; u++)
             {
-                if (!ReferenceEquals(Slot(m, unitSlot[u])!.Texture, reference.Texture)) continue;
+                if (!ReferenceEquals(Slot(m, unitSlot[u], quality)!.Texture, reference.Texture)) continue;
                 if (unitNeed[u] != 0 && need != 0 && unitNeed[u] != need) continue;
                 if (unitNeed[u] == 0) unitNeed[u] = need;
                 slotUnit[slot] = u;
@@ -76,11 +80,12 @@ internal static partial class MaterialBlock
     /// <summary>The extension slot of the terrain splat.</summary>
     internal const int TerrainSplatSlot = 12;
 
-    internal static TextureReference? TerrainSlot(TerrainLayers terrain, int slot)
+    internal static TextureReference? TerrainSlot(TerrainLayers terrain, int slot, bool normals = true)
     {
         if (slot == TerrainSplatSlot) return terrain.Splat;
         var count = Math.Min(terrain.Layers.Count, TerrainLayers.MaxLayers);
         if (slot < TerrainLayers.MaxLayers) return slot < count ? terrain.Layers[slot].BaseColor : null;
+        if (!normals) return null;
         for (var layer = 0; layer < count; layer++)
             if (TerrainNormalSlots[layer] == slot) return terrain.Layers[layer].Normal;
         return null;

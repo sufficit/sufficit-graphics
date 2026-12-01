@@ -127,7 +127,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
         await _executor.ClearAsync();
         var drawn = DrawnScene(scene, _options.Ground, out var bounds);
 
-        var resources = new GpuResources(drawn, scene.Water, DebugGeometryOf(Lighting.DebugView));
+        var resources = new GpuResources(drawn, scene.Water, DebugGeometryOf(Lighting.DebugView), Quality.TerrainQuality);
         var frame = new FrameBuilder(drawn, resources, scene)
         {
             GpuTiming = _options.GpuTiming, Quality = Quality, GpuCulling = Quality.GpuCulling, GpuCullingThreshold = _options.GpuCullingThreshold,

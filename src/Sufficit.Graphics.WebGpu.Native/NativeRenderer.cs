@@ -160,7 +160,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         _recorder?.Clear();
         _executor.Clear();
         var drawn = WebGpuRenderer.DrawnScene(scene, _options.Ground, out var bounds);
-        var resources = new GpuResources(drawn, scene.Water, WebGpuRenderer.DebugGeometryOf(Lighting.DebugView));
+        var resources = new GpuResources(drawn, scene.Water, WebGpuRenderer.DebugGeometryOf(Lighting.DebugView), _options.TerrainQuality);
         var frame = new FrameBuilder(drawn, resources, scene)
         {
             GpuTiming = _options.GpuTiming, Quality = Quality, GpuCulling = GpuCulling, GpuCullingThreshold = _options.GpuCullingThreshold,

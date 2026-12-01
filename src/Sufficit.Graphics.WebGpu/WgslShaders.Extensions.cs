@@ -20,6 +20,23 @@ internal static partial class WgslShaders
         // from the material uniform, so the branch is uniform: call this before any discard.
         fn extSample(slot: u32, uv: vec4f) -> vec4f {
           if (!feature(F_EXTENSION_TEXTURES)) { return vec4f(1.0); }
+          return extUnit(slot, uv);
+        }
+
+        // The extension slots a terrain material uses (MaterialBlock.TerrainSlot): the normal maps of layers 1 to 3 and the
+        // splat. A terrain pipeline has no F_EXTENSION_TEXTURES, so every other slot costs it nothing (C31: on a Mali-G72
+        // the eleven unused lookups were a quarter of the terrain's frame).
+        fn extSampleTerrainNormal(slot: u32, uv: vec4f) -> vec4f {
+          if (!feature(F_EXTENSION_TEXTURES) && !feature(F_TERRAIN_NORMALS)) { return vec4f(1.0); }
+          return extUnit(slot, uv);
+        }
+
+        fn extSampleTerrainSplat(slot: u32, uv: vec4f) -> vec4f {
+          if (!feature(F_EXTENSION_TEXTURES) && !feature(F_TERRAIN)) { return vec4f(1.0); }
+          return extUnit(slot, uv);
+        }
+
+        fn extUnit(slot: u32, uv: vec4f) -> vec4f {
           let unit = i32(m.slots[slot].v.w);
           let p = slotUv(slot, uv);
           switch unit {

@@ -49,6 +49,11 @@ public sealed class NativeRendererOptions
     /// </summary>
     public int LocalShadowTaps { get; set; } = 16;
     /// <summary>
+    /// How much of a layered terrain material is shaded, as <see cref="WebGpuViewOptions.TerrainQuality"/>
+    /// (default <see cref="Sufficit.Graphics.WebGpu.TerrainQuality.High"/>).
+    /// </summary>
+    public TerrainQuality TerrainQuality { get; set; }
+    /// <summary>
     /// Optional GPU memory budget in bytes, as <see cref="WebGpuViewOptions.MemoryBudget"/>: the renderer reports
     /// <see cref="WebGpuDiagnosticCode.MemoryBudgetExceeded"/> once when <see cref="NativeRenderer.Memory"/> goes above it
     /// after a load, an upload or a size change. Null or 0 disables the check.

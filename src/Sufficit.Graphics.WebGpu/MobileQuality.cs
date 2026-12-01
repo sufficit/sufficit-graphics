@@ -56,6 +56,13 @@ public sealed class MobileQuality
     /// cluster edges on surfaces lit by more than four comparable lights (C25 in <c>docs/PLAN-GRAPHICS.md</c>).
     /// </summary>
     public int MaxLightsPerPixel { get; set; } = 8;
+    /// <summary>
+    /// How much of a layered terrain material is shaded (see <see cref="WebGpuViewOptions.TerrainQuality"/>). Default
+    /// <see cref="Sufficit.Graphics.WebGpu.TerrainQuality.Medium"/>: on a Mali-G72 the four layer normal maps cost a full-screen terrain about
+    /// 3.5 ms of a 27 ms frame at 411x650, and without them the layered ground runs at the cost of one texture composed on
+    /// the CPU (C31 in <c>docs/PLAN-GRAPHICS.md</c>).
+    /// </summary>
+    public TerrainQuality TerrainQuality { get; set; } = TerrainQuality.Medium;
     /// <summary>Dynamic resolution on mobile GPUs (null: always the canvas resolution). Default: hold 30 frames per second, down to half the resolution per axis.</summary>
     public DynamicResolution? DynamicResolution { get; set; } = new();
 }

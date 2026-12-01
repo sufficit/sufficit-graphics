@@ -116,7 +116,7 @@ public class LightLimitTests
     {
         var mobile = RenderQualityDecision.Decide(new WebGpuViewOptions(), "arm bifrost", null);
         Assert.Equal(8, mobile.MaxLightsPerPixel);
-        Assert.EndsWith(", 8 lights per pixel", mobile.Summary, StringComparison.Ordinal);
+        Assert.Contains(", 8 lights per pixel", mobile.Summary, StringComparison.Ordinal);
         Assert.Equal(8, FrameBuilder.LightsPerPixel(new SceneLighting(), mobile));
         Assert.Equal(2, FrameBuilder.LightsPerPixel(new SceneLighting { MaxLightsPerPixel = 2 }, mobile));
         Assert.Equal(8, FrameBuilder.LightsPerPixel(new SceneLighting { MaxLightsPerPixel = 9 }, mobile));

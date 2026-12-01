@@ -59,26 +59,28 @@ internal static partial class WgslShaders
           // Each slot has its own UV set and transform. Sample everything before any branch: derivatives need uniform
           // control flow.
           let uvNormal = slotUv(2u, in.uv);
-          // A terrain material (C30) reads the whole texels of slots 0 to 6, 9 and 12 (MaterialBlock.TerrainSlot).
+          // A terrain material (C30) reads the whole texels of slots 0 to 6, 9 and 12 (MaterialBlock.TerrainSlot); its normal
+          // maps (slots 4, 5, 6 and 9) only with F_TERRAIN_NORMALS, and none of the other extension slots (C31).
           let baseSample = textureSample(baseTex, samp, slotUv(0u, in.uv));
           let mrSample = textureSample(mrTex, samp, slotUv(1u, in.uv));
           let normalTexel = textureSample(normalTex, samp, uvNormal);
           let nSample = normalTexel.xyz * 2.0 - 1.0;
           let occTexel = textureSample(occTex, samp, slotUv(3u, in.uv));
           let occSample = occTexel.r;
-          let emTexel = textureSample(emisTex, samp, slotUv(4u, in.uv));
+          var emTexel = vec4f(1.0);
+          if (!feature(F_TERRAIN) || feature(F_TERRAIN_NORMALS)) { emTexel = textureSample(emisTex, samp, slotUv(4u, in.uv)); }
           let emSample = emTexel.rgb;
-          let transmissionTexel = extSample(5u, in.uv);
+          let transmissionTexel = extSampleTerrainNormal(5u, in.uv);
           let transmissionSample = transmissionTexel.r;
-          let thicknessTexel = extSample(6u, in.uv);
+          let thicknessTexel = extSampleTerrainNormal(6u, in.uv);
           let thicknessSample = thicknessTexel.g;
           let specularSample = extSample(7u, in.uv).a;
           let specularColorSample = extSample(8u, in.uv).rgb;
-          let coatTexel = extSample(9u, in.uv);
+          let coatTexel = extSampleTerrainNormal(9u, in.uv);
           let coatSample = coatTexel.r;
           let coatRoughnessSample = extSample(10u, in.uv).g;
           let coatNormalSample = extSample(11u, in.uv).xyz * 2.0 - 1.0;
-          let sheenColorTexel = extSample(12u, in.uv);
+          let sheenColorTexel = extSampleTerrainSplat(12u, in.uv);
           let sheenColorSample = sheenColorTexel.rgb;
           let sheenRoughnessSample = extSample(13u, in.uv).a;
           let glossinessSample = extSample(17u, in.uv).a;
@@ -135,7 +137,7 @@ internal static partial class WgslShaders
           if (feature(F_TERRAIN) && m.terrain[0].x > 0.5) {
             let t = terrainBlend(baseSample, mrSample, normalTexel, occTexel, emTexel, transmissionTexel, thicknessTexel, coatTexel, sheenColorTexel);
             base = vec4f(base.rgb * t.albedo, base.a);
-            n = normalize(tbn * t.normal);
+            if (feature(F_TERRAIN_NORMALS)) { n = normalize(tbn * t.normal); }
             metallic = t.metallic;
             roughness = t.roughness;
           }

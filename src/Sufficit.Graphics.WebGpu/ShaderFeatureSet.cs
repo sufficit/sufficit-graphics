@@ -10,20 +10,30 @@ internal static class ShaderFeatureSet
     internal const ShaderFeatures SceneBits = ShaderFeatures.LocalLights | ShaderFeatures.LocalShadows | ShaderFeatures.ShadowTint
         | ShaderFeatures.DebugViews;
 
-    /// <summary>The features material <paramref name="material"/> needs (the default material needs none).</summary>
-    internal static ShaderFeatures Of(Material? material)
+    /// <summary>
+    /// The features material <paramref name="material"/> needs (the default material needs none). A terrain material never
+    /// takes <see cref="ShaderFeatures.ExtensionTextures"/>: its splat and normal maps are read behind the terrain bits, so
+    /// its pipelines compile no lookup for the extension slots it cannot use (C31), and <paramref name="terrain"/> decides
+    /// which of the terrain bits it gets.
+    /// </summary>
+    internal static ShaderFeatures Of(Material? material, TerrainQuality terrain = TerrainQuality.High)
     {
         if (material is null) return ShaderFeatures.None;
         var features = ShaderFeatures.None;
         if (material.AlphaMode == AlphaMode.Mask) features |= ShaderFeatures.Mask;
-        if (HasExtensionTexture(material)) features |= ShaderFeatures.ExtensionTextures;
+        if (material.Terrain is { } layers)
+        {
+            features |= ShaderFeatures.Terrain;
+            if (terrain == TerrainQuality.High && HasNormalMap(layers)) features |= ShaderFeatures.TerrainNormals;
+            if (terrain != TerrainQuality.Low) features |= ShaderFeatures.TerrainHeight;
+        }
+        else if (HasExtensionTexture(material)) features |= ShaderFeatures.ExtensionTextures;
         if (material.TransmissionFactor != 0) features |= ShaderFeatures.Transmission;
         if (material.DiffuseTransmissionFactor > 0) features |= ShaderFeatures.DiffuseTransmission;
         if (material.ClearcoatFactor != 0) features |= ShaderFeatures.Clearcoat;
         if (material.SheenColorFactor != System.Numerics.Vector3.Zero) features |= ShaderFeatures.Sheen;
         if (material.IridescenceFactor != 0) features |= ShaderFeatures.Iridescence;
         if (material.AnisotropyStrength > 0) features |= ShaderFeatures.Anisotropy;
-        if (material.Terrain is not null) features |= ShaderFeatures.Terrain;
         return features;
     }
 
@@ -54,6 +64,14 @@ internal static class ShaderFeatureSet
             if ((kind == LightKind.Spot ? budget.Spots : budget.Points) > 0) return features | ShaderFeatures.LocalShadows;
         }
         return features;
+    }
+
+    private static bool HasNormalMap(TerrainLayers terrain)
+    {
+        var count = Math.Min(terrain.Layers.Count, TerrainLayers.MaxLayers);
+        for (var layer = 0; layer < count; layer++)
+            if (terrain.Layers[layer].Normal is { } reference && !reference.Texture.Image.Data.IsEmpty) return true;
+        return false;
     }
 
     private static bool HasExtensionTexture(Material material)

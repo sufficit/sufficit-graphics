@@ -51,7 +51,7 @@ public sealed class WebGpuViewOptions
     public DeviceClass DeviceClass { get; set; }
     /// <summary>
     /// On a mobile GPU these values replace <see cref="SampleCount"/>, <see cref="ShadowMapSize"/>, <see cref="MaxPixelRatio"/>,
-    /// <see cref="HalfPrecision"/>, <see cref="LocalShadowTaps"/> and <see cref="DynamicResolution"/>, and set the shadow cascades,
+    /// <see cref="HalfPrecision"/>, <see cref="LocalShadowTaps"/>, <see cref="TerrainQuality"/> and <see cref="DynamicResolution"/>, and set the shadow cascades,
     /// bloom levels, local shadow budgets and map sizes, the lights per pixel and what <see cref="AmbientOcclusionQuality.Automatic"/> means. Null uses this object's values on every device.
     /// </summary>
     public MobileQuality? Mobile { get; set; } = new();
@@ -67,6 +67,12 @@ public sealed class WebGpuViewOptions
     /// <see cref="MobileQuality.LocalShadowTaps"/> applies instead.
     /// </summary>
     public int LocalShadowTaps { get; set; } = 16;
+    /// <summary>
+    /// How much of a layered terrain material (<see cref="Sufficit.Graphics.Assets.Material.Terrain"/>) is shaded: the default,
+    /// <see cref="Sufficit.Graphics.WebGpu.TerrainQuality.High"/>, keeps the layers' normal maps and height blending. On mobile GPUs
+    /// <see cref="MobileQuality.TerrainQuality"/> applies instead. Fixed for the renderer's lifetime.
+    /// </summary>
+    public TerrainQuality TerrainQuality { get; set; }
     /// <summary>Dynamic resolution on desktop-class GPUs (null, the default: always the canvas resolution). See <see cref="Sufficit.Graphics.WebGpu.DynamicResolution"/>.</summary>
     public DynamicResolution? DynamicResolution { get; set; }
 

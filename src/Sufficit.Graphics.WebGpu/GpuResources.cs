@@ -16,9 +16,13 @@ internal sealed partial class GpuResources
     private readonly List<Material?> _materialSources = [];
     private readonly int _defaultMaterial;
 
-    internal GpuResources(Scene scene, IReadOnlyList<Effects.WaterSurface>? water = null, DebugGeometry geometry = DebugGeometry.None)
+    /// <summary>The renderer's terrain quality (C31): which textures and shader features a terrain material gets.</summary>
+    internal TerrainQuality Terrain { get; }
+
+    internal GpuResources(Scene scene, IReadOnlyList<Effects.WaterSurface>? water = null, DebugGeometry geometry = DebugGeometry.None,
+        TerrainQuality terrain = TerrainQuality.High)
     {
-        Geometry = geometry;
+        (Geometry, Terrain) = (geometry, terrain);
         _defaultMaterial = AddMaterial(null);
         foreach (var node in scene.Traverse())
         {
@@ -102,7 +106,7 @@ internal sealed partial class GpuResources
     {
         // Transmissive materials draw after the opaque scene is copied, like blended ones (no depth writes).
         var key = (material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0, !(material?.DoubleSided ?? false),
-            VertexStreams.Topology(topology), material?.AlphaMode == AlphaMode.Mask, ShaderFeatureSet.Of(material));
+            VertexStreams.Topology(topology), material?.AlphaMode == AlphaMode.Mask, ShaderFeatureSet.Of(material, Terrain));
         if (_pipelineIds.TryGetValue(key, out var id)) return id;
         _pipelineIds[key] = Pipelines.Count;
         Pipelines.Add(new PipelineKey(key.Item1, key.Item2, key.Item3, key.Item4, key.Item5));
@@ -130,7 +134,7 @@ internal sealed partial class GpuResources
     {
         var textures = new int[TextureBindings];
         FillTextureIds(material, textures);
-        Materials.Add(new MaterialUpload(MaterialBlock.Build(material), textures));
+        Materials.Add(new MaterialUpload(MaterialBlock.Build(material, Terrain), textures));
         _materialSources.Add(material);
         return Materials.Count - 1;
     }
@@ -144,13 +148,13 @@ internal sealed partial class GpuResources
         ids.Fill(-1);
         if (material is null) return;
         for (var slot = 0; slot < MaterialBlock.CoreSlots; slot++)
-            if (MaterialBlock.Slot(material, slot) is { } reference && !reference.Texture.Image.Data.IsEmpty)
+            if (MaterialBlock.Slot(material, slot, Terrain) is { } reference && !reference.Texture.Image.Data.IsEmpty)
                 ids[slot] = TextureId(reference.Texture, MaterialBlock.CoreSrgb(material, slot));
         var scratch = MaterialBlock.Scratch.Get();
         var (unitSlot, unitNeed) = (scratch.UnitSlot, scratch.UnitNeed);
-        var units = MaterialBlock.AssignUnits(material, scratch.SlotUnit, unitSlot, unitNeed);
+        var units = MaterialBlock.AssignUnits(material, scratch.SlotUnit, unitSlot, unitNeed, Terrain);
         for (var u = 0; u < units; u++)
-            ids[MaterialBlock.CoreSlots + u] = TextureId(MaterialBlock.Slot(material, unitSlot[u])!.Texture, unitNeed[u] == 1);
+            ids[MaterialBlock.CoreSlots + u] = TextureId(MaterialBlock.Slot(material, unitSlot[u], Terrain)!.Texture, unitNeed[u] == 1);
     }
 
     private int TextureId(Texture texture, bool srgb)

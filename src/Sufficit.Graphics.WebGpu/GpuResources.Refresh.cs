@@ -26,7 +26,7 @@ internal sealed partial class GpuResources
         {
             if (_materialSources[id] is not { } material) continue;
             block.Clear();
-            MaterialBlock.Write(material, block);
+            MaterialBlock.Write(material, block, Terrain);
             var upload = Materials[id];
             var same = MemoryMarshal.AsBytes(block).SequenceEqual(upload.Uniform);
             FillTextureIds(material, textures);

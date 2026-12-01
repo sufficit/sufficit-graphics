@@ -1363,6 +1363,75 @@ Published as a separate MIT repository so it can be shared publicly.
     still bind white textures and are sampled. Layer textures' rotations do not turn the derivative tangent frame (it follows
     layer 2's UV), and the albedo maps share one sampler. On a phone the terrain path costs about twice the composed texture's
     opaque time; a mobile option that drops the normal maps or uses fewer layers was not measured.
+- [x] C31. Mobile profile for the layered terrain material (2026-12-01). C30 left the layered terrain at about twice the
+  cost of a composed texture on the phone. Same phone and method as C21 to C30 (Galaxy A51, Mali-G72 MP3 "arm bifrost",
+  Chrome, CDP over `adb`, `demo=terrain` at 411x650 fixed with `dynres=0&dpr=1`, three samples per variant, variants
+  interleaved; the phone throttles as it warms, so figures are from its hot, steady state, where the output pass reads
+  2.4 to 2.6 ms against 1.6 to 1.8 ms cold).
+  - Where the cost was (WGSL hot reload, `shaders=<url>`, edited copies of the exported scene module; anisotropy through a
+    patched copy of the executor). GPU ms per frame, baseline 34 to 38 ms (20 to 30 fps), composed 23.1 to 23.4 ms (42 fps):
+
+    | Experiment | GPU ms | What it buys |
+    |---|---|---|
+    | Sampler anisotropy 1, 2, 4 instead of 8 | 34.5 to 36.2, 34.5 to 38.0, 30.3 to 33.8 | nothing measurable: not the cost |
+    | The eleven extension slots a terrain cannot use read 1 without their unit lookup | 28.0 to 28.3 | 7 to 9 ms, lossless |
+    | The same, and the terrain's four extension slots sample their unit directly (no `switch`) | 27.0 to 27.7 | another 0.5 ms; not taken (the unit is material data) |
+    | The same, without normal maps (four samples and the normal blend) | 23.8 to 24.4 | 3.5 ms |
+    | The same, without height blending | 26.2 to 26.6 | 1 ms |
+    | The same, two layers instead of four | 24.1 to 24.6 | 3 ms, but another ground: not a quality level |
+    | The same, mip bias +1 on every sample | 26.7 to 26.9 | 0.7 ms for a blurrier ground: not taken |
+
+    The largest cost was not the layers: a terrain material has extension textures (its splat and three normal maps), so
+    its pipelines kept `F_EXTENSION_TEXTURES` and compiled the unit `switch` (five `textureSample` branches and a UV
+    transform) for all fifteen extension slots, eleven of which a terrain can never use (C21's rule: a Mali sizes and
+    schedules a shader for its largest path).
+  - Changes, all in C#. (1) Lossless, every device: a terrain material no longer takes `ShaderFeatures.ExtensionTextures`;
+    its splat is read by `extSampleTerrainSplat` (behind `F_TERRAIN`) and the normal maps of layers 1 to 3 by
+    `extSampleTerrainNormal`, so the other eleven slots compile to the constant 1 they always read. (2) `TerrainQuality`,
+    decided at creation by `RenderQualityDecision` like the rest of `RenderQuality`: `WebGpuViewOptions.TerrainQuality`
+    (default `High`), `MobileQuality.TerrainQuality` (default `Medium`), `NativeRendererOptions.TerrainQuality`,
+    `RenderQuality.TerrainQuality` and `, terrain medium` in its summary. `High`: normal maps and height blending.
+    `Medium`: the layers' normal maps are neither uploaded nor sampled (geometric normal, each layer's plain roughness; the
+    roughness multiplier in the normal map's alpha is lost). `Low`: `Medium` with the splat weights mixed linearly.
+    Implemented with feature bits (`ShaderFeatures.TerrainNormals`, set at `High` when a layer has a normal map, guards
+    the sample of core slot 4, the three extension samples, the normal blend and the roughness multiplier;
+    `TerrainHeight`, set above `Low`, guards the height blend) and with the material block (`MaterialBlock.Write` takes the
+    quality: empty normal slots and normal scales of 0 below `High`, a height depth of 0 at `Low`), so reflection
+    pipelines, which keep every bit, shade the same thing. `GpuResources` carries the quality (its pipeline keys, material
+    blocks and texture list). No executor, packet or capture change; WGSL composed from parts as before.
+    Viewer `terrainq=high|medium|low`, CLI `render demo:terrain --terrain medium`.
+  - Phone, `main` (`a2c00cd`) against C31, hot steady state, GPU ms per frame and fps:
+
+    | Variant | `main` | C31 |
+    |---|---|---|
+    | layered, `High` (all of C30) | 34 to 38 ms, 20 to 30 fps | 26.0 to 27.5 ms, 34 to 36 fps |
+    | layered, `Medium` (the mobile default) | | 24.0 to 26.2 ms, 38 to 40 fps |
+    | layered, `Low` | | 23.5 to 25.0 ms, 38 to 40 fps |
+    | composed on the CPU | 22.9 to 23.5 ms, 42 fps | 22.4 to 23.7 ms, 41 to 43 fps |
+
+    On the cold phone (first minute) `High` read 16.5 to 17.6 ms and 50 to 56 fps, against 21.4 to 22.5 ms and 40 to 44
+    fps for `main`. The mobile default is now within about 1.5 ms of the composed ground, with a fifteenth of its texture
+    memory.
+  - Memory (`TerrainQualityTests`, the estimator, the demo's four chunks): 704 KiB at `High`, 363 KiB at `Medium` (four
+    shared base colour maps and four splats), 5461 KiB composed.
+  - Desktop: unchanged byte for byte. `sufficit-graphics render demo:terrain` at 640x440 and 1280x720, layered and composed,
+    writes the same PNG with `a2c00cd` and C31 (`cmp`); GPU time unchanged there (opaque 2.0 to 2.5 ms at 1280x720 on the
+    RDNA 2, where the unused lookups cost nothing measurable). `--terrain medium` differs from `High` by a mean of 0.26
+    levels (0.02% of the pixels by more than 24) in that view: slightly flatter fine relief on the rock; `low` by 0.52 (0.66%):
+    softer borders between layers. Visual regression 18 of 18 at a mean difference of 0.00; `PacketGoldenTests` unchanged.
+  - Evidence: `TerrainQualityTests` (feature bits per level and for a terrain without normal maps, other materials
+    untouched; the guards in the four scene module variants; slots, units, normal scales, height depth and the textures
+    uploaded per level: 9, 5, 5; memory; the decision per device class and its overrides; reduced levels allocate 0 bytes per
+    frame), `TerrainMaterialTests` (a terrain never has `ExtensionTextures`), `NativeTerrainQualityTests` on RADV (a terrain
+    with tilted normal maps at `Medium` is byte for byte the same terrain without normal maps at `High`, and at `Low` the
+    one without height blending either, while those parts change the image by 4.3 and 77 levels; the demo draws at
+    `Medium` and `Low` with the 4-tap module without diagnostics). Unit tier 1167 passed in Debug and Release
+    (`FrameAllocationTests`, `TestCategoryTests`, `SourceLayoutTests` included); Gpu tier 55 passed and 8 skipped (samples,
+    Blender, RenderDoc) in Debug and Release on RADV.
+  - Limitations: the quality is fixed for the renderer's lifetime. At `Medium` a layer that relied on its normal map's
+    alpha for roughness variation is uniformly rough. Unused layers of a material still bind white textures and are
+    sampled (four base colour samples whatever the layer count). The worker host takes the same options and modules but
+    was not run on the phone.
 
 ## Evidence (2026-11-28)
 

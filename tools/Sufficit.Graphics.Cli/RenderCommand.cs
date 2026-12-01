@@ -14,7 +14,7 @@ using Sufficit.Graphics.WebGpu.Native.Ktx2;
 /// </summary>
 internal static class RenderCommand
 {
-    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass|demo:terrain [--composed 1]> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
+    internal const string Usage = "render <model|demo:forest|demo:night|demo:lake|demo:glass|demo:terrain [--composed 1] [--terrain high|medium|low]> <output.png> [--width 640] [--height 440] [--preset fidelity] [--radius r --fov deg --elev deg --azim deg "
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces|acesgamma22] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
         + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--debug <DebugView>] [--compare golden.png] "
         + "[--sky noon|morning|sunset|dusk|night|<hours> [--lat deg] [--day n] [--haze h] [--moonphase p] [--stars s] [--adapt 0] [--skybg 0]] "
@@ -37,6 +37,8 @@ internal static class RenderCommand
         {
             Ground = !fidelity, SampleCount = (int)(Number("samples") ?? 4),
             // --timing: GPU time per pass; --capture: a RenderDoc capture of the frame (labels on, so passes and objects are named).
+            // --terrain high|medium|low: how much of a layered terrain material is shaded (TerrainQuality, C31).
+            TerrainQuality = Enum.TryParse<TerrainQuality>(options.GetValueOrDefault("terrain"), true, out var terrain) ? terrain : TerrainQuality.High,
             GpuTiming = options.ContainsKey("timing"), Labels = options.ContainsKey("capture"), RenderDocLibrary = options.GetValueOrDefault("renderdoc")
         }.UseKtx2()))
         {

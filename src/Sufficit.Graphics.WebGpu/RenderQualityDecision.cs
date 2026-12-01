@@ -34,6 +34,7 @@ internal static class RenderQualityDecision
                 LocalShadowTaps = WgslShaders.LocalShadowTaps(m.LocalShadowTaps),
                 MaxLightsPerPixel = Math.Clamp(m.MaxLightsPerPixel, 0, LightClusters.MaxPerCluster),
                 GpuCulling = culling,
+                TerrainQuality = m.TerrainQuality,
             };
         return new RenderQuality(mobileClass ? DeviceClass.Mobile : DeviceClass.Desktop, options.SampleCount == 1 ? 1 : 4, options.ShadowMapSize,
             CascadeShadows.MaxCascades, DesktopBloomMips, options.MaxPixelRatio,
@@ -41,6 +42,7 @@ internal static class RenderQualityDecision
         {
             LocalShadowTaps = WgslShaders.LocalShadowTaps(options.LocalShadowTaps),
             GpuCulling = culling,
+            TerrainQuality = options.TerrainQuality,
         };
     }
 

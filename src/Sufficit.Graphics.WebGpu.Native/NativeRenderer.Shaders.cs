@@ -13,7 +13,7 @@ public sealed partial class NativeRenderer
 
     /// <summary>The quality in use: device class, MSAA, shadow map size and what automatic ambient occlusion means (see <see cref="RenderQuality"/>).</summary>
     public RenderQuality Quality => RenderQualityDecision.Native(Adapter, _options.SampleCount, _options.ShadowMapSize, HalfPrecision, GpuCulling)
-        with { LocalShadowTaps = WgslShaders.LocalShadowTaps(_options.LocalShadowTaps) };
+        with { LocalShadowTaps = WgslShaders.LocalShadowTaps(_options.LocalShadowTaps), TerrainQuality = _options.TerrainQuality };
 
     /// <summary>
     /// Development aid: replaces the WGSL modules the executor compiles (by <see cref="WgslSources.Names"/>; modules left out

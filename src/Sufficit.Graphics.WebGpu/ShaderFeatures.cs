@@ -36,6 +36,13 @@ internal enum ShaderFeatures : uint
     Anisotropy = 1 << 8,
     /// <summary>A layered terrain material (<see cref="Material.Terrain"/>, C30): the layer blend.</summary>
     Terrain = 1 << 9,
+    /// <summary>
+    /// A terrain material whose layers have normal maps, at <see cref="TerrainQuality.High"/> (C31): the normal map samples
+    /// (core slot 4 and the extension slots of layers 1 to 3) and the normal blend.
+    /// </summary>
+    TerrainNormals = 1 << 10,
+    /// <summary>A terrain material above <see cref="TerrainQuality.Low"/> (C31): height blending of the layers.</summary>
+    TerrainHeight = 1 << 11,
     /// <summary>Scene: visible point or spot lights (the clustered light loop).</summary>
     LocalLights = 1 << 16,
     /// <summary>Scene: spot or point-light shadow maps are resident.</summary>

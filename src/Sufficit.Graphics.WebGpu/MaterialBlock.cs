@@ -21,15 +21,18 @@ internal static partial class MaterialBlock
     internal const int TerrainTable = SlotTable + SlotCount * 8;
     internal const int Floats = TerrainTable + 36;
 
-    internal static byte[] Build(Material? material)
+    internal static byte[] Build(Material? material, TerrainQuality quality = TerrainQuality.High)
     {
         var data = new float[Floats];
-        Write(material ?? new Material { BaseColorFactor = new(.8f, .8f, .8f, 1), MetallicFactor = 0, RoughnessFactor = .8f }, data);
+        Write(material ?? new Material { BaseColorFactor = new(.8f, .8f, .8f, 1), MetallicFactor = 0, RoughnessFactor = .8f }, data, quality);
         return MemoryMarshal.AsBytes(data.AsSpan()).ToArray();
     }
 
-    /// <summary>Writes the uniform of <paramref name="m"/> into <paramref name="data"/> (<see cref="Floats"/> values).</summary>
-    internal static void Write(Material m, Span<float> data)
+    /// <summary>
+    /// Writes the uniform of <paramref name="m"/> into <paramref name="data"/> (<see cref="Floats"/> values);
+    /// <paramref name="quality"/> is the renderer's terrain quality (C31).
+    /// </summary>
+    internal static void Write(Material m, Span<float> data, TerrainQuality quality = TerrainQuality.High)
     {
         Set(data, 0, m.BaseColorFactor);
         Set(data, 4, new Vector4(m.EmissiveFactor * m.EmissiveStrength, 0));
@@ -47,14 +50,14 @@ internal static partial class MaterialBlock
         Set(data, 48, new Vector4(m.IridescenceFactor, m.IridescenceIor, m.IridescenceThicknessMinimum, m.IridescenceThicknessMaximum));
         Set(data, 52, new Vector4(m.DiffuseTransmissionColorFactor, Math.Clamp(m.DiffuseTransmissionFactor, 0, 1)));
         var scratch = Scratch.Get();
-        AssignUnits(m, scratch.SlotUnit, scratch.UnitSlot, scratch.UnitNeed);
+        AssignUnits(m, scratch.SlotUnit, scratch.UnitSlot, scratch.UnitNeed, quality);
         var slotUnit = scratch.SlotUnit;
         for (var slot = 0; slot < SlotCount; slot++)
         {
-            var reference = Slot(m, slot);
+            var reference = Slot(m, slot, quality);
             WriteSlot(data, slot, reference, slot < CoreSlots ? Has(reference) : slotUnit[slot], TerrainScale(m, slot));
         }
-        if (m.Terrain is { } terrain) WriteTerrain(terrain, data);
+        if (m.Terrain is { } terrain) WriteTerrain(terrain, data, quality);
         else data.Slice(TerrainTable, 36).Clear();
     }
 
@@ -66,15 +69,17 @@ internal static partial class MaterialBlock
     /// The terrain words: [0] layer count, height-blend depth, 1 with a splat, bit mask of layers with a base colour map;
     /// then per layer two vec4: colour and roughness; metallic, normal scale (0 without a normal map), height scale and
     /// offset. The core "has" flags of a terrain material stay zero, so the standard paths leave the layers' texels alone.
+    /// Below <see cref="TerrainQuality.High"/> every normal scale is 0, and at <see cref="TerrainQuality.Low"/> the depth too,
+    /// so pipelines that keep every feature bit (reflections) shade what the terrain pipelines do.
     /// </summary>
-    private static void WriteTerrain(TerrainLayers terrain, Span<float> data)
+    private static void WriteTerrain(TerrainLayers terrain, Span<float> data, TerrainQuality quality)
     {
         Set(data, 24, Vector4.Zero);
         Set(data, 28, new Vector4(0, data[29], data[30], 0));
         var count = Math.Min(terrain.Layers.Count, TerrainLayers.MaxLayers);
         var albedo = 0;
         for (var i = 0; i < count; i++) if (Has(terrain.Layers[i].BaseColor) > 0) albedo |= 1 << i;
-        Set(data, TerrainTable, new Vector4(count, Math.Max(0, terrain.HeightBlend), Has(terrain.Splat), albedo));
+        Set(data, TerrainTable, new Vector4(count, quality == TerrainQuality.Low ? 0 : Math.Max(0, terrain.HeightBlend), Has(terrain.Splat), albedo));
         for (var i = 0; i < TerrainLayers.MaxLayers; i++)
         {
             var row = TerrainTable + 4 + i * 8;
@@ -85,7 +90,7 @@ internal static partial class MaterialBlock
             }
             var layer = terrain.Layers[i];
             Set(data, row, new Vector4(layer.Color, Math.Clamp(layer.Roughness, 0, 1)));
-            Set(data, row + 4, new Vector4(Math.Clamp(layer.Metallic, 0, 1), Has(layer.Normal) * (layer.Normal?.Scale ?? 1), layer.HeightScale, layer.HeightOffset));
+            Set(data, row + 4, new Vector4(Math.Clamp(layer.Metallic, 0, 1), quality == TerrainQuality.High ? Has(layer.Normal) * (layer.Normal?.Scale ?? 1) : 0, layer.HeightScale, layer.HeightOffset));
         }
     }
 
