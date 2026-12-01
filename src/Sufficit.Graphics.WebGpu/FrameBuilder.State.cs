@@ -55,6 +55,15 @@ internal sealed partial class FrameBuilder
     /// </summary>
     internal ShadowPassCounts ShadowPasses => new(_shadowPasses.RenderedPasses, _shadowPasses.CachedPasses);
 
+    /// <summary>Cascade passes of the last frame that wait for their turn although their casters changed (<see cref="RenderQuality.ShadowCascadeInterval"/>).</summary>
+    internal int DeferredShadowPasses => _shadowPasses.DeferredPasses;
+
+    /// <summary>The shadow map cache (for tests).</summary>
+    internal ShadowCache CascadeCache => _shadowPasses.Cache;
+
+    /// <summary>The cascade setup of the last frame: the view slices' bounding spheres (for tests).</summary>
+    internal ShadowSetup CascadeSlices { get; private set; }
+
     /// <summary>Clusters of the last frame (for tests and diagnostics).</summary>
     internal LightClusters Clusters => _lights.Clusters;
 

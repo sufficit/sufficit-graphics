@@ -28,6 +28,7 @@ internal sealed partial class GpuResources
         {
             if (node.Mesh is not { } mesh) continue;
             foreach (var primitive in mesh.Primitives) Include(primitive);
+            IncludeShadowMesh(node);
         }
         foreach (var surface in water ?? [])
         {
@@ -56,6 +57,32 @@ internal sealed partial class GpuResources
         _meshIds[primitive] = Meshes.Count;
         Meshes.Add(primitive);
         AddMorphTargets(primitive);
+    }
+
+    /// <summary>
+    /// Registers the geometry of a node's shadow proxy (<see cref="Node.ShadowMesh"/>): meshes only, since shadow passes
+    /// draw with the pipelines and materials of the parts they stand for.
+    /// </summary>
+    internal void IncludeShadowMesh(Node node)
+    {
+        if (node.ShadowMesh is not { } proxy) return;
+        foreach (var primitive in proxy.Primitives)
+        {
+            if (primitive.VertexCount == 0 || _meshIds.ContainsKey(primitive)) continue;
+            _meshIds[primitive] = Meshes.Count;
+            Meshes.Add(primitive);
+        }
+    }
+
+    /// <summary>
+    /// The mesh that casts the shadow of primitive <paramref name="index"/> of <paramref name="node"/>'s mesh: its own, the
+    /// proxy's primitive of the same index, or -1 when the proxy has none (the primitive then casts nothing). Morphed and
+    /// alpha-masked primitives keep their own geometry.
+    /// </summary>
+    internal int ShadowMeshId(Node node, MeshPrimitive primitive, int index)
+    {
+        if (node.ShadowMesh is not { } proxy || primitive.Targets.Count > 0 || primitive.Material?.AlphaMode == AlphaMode.Mask) return MeshId(primitive);
+        return index < proxy.Primitives.Count && _meshIds.TryGetValue(proxy.Primitives[index], out var id) ? id : -1;
     }
 
     private void IncludeMaterial(Material? material, PrimitiveTopology topology)

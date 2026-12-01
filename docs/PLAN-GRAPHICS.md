@@ -1432,6 +1432,112 @@ Published as a separate MIT repository so it can be shared publicly.
     alpha for roughness variation is uniformly rough. Unused layers of a material still bind white textures and are
     sampled (four base colour samples whatever the layer count). The worker host takes the same options and modules but
     was not run on the phone.
+- [x] C32. Shadow cost with animated casters (2026-12-01). Shadow map caching (C25) stops helping when a caster, the camera
+  or the sun moves every frame. Same phone and method as C28 (Galaxy A51, Mali-G72 MP3, Chrome, CDP over `adb`, 411x650
+  fixed with `dynres=0&dpr=1`, AOT publish, ten status samples a second apart per variant, variants interleaved, the phone
+  hot and steady: output pass 2.4 to 2.7 ms); desktop AMD RDNA 2 integrated at 1280x720, headless Chrome uncapped, 24 to 30
+  status samples per variant (a single sample no longer means anything once cascades take turns).
+  - What the phone's numbers meant. C27 to C29 read "cascade shadow 15 ms x2" for the 500-character crowd and blamed the
+    cascades. With `shadows=0` the same frame costs 39.0 ms against 43.4 ms, and the missing 20 ms reappear in the opaque
+    pass (31.9 ms instead of 12.2): on this tiler the first pass of a frame carries the frame's vertex and binning work in
+    its timestamp. What every cascade pass together really costs there, by switching shadows off: crowd of 500 seen from
+    afar 4.3 of 43.4 ms; the same crowd from inside (`radius=14`, full meshes within 30 m) about 34 of 72 ms; meadow of
+    50,000 clumps in the wind 1.0 of 19.6 ms; the forest under a sun moving 3 degrees a second 3.0 of 21.5 ms (its frame
+    rate, 34 to 38 against 45 to 46 with a still sun, is lost to the sky generation in C# and the environment prefilter,
+    not to the cascades). So on the phone only the near crowd had much to gain; the desktop, where passes are timed one by
+    one, shows the rest.
+  - Five changes, all in C#, no executor, packet or WGSL change (`PacketGoldenTests` unchanged):
+    1. Far cascades take turns: `ShadowCascadeInterval` n (`WebGpuViewOptions`, default 1; `MobileQuality`, default 2;
+       `NativeRendererOptions`, default 1; `RenderQuality`). While what it shows keeps changing, cascade 1 is redrawn every
+       n frames, cascade 2 every 2n, cascade 3 every 4n (at most every 8), layer c when frame + c is a multiple of its
+       interval, so two far cascades never share a frame. `ShadowCache.Resolve` answers `Draw`, `Same` or `Stale`; a stale
+       cascade sends no draws and the frame (globals, pass matrix, tint layer) uses the projection and texel size the layer
+       was drawn with (`ShadowCache.Drawn`). It then owes a redraw, which it gets on its next turn even if everything has
+       stopped. A cascade that waits is fitted 12.5% larger (`CascadeShadows.Margin`), and one whose stored projection no
+       longer covers the view slice's bounding sphere (`ShadowCache.Covers`: a camera cut, a fast turn) is redrawn at once.
+       The first cascade, with the shadows next to the camera, is never deferred: no popping near the viewer.
+    2. The cascades follow the light in steps: `ShadowLightStep` degrees (browser 0.05, mobile 0.1, native 0 so an
+       offscreen render never depends on earlier frames). `CascadeShadows.Hold` keeps the direction the cascades were
+       fitted to until the light has turned past the step (measured by the sine of the angle: a dot product cannot resolve
+       hundredths of a degree in single precision); shading always uses the light's own direction, and a still light gives
+       the exact image. At 0.05 degrees the shadow of a 10 m mast moves under 2 cm per step at 45 degrees of elevation.
+    3. A limit for animated casters: `DynamicShadowDistance` metres (desktop 0, mobile 30). Skinned, morphed and
+       wind-swayed casters whose bounds are centred farther than that from the camera are left out of every shadow pass
+       (`DrawBatcher.LimitAnimatedCasters`; for GPU-culled sets that sway, the reach of their shadow list). Static casters
+       are not limited: their maps are cached.
+    4. `NodeInstances.ShadowDistance` (scene content): instances farther than that cast no shadow, on the CPU path
+       (`DrawItem.ShadowFar`) and on the GPU path (the set entry's shadow reach, the smaller of the lighting's, the node's
+       and the animated limit).
+    5. `Node.ShadowMesh` (scene content; `SkinnedCrowd.ShadowMesh`): a simpler mesh casts the node's shadows, primitive k
+       standing for primitive k of the mesh (a missing one casts nothing; morphed and alpha-masked primitives keep their
+       own geometry). Only the mesh id of the shadow draws changes (`GpuResources.ShadowMeshId`, `DrawItem.ShadowMesh`);
+       slots, palettes and the main draws stay. The crowd demo casts with its 538-vertex level instead of the 2,151-vertex
+       one (`shadowlod=0` turns that off).
+    Not done, with the reason: a static/dynamic split of the depth maps (a second array and a per-frame copy per layer, new
+    code in three executors, and on a tiler the copy is a full pass: not among the cheapest); per-cascade caster culling by
+    projected size (a 1.8 m character or a 0.4 m grass clump is 4 texels or more in the mobile far cascade, so nothing in
+    these scenes would be dropped); per-cascade lists for GPU-culled sets (more regions and executor code; the shadow
+    reach above gives most of it).
+  - Desktop, GPU ms per frame (mean) and frames per second, `main` behaviour (`cascadeinterval=1&lightstep=0&dynshadow=0`,
+    `shadowlod=0`) against each knob:
+
+    | Scene | Before | With | What it buys |
+    |---|---|---|---|
+    | crowd of 500 from afar (every character already on the simple mesh) | 7.37 ms, cascades 1.00 ms, 121 to 126 fps | defaults: 7.34 ms; `cascadeinterval=2`: 6.92 ms, cascades 0.50 ms, 129 to 137 fps | nothing by default; 0.45 ms opt-in |
+    | crowd of 500 from inside (`radius=14`) | 13.53 ms, cascades 4.54 ms, 55 to 66 fps | defaults (shadow mesh): 11.02 ms, cascades 1.92 ms, 64 to 84 fps; with `cascadeinterval=2`: 9.88 ms, cascades 0.63 ms, 72 to 95 fps | 2.5 ms by default, 3.6 ms with turns |
+    | meadow, 1M clumps, `wind=5` | 23.22 ms, cascades 7.52 ms, 38 to 43 fps | defaults: unchanged; `cascadeinterval=2`: 20.28 ms, cascades 4.84 ms, 46 to 49 fps; `cascadeinterval=4`: 19.45 ms, 48 to 50 fps; `grassshadow=25`: 18.1 ms, cascades 2.6 ms, 54 fps; `dynshadow=30`: 18.2 ms, 50 fps; `cascadeinterval=2&dynshadow=30`: 16.4 ms, 52 fps (the last three single samples) | nothing by default; up to 6.8 ms opt-in |
+    | forest of 2,000, `sky=9&daycycle=120` (3 degrees a second) | 9.47 ms, cascades 0.80 ms, 3.0 maps drawn per frame | default step 0.05: 9.42 ms, cascades 0.44 ms, 1.1 maps per frame; 0.1: 8.81 ms, 0.3 maps; 0.25: 8.57 ms, 0.2 maps (still sun: 8.45 ms) | 0.4 ms by default in this time-lapse; at a game's 0.25 degrees a second the cascades are redrawn 5 times a second instead of every frame |
+
+    Desktop defaults stay conservative: turns and the animated limit are off, the light step is too small to see, and the
+    crowd's shadow mesh is the demo's choice. Frame rates there are bounded by C# in these scenes (the non-AOT build:
+    C# 3 to 9 ms), so the GPU column is the measure.
+  - Phone, GPU ms per frame (mean of ten samples) and frames per second, before against the mobile defaults (turns every 2
+    frames, step 0.1, animated casters within 30 m, the crowd's shadow mesh), two rounds:
+
+    | Scene | Before | After | Shadows off (the bound) |
+    |---|---|---|---|
+    | `demo=crowd&count=500` | 44.6 to 44.8 ms, 18 to 22 fps | 39.6 and 41.9 ms (38.7 without one stalled sample), 18 to 26 fps | 39.0 ms, 22 to 26 fps |
+    | `demo=crowd&count=500&radius=14` | 71.7 ms (78.4 in the diagnostic round), 12 to 14 fps | 43.1 ms, 17 to 24 fps | about 38 ms, up to 27 fps |
+    | `demo=meadow&count=50000&wind=5` | 19.6 to 19.9 ms, 46 to 49 fps | 19.1 to 19.5 ms, 47 to 49 fps | 18.6 ms, 49 to 51 fps |
+    | `demo=forest&count=20&sky=9&daycycle=120` | 21.5 to 22.6 ms, 31 to 39 fps | 20.4 to 20.9 ms, 32 to 39 fps (0.7 to 0.9 maps drawn per frame instead of 2) | 18.5 ms, 36 to 44 fps |
+
+    One knob at a time on the far crowd (before 44.6 to 51.2 ms in that round): the shadow mesh alone 46.3 ms (every
+    character is past 30 m there and already on the simple mesh), turns alone 43.2 ms, the animated limit alone 38.7 ms
+    and 24 to 26 fps (every character is past 30 m: the whole of what shadows cost in that view). From inside the crowd the
+    shadow mesh is the gain: 78.4 ms without it, 46.1 ms with it and nothing else. The frame rate of the far crowd is
+    bounded by the main pass (500 skinned characters) and by C# (12 to 14 ms per frame), which these changes do not touch.
+  - Correctness. `NativeShadowUpdateTests` on RADV: ten frames of a walker next to the camera, columns out to 60 m and an
+    orbiting camera with turns every 2 frames differ from the exact renderer by a mean of 0.004 to 0.006 levels with no pixel
+    off by more than 24, while 19 passes are drawn instead of 30; a light held 0.3 degrees inside a 0.5 degree step draws no
+    pass and differs by 0.05 levels, and past the step the image is byte for byte the exact one; a 12 x 6 sphere casting
+    for a 48 x 24 one differs by 0.02 levels. Phone captures of the far crowd, before and after: at 30 m and more the
+    characters' shadows are a few pixels and are gone with the animated limit, the one visible difference of the mobile
+    defaults; `MobileQuality.DynamicShadowDistance = 0` keeps them for about 5 ms a frame in that view.
+  - Evidence: `ShadowUpdateTests` (far cascades take turns over 16 frames with moving casters: 16, 8 and 4 redraws, never
+    two far cascades in one frame, each waiting cascade redrawn once after everything stops; a waiting cascade's pass and
+    globals matrices are the ones it was drawn with and still cover the slice under an orbiting camera; a camera cut redraws
+    at once; `Covers`; the desktop defaults give the packets of no quality at all, byte for byte; the cascades follow a
+    turning sun every fourth frame at a 0.05 degree step while the shading direction follows every frame; animated casters
+    past the limit and instances past their shadow distance on both paths; swaying grass limited only while the wind blows;
+    zero allocations; the decision per device class, clamps and intervals per cascade), `ShadowMeshTests` (shadow draws name
+    the proxy and main draws do not, a missing proxy primitive casts nothing, assigning and removing a proxy rebuilds the
+    draws and releases its mesh, morphed and masked primitives keep their geometry, a crowd casts with its shadow mesh at
+    every level, zero allocations), `NativeShadowUpdateTests`. Unit tier 1190 passed in Debug and Release
+    (`FrameAllocationTests`, `TestCategoryTests`, `SourceLayoutTests` included); Gpu tier 58 passed and 8 skipped (samples,
+    Blender, RenderDoc) in Debug and Release on RADV; visual regression 18 of 18 at a mean difference of 0.00 with the AOT
+    build (the `crowd` golden has no differing pixel with the shadow mesh: its characters are past the level distance).
+    `tools/bench/gpu-bench.mjs` gained `--query` for A/B runs of viewer options.
+  - Limitations: a waiting far cascade shows casters up to 1, 3 or 7 frames late (animation in far shadows at half, a
+    quarter or an eighth of the frame rate), and a cascade is still redrawn at once when the camera outruns its margin, so a
+    fast camera gains nothing. The light step shows as the far shadows of tall objects moving in steps under a low sun.
+    The animated limit removes shadows abruptly at its distance. GPU-culled sets ignore `Node.ShadowMesh`, and every shadow
+    pass still draws all of a set's casters within its reach. Skinned casters count as animated even while they stand
+    still. On the phone the crowd's remaining cost is its main pass and C#, and the moving sun's is the sky generation.
+- CI (2026-12-01). The Windows GPU job (WARP, not gating) finished on `dfa457c` in 44.5 of its 45 minutes (Debug 22.5,
+  Release 21.5; the same tests took 12 and 12.5 minutes one run earlier on a faster runner, 19.5 for Debug on `a2c00cd`).
+  Nothing hung: every test was about twice as slow, and `NativeDebugViewTests` took 472 s of the 1,261 s of a
+  configuration by creating a renderer and compiling the scene's pipelines for each of 19 views. It now draws every view
+  with one renderer (`29b4566`).
 
 ## Evidence (2026-11-28)
 

@@ -183,6 +183,15 @@
         if (int.TryParse(query.GetValueOrDefault("pshadows"), out var pointCap)) _gpuOptions.Mobile!.PointShadows = pointCap;
         if (int.TryParse(query.GetValueOrDefault("sshadowsize"), out var spotSize)) _gpuOptions.Mobile!.SpotShadowMapSize = spotSize;
         if (int.TryParse(query.GetValueOrDefault("pshadowsize"), out var pointSize)) _gpuOptions.Mobile!.PointShadowMapSize = pointSize;
+        // Shadow cost with animated casters (C32), on either class: cascadeinterval=<frames> between redraws of the far
+        // cascades, lightstep=<degrees> the sun may turn before the cascades follow, dynshadow=<m> past which animated casters
+        // cast no shadow (0: no limit).
+        if (int.TryParse(query.GetValueOrDefault("cascadeinterval"), out var cascadeInterval))
+            _gpuOptions.ShadowCascadeInterval = _gpuOptions.Mobile!.ShadowCascadeInterval = cascadeInterval;
+        if (float.TryParse(query.GetValueOrDefault("lightstep"), System.Globalization.CultureInfo.InvariantCulture, out var lightStep))
+            _gpuOptions.ShadowLightStep = _gpuOptions.Mobile!.ShadowLightStep = lightStep;
+        if (float.TryParse(query.GetValueOrDefault("dynshadow"), System.Globalization.CultureInfo.InvariantCulture, out var dynamicShadow))
+            _gpuOptions.DynamicShadowDistance = _gpuOptions.Mobile!.DynamicShadowDistance = dynamicShadow;
         // terrainq=high|medium|low: how much of a layered terrain material is shaded on either class (TerrainQuality, C31).
         if (Enum.TryParse<TerrainQuality>(query.GetValueOrDefault("terrainq"), true, out var terrainQuality))
             _gpuOptions.TerrainQuality = _gpuOptions.Mobile!.TerrainQuality = terrainQuality;
@@ -222,6 +231,9 @@
             var clumps = int.TryParse(query.GetValueOrDefault("count"), out var n) ? n : 200_000;
             var where = Enum.TryParse<InstanceCulling>(query.GetValueOrDefault("culling"), true, out var forced) ? forced : InstanceCulling.Automatic;
             _scene = MeadowDemo.Create(clumps, where);
+            // grassshadow=<m>: grass clumps farther than this cast no shadow (NodeInstances.ShadowDistance, C32).
+            if (float.TryParse(query.GetValueOrDefault("grassshadow"), System.Globalization.CultureInfo.InvariantCulture, out var grassShadow))
+                _scene.Nodes[0].Instances!.ShadowDistance = grassShadow;
             _status = $"meadow: {clumps:N0} grass clumps, {_scene.Nodes[1].Instances!.Count:N0} trees";
             ApplyWeather(_scene, query);
             return;
@@ -229,10 +241,11 @@
         if (query.GetValueOrDefault("demo") == "crowd")
         {
             // demo=crowd&count=<n>: skinned characters as one SkinnedCrowd (C28); nodes=1 one node hierarchy per character
-            // instead (for comparison); names=1 a name label per character.
+            // instead (for comparison); names=1 a name label per character; shadowlod=0 shadows cast by each level's own mesh
+            // instead of the simpler one (SkinnedCrowd.ShadowMesh, C32).
             _demo = null;
             _crowd = new CrowdDemo(int.TryParse(query.GetValueOrDefault("count"), out var characters) ? characters : 200,
-                query.GetValueOrDefault("nodes") == "1", query.GetValueOrDefault("names") == "1");
+                query.GetValueOrDefault("nodes") == "1", query.GetValueOrDefault("names") == "1", query.GetValueOrDefault("shadowlod") != "0");
             _scene = _crowd.Scene;
             _status = $"crowd: {_crowd.Count} characters" + (_crowd.Crowd is null ? " as nodes" : "");
             ApplyWeather(_scene, query);

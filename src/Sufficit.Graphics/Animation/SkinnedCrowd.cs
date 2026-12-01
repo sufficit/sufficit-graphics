@@ -101,6 +101,19 @@ public sealed partial class SkinnedCrowd
     /// <summary>The mesh levels in order of distance: the template's mesh first, then those of <see cref="AddLevel"/>.</summary>
     public IReadOnlyList<CrowdLevel> Levels => _levels;
 
+    /// <summary>
+    /// A simpler mesh with the template's skin layout that casts every character's shadow, whatever its level
+    /// (<see cref="Node.ShadowMesh"/> of each level's node), or null: each level casts with its own mesh.
+    /// </summary>
+    public Mesh? ShadowMesh
+    {
+        get => _levels[0].Node.ShadowMesh;
+        set
+        {
+            foreach (var level in _levels) level.Node.ShadowMesh = value;
+        }
+    }
+
     /// <summary>Poses evaluated by the last <see cref="Update"/>.</summary>
     public int Evaluated { get; private set; }
 
@@ -149,7 +162,10 @@ public sealed partial class SkinnedCrowd
             // Until the next update decides, the nearest level draws every character.
             for (var c = 0; c < Count; c++) instances.SetVisible(c, false);
         }
-        var node = Root.AddChild(new Node($"{Root.Name} lod{_levels.Count}") { Mesh = mesh, Skin = skin, Instances = instances });
+        var node = Root.AddChild(new Node($"{Root.Name} lod{_levels.Count}")
+        {
+            Mesh = mesh, Skin = skin, Instances = instances, ShadowMesh = _levels.Count > 0 ? _levels[0].Node.ShadowMesh : null
+        });
         var level = new CrowdLevel(node, fromDistance);
         _levels.Add(level);
         return level;

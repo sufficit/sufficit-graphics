@@ -22,8 +22,13 @@ internal sealed class DrawItem
     internal bool Blend { get; private set; }
     /// <summary>Filled triangles of a node other than the helper ground: they can shadow (depth or, if transmissive, tint).</summary>
     internal bool Solid { get; private set; }
-    /// <summary>Solid and not blended: drawn into the shadow depth maps.</summary>
-    internal bool Casts => Solid && !Blend;
+    /// <summary>Solid and not blended, with geometry to cast with: drawn into the shadow depth maps.</summary>
+    internal bool Casts => Solid && !Blend && ShadowMesh >= 0;
+    /// <summary>
+    /// The mesh drawn into the shadow maps: <see cref="Mesh"/>, or the matching primitive of the node's shadow proxy
+    /// (<see cref="Node.ShadowMesh"/>); -1 when the proxy has no such primitive.
+    /// </summary>
+    internal int ShadowMesh { get; private set; }
     /// <summary>Material id for alpha-masked casters (their silhouette is cut in the shadow pass), -1 for solid ones.</summary>
     internal int ShadowKey { get; private set; }
     /// <summary>First vec4 row of the morph deltas, or -1 without targets.</summary>
@@ -47,6 +52,10 @@ internal sealed class DrawItem
     internal int Slot { get; private set; }
 
     internal bool Visible { get; set; }
+    /// <summary>Beyond its node's <see cref="NodeInstances.ShadowDistance"/> this frame: left out of the shadow passes.</summary>
+    internal bool ShadowFar { get; set; }
+    /// <summary>An animated caster beyond <see cref="RenderQuality.DynamicShadowDistance"/> this frame: left out of the shadow passes.</summary>
+    internal bool AnimatedFar { get; set; }
     internal Matrix4x4 Model { get; set; }
     internal Matrix4x4 Normal { get; set; }
     internal uint JointOffset { get; set; }
@@ -76,6 +85,7 @@ internal sealed class DrawItem
         return true;
     }
 
-    internal void Bind(int pipeline, int mesh, int material, bool blend, bool solid, int shadowKey, int morphOffset, BoundingBox localBounds) =>
-        (Pipeline, Mesh, Material, Blend, Solid, ShadowKey, MorphOffset, LocalBounds) = (pipeline, mesh, material, blend, solid, shadowKey, morphOffset, localBounds);
+    internal void Bind(int pipeline, int mesh, int material, bool blend, bool solid, int shadowKey, int morphOffset, BoundingBox localBounds, int shadowMesh) =>
+        (Pipeline, Mesh, Material, Blend, Solid, ShadowKey, MorphOffset, LocalBounds, ShadowMesh) =
+            (pipeline, mesh, material, blend, solid, shadowKey, morphOffset, localBounds, shadowMesh);
 }

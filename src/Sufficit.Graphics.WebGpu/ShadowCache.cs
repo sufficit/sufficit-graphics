@@ -30,6 +30,12 @@ internal sealed class ShadowCache
     private readonly List<Matrix4x4> _joints = [];
     private readonly List<float> _weights = [];
     private bool _posesChanged, _windy, _wasWindy, _gpuChanged;
+    // Cascades redrawn less often than every frame (C32): the projection and texel size each layer was drawn with, whether
+    // it has skipped a change since, and the frame counter that staggers the redraws.
+    private readonly Matrix4x4[] _matrices = new Matrix4x4[Layers];
+    private readonly float[] _texels = new float[Layers];
+    private readonly bool[] _pending = new bool[Layers];
+    private long _frame;
     private (int Layers, int Size) _cascades, _spots, _points;
 
     internal ShadowCache()
@@ -52,6 +58,7 @@ internal sealed class ShadowCache
     {
         if (!enabled && Enabled) Invalidate();
         Enabled = enabled;
+        _frame++;
         if (!enabled) return;
         if (_changed.Length < slots.Capacity) _changed = new bool[slots.Capacity];
         else Array.Clear(_changed);
@@ -88,10 +95,25 @@ internal sealed class ShadowCache
     /// from <paramref name="firstDraw"/> (with their instances) equal the signature of the pass that last drew it, and none
     /// of those casters changed. Otherwise the layer remembers this pass, which must run.
     /// </summary>
+    internal bool Reuse(int key, Matrix4x4 matrix, List<uint> draws, int firstDraw, List<uint> instances) =>
+        Resolve(key, matrix, 0, draws, firstDraw, instances, 1, default, 0) == ShadowLayerState.Same;
+
+    /// <summary>The projection layer <paramref name="key"/> was last drawn with, and its texel size in metres (cascades).</summary>
+    internal (Matrix4x4 Matrix, float Texel) Drawn(int key) => (_matrices[key], _texels[key]);
+
+    /// <summary>
+    /// As <see cref="Reuse"/>, for a cascade that may be redrawn every <paramref name="interval"/> frames (C32): when the
+    /// layer differs from this pass but it is not this layer's frame, and the projection it was drawn with still covers the
+    /// view slice (the sphere at <paramref name="center"/> with <paramref name="radius"/>), the answer is
+    /// <see cref="ShadowLayerState.Stale"/>: the pass does not run and the frame uses <see cref="Drawn"/>. The layer then
+    /// owes a redraw, which it gets on its next frame even if nothing changes any more. Layers take turns: layer
+    /// <paramref name="key"/> is due when (frame + key) is a multiple of its interval.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal bool Reuse(int key, Matrix4x4 matrix, List<uint> draws, int firstDraw, List<uint> instances)
+    internal ShadowLayerState Resolve(int key, Matrix4x4 matrix, float texel, List<uint> draws, int firstDraw, List<uint> instances, int interval,
+        Vector3 center, float radius)
     {
-        if (!Enabled) return false;
+        if (!Enabled) return ShadowLayerState.Draw;
         var signature = _scratch;
         signature.Clear();
         var m = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<Matrix4x4, float>(ref matrix), 16);
@@ -117,10 +139,29 @@ internal sealed class ShadowCache
             }
         }
         var stored = _signatures[key];
-        if (_valid[key] && !changed && CollectionsMarshal.AsSpan(signature).SequenceEqual(CollectionsMarshal.AsSpan(stored))) return true;
+        if (_valid[key] && !changed && !_pending[key] && CollectionsMarshal.AsSpan(signature).SequenceEqual(CollectionsMarshal.AsSpan(stored)))
+            return ShadowLayerState.Same;
+        if (interval > 1 && _valid[key] && (_frame + key) % interval != 0 && Covers(_matrices[key], center, radius))
+        {
+            _pending[key] = true;
+            return ShadowLayerState.Stale;
+        }
         (_signatures[key], _scratch) = (signature, stored);
-        _valid[key] = true;
-        return false;
+        (_valid[key], _pending[key], _matrices[key], _texels[key]) = (true, false, matrix, texel);
+        return ShadowLayerState.Draw;
+    }
+
+    /// <summary>
+    /// True when the orthographic light projection <paramref name="matrix"/> still holds the sphere: inside its square and
+    /// not past its far plane (the near plane is pulled back past every caster).
+    /// </summary>
+    internal static bool Covers(Matrix4x4 matrix, Vector3 center, float radius)
+    {
+        // Row-vector matrices: the first and third columns scale world lengths by 1 / half-width and 1 / depth range.
+        var across = radius * MathF.Sqrt(matrix.M11 * matrix.M11 + matrix.M21 * matrix.M21 + matrix.M31 * matrix.M31);
+        var along = radius * MathF.Sqrt(matrix.M13 * matrix.M13 + matrix.M23 * matrix.M23 + matrix.M33 * matrix.M33);
+        var p = Vector3.Transform(center, matrix);
+        return MathF.Abs(p.X) + across <= 1 && MathF.Abs(p.Y) + across <= 1 && p.Z + along <= 1 && p.Z - along >= 0;
     }
 
     // True when the frame's list differs from the copy of the last frame; keeps the new copy.

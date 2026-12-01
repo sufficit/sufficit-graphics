@@ -43,6 +43,12 @@ internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowR
     /// <summary>Shadow passes whose layer was reused this frame (they are not in the pass graph).</summary>
     internal int CachedPasses => Counts.Count - RenderedPasses;
 
+    /// <summary>Cascade passes left for a later frame although their casters changed (<see cref="ShadowLayerState.Stale"/>; counted in <see cref="CachedPasses"/>).</summary>
+    internal int DeferredPasses { get; private set; }
+
+    /// <summary>Frames between redraws of cascade 1 while its casters change (<see cref="RenderQuality.ShadowCascadeInterval"/>).</summary>
+    internal int CascadeInterval { get; set; } = 1;
+
     /// <summary>The cascade shadow lookup is on when any cascade has a caster (drawn this frame or kept from an earlier one).</summary>
     internal bool CascadesDrawn
     {
@@ -66,7 +72,7 @@ internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowR
     {
         var (counts, draws, matrices, rendered) = (Counts, Draws, Matrices, Rendered);
         counts.Clear(); draws.Clear(); matrices.Clear(); rendered.Clear(); _casters.Clear();
-        RenderedPasses = 0;
+        (RenderedPasses, DeferredPasses) = (0, 0);
         tint.Begin(lighting);
         var transmissive = lighting.TransmissiveShadows;
         // The depth arrays are decided before the passes: one allocated again this frame holds nothing to reuse.
@@ -76,8 +82,21 @@ internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowR
             for (var c = 0; c < shadow.Matrices.Length; c++)
             {
                 var matrix = shadow.Matrices[c];
-                tint.AddPass(items, matrix, null, 0, counts.Count, counts.Count, transmissive, instances);
-                Add(c, matrix, null, instances);
+                var interval = CascadeShadows.IntervalOf(c, CascadeInterval);
+                if (interval <= 1)
+                {
+                    tint.AddPass(items, matrix, null, 0, counts.Count, counts.Count, transmissive, instances);
+                    Add(c, matrix, null, instances);
+                    continue;
+                }
+                // A cascade redrawn every few frames: when it waits, the frame (the globals, the tint layer) uses the
+                // projection and texel size it was drawn with.
+                var pass = counts.Count;
+                if (Add(c, matrix, null, instances, interval, shadow.TexelWorld[c], shadow.Centers[c], shadow.Radii[c]) == ShadowLayerState.Stale)
+                    (matrix, shadow.TexelWorld[c]) = Cache.Drawn(c);
+                shadow.Matrices[c] = matrix;
+                matrices[pass] = matrix;
+                tint.AddPass(items, matrix, null, 0, pass, pass, transmissive, instances);
             }
         CascadePasses = counts.Count;
         for (var s = 0; s < spotShadows.Count; s++)
@@ -97,14 +116,17 @@ internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowR
         residency.UpdateTint(lighting, tint.Layers);
     }
 
-    // One pass: its casters are batched, then dropped again when its layer already holds them.
-    private void Add(int key, Matrix4x4 matrix, PointShadow? point, List<uint> instances)
+    // One pass: its casters are batched, then dropped again when its layer already holds them (or waits for its frame).
+    private ShadowLayerState Add(int key, Matrix4x4 matrix, PointShadow? point, List<uint> instances, int interval = 1, float texel = 0,
+        Vector3 center = default, float radius = 0)
     {
         var (firstDraw, firstInstance) = (Draws.Count, instances.Count);
         var count = batcher.AddShadowPass(matrix, point, instances, Draws);
         // GPU-culled casters: their shadow list (instances within the shadow distance) in every pass.
         if (gpu is not null) count += gpu.AddShadowDraws(Draws);
-        var reused = Cache.Reuse(key, matrix, Draws, firstDraw, instances);
+        var state = Cache.Resolve(key, matrix, texel, Draws, firstDraw, instances, interval, center, radius);
+        var reused = state != ShadowLayerState.Draw;
+        if (state == ShadowLayerState.Stale) DeferredPasses++;
         if (reused)
         {
             Draws.RemoveRange(firstDraw, Draws.Count - firstDraw);
@@ -115,5 +137,6 @@ internal sealed class ShadowPasses(DrawBatcher batcher, TintPasses tint, ShadowR
         _casters.Add(count);
         Rendered.Add(!reused);
         Matrices.Add(matrix);
+        return state;
     }
 }

@@ -73,6 +73,30 @@ public sealed class WebGpuViewOptions
     /// <see cref="MobileQuality.TerrainQuality"/> applies instead. Fixed for the renderer's lifetime.
     /// </summary>
     public TerrainQuality TerrainQuality { get; set; }
+    /// <summary>
+    /// Frames between redraws of the far shadow cascades while what they show keeps changing (animated casters, wind, a
+    /// moving camera or sun): with n, cascade 1 is redrawn every n frames, cascade 2 every 2n, cascade 3 every 4n (at most
+    /// every 8), each on its own frames, and keeps the projection it was drawn with meanwhile (a cascade that no longer
+    /// covers its slice of the view is redrawn at once). The first cascade is redrawn whenever anything in it changes, so
+    /// shadows near the camera never lag. Default 1 (every cascade every frame, the exact image); on mobile GPUs
+    /// <see cref="MobileQuality.ShadowCascadeInterval"/> applies instead. A cascade redrawn less often is fitted 12.5%
+    /// larger. Has no effect while <see cref="SceneLighting.ShadowMapCaching"/> is off.
+    /// </summary>
+    public int ShadowCascadeInterval { get; set; } = 1;
+    /// <summary>
+    /// The angle in degrees the cascade shadow light (the sun, the sky's sun or moon, the first directional light) may turn
+    /// before the shadow maps are fitted to its new direction; shading always uses the current direction. A slowly moving
+    /// sun then redraws the cascades a few times a second instead of every frame. Default 0.05 (a 10 m mast's shadow moves
+    /// under 2 cm per step at 45 degrees of elevation); 0 follows the light every frame. On mobile GPUs
+    /// <see cref="MobileQuality.ShadowLightStep"/> applies instead.
+    /// </summary>
+    public float ShadowLightStep { get; set; } = .05f;
+    /// <summary>
+    /// Animated casters (skinned, morphed or swaying in the wind) farther than this from the camera, in metres, cast no
+    /// shadow; 0 (the default) lets them cast up to <see cref="SceneLighting.ShadowDistance"/>. Static casters are not
+    /// affected (their shadow maps are cached). On mobile GPUs <see cref="MobileQuality.DynamicShadowDistance"/> applies instead.
+    /// </summary>
+    public float DynamicShadowDistance { get; set; }
     /// <summary>Dynamic resolution on desktop-class GPUs (null, the default: always the canvas resolution). See <see cref="Sufficit.Graphics.WebGpu.DynamicResolution"/>.</summary>
     public DynamicResolution? DynamicResolution { get; set; }
 

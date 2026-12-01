@@ -76,16 +76,33 @@ internal sealed class DrawBatcher(PartTable table)
         var casters = _sorted;
         casters.Clear();
         foreach (var item in table.ShadowOrder)
-            if (item.Visible && frustum.Intersects(item.Bounds) && (point is null || !PointShadowPlanner.IsFixture(item, point)))
+            if (item.Visible && !item.ShadowFar && !item.AnimatedFar && frustum.Intersects(item.Bounds)
+                && (point is null || !PointShadowPlanner.IsFixture(item, point)))
                 casters.Add(item);
         var before = shadowDraws.Count;
-        foreach (var (start, count) in Runs(casters, static (a, b) => a.ShadowKey == b.ShadowKey && a.Mesh == b.Mesh))
+        foreach (var (start, count) in Runs(casters, static (a, b) => a.ShadowKey == b.ShadowKey && a.ShadowMesh == b.ShadowMesh))
         {
             var first = AddInstances(casters, start, count, instances);
             var key = casters[start].ShadowKey;
-            AddDraw(shadowDraws, key >= 0 ? 1u : 0u, (uint)casters[start].Mesh, (uint)Math.Max(0, key), first, (uint)count);
+            AddDraw(shadowDraws, key >= 0 ? 1u : 0u, (uint)casters[start].ShadowMesh, (uint)Math.Max(0, key), first, (uint)count);
         }
         return (uint)((shadowDraws.Count - before) / FrameBuilder.ShadowDrawWords);
+    }
+
+    /// <summary>
+    /// Marks the animated casters (skinned, morphed, or swaying while the wind blows) whose bounds are centred farther than
+    /// <paramref name="distance"/> metres from <paramref name="eye"/>: they are left out of the shadow passes
+    /// (<see cref="RenderQuality.DynamicShadowDistance"/>, C32). Static casters keep casting: their maps are cached.
+    /// </summary>
+    internal static void LimitAnimatedCasters(List<DrawItem> items, Vector3 eye, float distance, bool windy)
+    {
+        var limit = distance * distance;
+        foreach (var item in items)
+        {
+            var wind = item.Wind;
+            var animated = item.Skinned || item.MorphOffset >= 0 || (windy && (wind.X > 0 || wind.W > 0));
+            item.AnimatedFar = animated && Vector3.DistanceSquared(item.Bounds.Center, eye) > limit;
+        }
     }
 
     /// <summary>A scratch list for one batching step at a time (the transmissive casters of a pass, for example).</summary>

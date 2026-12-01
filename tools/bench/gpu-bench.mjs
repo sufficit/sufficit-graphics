@@ -5,9 +5,10 @@
 //          --precise adds --enable-webgpu-developer-features, so Chrome does not round timestamps to 100 µs.
 // Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--seconds N] [--shots <dir>]
 //        [--only <text>] (scenarios whose name contains the text; the crowd and meadow scenarios run only when asked)
+//        [--query <viewer query>]... (measure these queries instead of the built-in scenarios)
 //        (CHROME=<path> overrides /usr/bin/google-chrome; playwright-core is taken from tests/visual/node_modules,
 //        so run `npm ci --prefix tests/visual` first; DamagedHelmet needs tests/visual/fetch-models.sh <wwwroot>)
-// Last modified: 2026-12-01 (crowd and meadow scenarios, --only)
+// Last modified: 2026-12-01 (crowd and meadow scenarios, --only, --query)
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -41,6 +42,9 @@ const scenarios = [
   { name: "meadow 1000000 with wind", query: "demo=meadow&count=1000000&wind=5&radius=30&fov=50&elev=20&azim=40", optional: true },
   ...[100_000, 300_000].map((n) => ({ name: `meadow ${n} on the CPU`, query: `demo=meadow&count=${n}&culling=cpu&radius=30&fov=50&elev=20&azim=40`, optional: true }))];
 const only = option("--only", null);
+// --query <viewer query> (repeatable): measure these instead of the built-in scenarios (A/B of an option, a new demo).
+const queries = args.flatMap((arg, i) => (arg === "--query" && args[i + 1] ? [args[i + 1]] : []));
+if (queries.length) scenarios.splice(0, scenarios.length, ...queries.map((query) => ({ name: query, query })));
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".wasm": "application/wasm", ".json": "application/json",
   ".css": "text/css", ".glb": "model/gltf-binary", ".png": "image/png" };

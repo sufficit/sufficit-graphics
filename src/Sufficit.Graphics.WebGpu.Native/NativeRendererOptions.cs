@@ -54,6 +54,18 @@ public sealed class NativeRendererOptions
     /// </summary>
     public TerrainQuality TerrainQuality { get; set; }
     /// <summary>
+    /// Frames between redraws of the far shadow cascades, as <see cref="WebGpuViewOptions.ShadowCascadeInterval"/> (default 1:
+    /// every frame, so <see cref="NativeRenderer.Render"/> returns the exact image).
+    /// </summary>
+    public int ShadowCascadeInterval { get; set; } = 1;
+    /// <summary>
+    /// The angle in degrees the cascade shadow light may turn before the shadow maps follow, as
+    /// <see cref="WebGpuViewOptions.ShadowLightStep"/>. Default 0 here: an offscreen render must not depend on the frames before it.
+    /// </summary>
+    public float ShadowLightStep { get; set; }
+    /// <summary>The distance in metres past which animated casters cast no shadow, as <see cref="WebGpuViewOptions.DynamicShadowDistance"/> (default 0: no limit).</summary>
+    public float DynamicShadowDistance { get; set; }
+    /// <summary>
     /// Optional GPU memory budget in bytes, as <see cref="WebGpuViewOptions.MemoryBudget"/>: the renderer reports
     /// <see cref="WebGpuDiagnosticCode.MemoryBudgetExceeded"/> once when <see cref="NativeRenderer.Memory"/> goes above it
     /// after a load, an upload or a size change. Null or 0 disables the check.

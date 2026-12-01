@@ -50,6 +50,26 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
     public TerrainQuality TerrainQuality { get; init; }
 
     /// <summary>
+    /// Frames between redraws of the second shadow cascade while its casters keep changing (animation, wind, a moving
+    /// camera or sun): 1 redraws every cascade every frame; with n, cascade 1 is redrawn every n frames, cascade 2 every 2n
+    /// and cascade 3 every 4n (at most every 8), on different frames. The first cascade, which holds the shadows next to
+    /// the camera, is always current. See <see cref="WebGpuViewOptions.ShadowCascadeInterval"/>.
+    /// </summary>
+    public int ShadowCascadeInterval { get; init; } = 1;
+
+    /// <summary>
+    /// The angle in degrees the cascade shadow light may turn before its shadow maps follow (0: at once). See
+    /// <see cref="WebGpuViewOptions.ShadowLightStep"/>.
+    /// </summary>
+    public float ShadowLightStep { get; init; }
+
+    /// <summary>
+    /// Animated casters (skinned, morphed or swaying in the wind) farther than this from the camera, in metres, cast no
+    /// shadow (0: no limit). See <see cref="MobileQuality.DynamicShadowDistance"/>.
+    /// </summary>
+    public float DynamicShadowDistance { get; init; }
+
+    /// <summary>
     /// A one-line summary for overlays and logs, e.g. <c>mobile, MSAA 4, shadows 1024 x2, bloom 4, AO medium, f32, dynamic
     /// 50-100%, canvas ratio down to 1, local shadows 2 spot x512 1 point x256 PCF 4, 8 lights per pixel</c>. The local
     /// shadow, light and terrain parts appear only when they differ from the desktop defaults.
@@ -61,6 +81,8 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
         + (LimitsLocalShadows ? $", local shadows {MaxSpotShadows} spot{Size(MaxSpotShadowMapSize)} {MaxPointShadows} point{Size(MaxPointShadowMapSize)} PCF {LocalShadowTaps}" : "")
         + (MaxLightsPerPixel > 0 ? $", {MaxLightsPerPixel} lights per pixel" : "")
         + (GpuCulling ? ", GPU culling" : "")
+        + (ShadowCascadeInterval > 1 ? $", far cascades every {ShadowCascadeInterval} frames" : "")
+        + (DynamicShadowDistance > 0 ? FormattableString.Invariant($", animated casters within {DynamicShadowDistance:0.#} m") : "")
         + (TerrainQuality != TerrainQuality.High ? $", terrain {TerrainQuality.ToString().ToLowerInvariant()}" : "");
 
     // The local shadow choices differ from the desktop defaults.

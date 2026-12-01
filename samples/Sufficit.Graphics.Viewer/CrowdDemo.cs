@@ -7,7 +7,8 @@ namespace Sufficit.Graphics.Viewer;
 /// Skinned characters walking in rings and a few waving (`demo=crowd&amp;count=`): one <see cref="SkinnedCrowd"/> (instanced
 /// skinning, poses in C# with a level of detail by distance and a simpler mesh past 30 m), or with <c>nodes</c> one
 /// node hierarchy and <see cref="AnimationPlayer"/> per character, the path a scene without a crowd takes, for comparison.
-/// With <c>names</c> each character carries an annotation with its name (labels placed by C#).
+/// With <c>names</c> each character carries an annotation with its name (labels placed by C#). Shadows are cast by the
+/// simpler mesh at every distance (<see cref="SkinnedCrowd.ShadowMesh"/>) unless <c>shadowMesh</c> is false.
 /// </summary>
 public sealed class CrowdDemo
 {
@@ -27,7 +28,8 @@ public sealed class CrowdDemo
     /// <param name="count">Characters.</param>
     /// <param name="nodes">One node hierarchy per character instead of a crowd.</param>
     /// <param name="names">One annotation per character, named "#index".</param>
-    public CrowdDemo(int count, bool nodes = false, bool names = false)
+    /// <param name="shadowMesh">The crowd casts its shadows with the simpler mesh (C32).</param>
+    public CrowdDemo(int count, bool nodes = false, bool names = false, bool shadowMesh = true)
     {
         var random = new Random(5);
         _paths = new (float, float, float)[count];
@@ -44,6 +46,7 @@ public sealed class CrowdDemo
         {
             Crowd = new SkinnedCrowd(body, count, [walk, wave], "crowd");
             Crowd.AddLevel(Mannequin.Mesh(false), 30);
+            if (shadowMesh) Crowd.ShadowMesh = Mannequin.Mesh(false);
             Scene.Add(Crowd.Root);
             for (var c = 0; c < count; c++)
             {

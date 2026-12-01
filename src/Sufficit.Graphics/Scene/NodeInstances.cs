@@ -96,6 +96,13 @@ public sealed class NodeInstances
     public float FadeDistance { get; set; }
 
     /// <summary>
+    /// Instances whose origin is farther than this from the camera (metres) cast no shadow; 0 (the default) lets them cast
+    /// up to the lighting's shadow distance. The shadow of grass or small props stops being visible long before the plants
+    /// do, and every instance left out is one less in each shadow pass.
+    /// </summary>
+    public float ShadowDistance { get; set; }
+
+    /// <summary>
     /// Scale of an instance whose origin is <paramref name="distance"/> metres from the camera: 1 up to the fade band, then down to 0 at
     /// <see cref="DrawDistance"/> along a smoothstep. Renderers apply it to the instance about its origin.
     /// </summary>

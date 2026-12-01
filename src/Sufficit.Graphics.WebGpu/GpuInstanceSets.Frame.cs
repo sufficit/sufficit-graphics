@@ -107,7 +107,7 @@ internal sealed partial class GpuInstanceSets
     /// its region after it, as large as the set, and the set entries and argument records are written.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal void Finish(int cpuInstances, float shadowDistance)
+    internal void Finish(int cpuInstances, float shadowDistance, float animatedDistance = 0)
     {
         _entries.Clear();
         _args.Clear();
@@ -127,7 +127,12 @@ internal sealed partial class GpuInstanceSets
             _entries.Add(set.ShadowArgs >= 0 ? 3u : 1u);
             _entries.Add((uint)main); _entries.Add((uint)set.MainArgs); _entries.Add((uint)shadow); _entries.Add((uint)Math.Max(0, set.ShadowArgs));
             Floats(center.X, center.Y, center.Z, radius);
-            Floats(instances.DrawDistance, instances.FadeDistance, shadowDistance, 0);
+            // The shadow list's reach: the lighting's shadow distance, the node's own (NodeInstances.ShadowDistance) and,
+            // while the wind sways the set, the quality's limit for animated casters (C32).
+            var reach = shadowDistance;
+            if (instances.ShadowDistance > 0) reach = Math.Min(reach, instances.ShadowDistance);
+            if (animatedDistance > 0 && _windy && (set.Response > 0 || set.Flutter > 0)) reach = Math.Min(reach, animatedDistance);
+            Floats(instances.DrawDistance, instances.FadeDistance, reach, 0);
             Floats(low.X, low.Y, low.Z, 0);
             Floats(high.X, high.Y, high.Z, 0);
             _entries.Add((uint)index);

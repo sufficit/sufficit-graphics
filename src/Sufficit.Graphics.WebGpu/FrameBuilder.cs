@@ -133,7 +133,10 @@ internal sealed partial class FrameBuilder
         if (_resources.RefreshMaterials() || structure || reassigned)
         {
             foreach (var node in _scene.MeshNodes)
+            {
                 foreach (var primitive in node.Mesh!.Primitives) _resources.Include(primitive);
+                _resources.IncludeShadowMesh(node);
+            }
             // What nothing references any more is released, and its cached bounds with it.
             _resources.Collect(_scene.MeshNodes);
             _parts.Forget(_resources.ReleasedPrimitives);
@@ -186,7 +189,9 @@ internal sealed partial class FrameBuilder
         _lights.Gather();
         var items = _collector.Collect(view, joints, out var sceneBounds, camera.Position);
         _cascades.MaxCount = Quality?.MaxShadowCascades ?? CascadeShadows.MaxCascades;
+        (_cascades.UpdateInterval, _cascades.LightStep) = (Quality?.ShadowCascadeInterval ?? 1, Quality?.ShadowLightStep ?? 0);
         var shadow = _cascades.Prepare(lighting, _lights.Directional, _lights.Local.Count, sceneBounds, camera, aspect);
+        CascadeSlices = shadow;
         // Spot and point-light shadow budgets and map sizes, capped by the quality (the mobile local-shadow profile).
         var budget = LocalShadowBudget.Of(lighting, Quality);
         var spotShadows = _spotShadows.Prepare(budget, _lights.Local, cameraFrustum, camera.Position);
@@ -202,6 +207,9 @@ internal sealed partial class FrameBuilder
         var transmissive = _batcher.AddBlended(items, cameraFrustum, instances, draws);
         // Shadow passes: one per cascade, one per spot light, then six per point light (with their tint layers).
         var shadows = _shadowPasses;
+        shadows.CascadeInterval = _cascades.UpdateInterval;
+        var animatedDistance = Quality?.DynamicShadowDistance ?? 0;
+        if (animatedDistance > 0) DrawBatcher.LimitAnimatedCasters(items, camera.Position, animatedDistance, _scene.Source.Weather.Wind.Speed > 0);
         // A packet that resends everything follows lost executor state (a dropped packet, a new device, a capture start).
         if (full) shadows.Cache.Invalidate();
         shadows.Cache.Begin(lighting.ShadowMapCaching, items, _slots, joints, weights, _scene.Source.Weather.Wind.Speed);
@@ -211,7 +219,7 @@ internal sealed partial class FrameBuilder
         var water = _water.Collect(cameraFrustum);
         var reflection = _water.PrepareReflection(water, view, projection, camera.Position, items, instances);
         // The culling pass's regions follow the instance list built in C#, now complete.
-        _gpu.Finish(instances.Count, lighting.ShadowDistance);
+        _gpu.Finish(instances.Count, lighting.ShadowDistance, animatedDistance);
         // After a structure change, slots of (node, primitive) pairs that are gone return to the free list.
         if (_sweepSlots) { _slots.Sweep(); _sweepSlots = false; }
         _slots.NextFrame();

@@ -12,11 +12,48 @@ internal sealed class CascadeShadows(FrameScene scene)
     /// <summary>Most cascades.</summary>
     internal const int MaxCascades = 4;
 
+    /// <summary>The longest interval, in frames, between redraws of a far cascade (<see cref="IntervalOf"/>).</summary>
+    internal const int MaxInterval = 8;
+
+    /// <summary>How much larger a cascade redrawn less often than every frame is fitted, so it still covers its slice while the camera moves.</summary>
+    internal const float Margin = .125f;
+
+    /// <summary>Frames between redraws of cascade 1 while its casters change (<see cref="RenderQuality.ShadowCascadeInterval"/>; 1: every frame).</summary>
+    internal int UpdateInterval { get; set; } = 1;
+
+    /// <summary>The angle in degrees the light may turn before the cascades follow (<see cref="RenderQuality.ShadowLightStep"/>; 0: at once).</summary>
+    internal float LightStep { get; set; }
+
+    /// <summary>
+    /// Frames between redraws of <paramref name="cascade"/> for an interval of <paramref name="interval"/>: the first cascade
+    /// every frame, then the interval doubling per cascade, at most <see cref="MaxInterval"/>.
+    /// </summary>
+    internal static int IntervalOf(int cascade, int interval) =>
+        cascade <= 0 || interval <= 1 ? 1 : Math.Min(Math.Min(interval, MaxInterval) << (cascade - 1), MaxInterval);
+
+    // The direction the cascades were last fitted to and the light it belongs to (LightStep).
+    private Vector3 _held;
+    private int _heldLight = int.MinValue;
+
+    /// <summary>
+    /// The direction the cascades are fitted to: the light's own, or the one held since it last turned more than
+    /// <see cref="LightStep"/> away from it. Another light, or no step, follows at once.
+    /// </summary>
+    private Vector3 Hold(int light, Vector3 direction)
+    {
+        // The sine of the angle: a dot product cannot resolve hundredths of a degree in single precision.
+        if (LightStep <= 0 || light != _heldLight || !(Vector3.Cross(_held, direction).Length() <= MathF.Sin(LightStep * MathF.PI / 180))
+            || Vector3.Dot(_held, direction) <= 0)
+            (_held, _heldLight) = (direction, light);
+        return _held;
+    }
+
     /// <summary>The most cascades the renderer's quality allows (<see cref="RenderQuality.MaxShadowCascades"/>).</summary>
     internal int MaxCount { get; set; } = MaxCascades;
 
     private Matrix4x4[] _matrices = [];
-    private float[] _splits = [], _texels = [], _bands = [];
+    private float[] _splits = [], _texels = [], _bands = [], _radii = [];
+    private Vector3[] _centers = [];
 
     /// <summary>
     /// Cascade shadow light: the default sun (or the sky's) when the scene has no lights (<paramref name="localLights"/> is 0, or any
@@ -43,6 +80,7 @@ internal sealed class CascadeShadows(FrameScene scene)
     /// </summary>
     private ShadowSetup Cascades(int index, Vector3 direction, OrbitCamera camera, float aspect, SceneLighting lighting, BoundingBox casters)
     {
+        direction = Hold(index, direction);
         var count = Math.Clamp(lighting.ShadowCascades, 1, Math.Clamp(MaxCount, 1, MaxCascades));
         var near = Math.Max(camera.Near, .01f);
         var far = Math.Min(camera.Far, lighting.ShadowDistance);
@@ -58,7 +96,11 @@ internal sealed class CascadeShadows(FrameScene scene)
         var reach = casters.IsEmpty ? 50 : Vector3.Distance(eye, casters.Center) + casters.Size.Length() * .5f;
         var lightUp = MathF.Abs(Vector3.Dot(direction, Vector3.UnitY)) > .99f ? Vector3.UnitX : Vector3.UnitY;
 
-        if (_matrices.Length != count) (_matrices, _splits, _texels, _bands) = (new Matrix4x4[count], new float[count], new float[count], new float[count]);
+        if (_matrices.Length != count)
+        {
+            (_matrices, _splits, _texels, _bands) = (new Matrix4x4[count], new float[count], new float[count], new float[count]);
+            (_centers, _radii) = (new Vector3[count], new float[count]);
+        }
         var (matrices, splits, texels, bands) = (_matrices, _splits, _texels, _bands);
         var blend = Math.Clamp(lighting.ShadowCascadeBlend, 0, 1);
         var start = near;
@@ -78,6 +120,10 @@ internal sealed class CascadeShadows(FrameScene scene)
             center /= 8;
             var radius = 0f;
             foreach (var corner in corners) radius = Math.Max(radius, Vector3.Distance(center, corner));
+            (_centers[i], _radii[i]) = (center, radius);
+            // A cascade redrawn less often than every frame is fitted larger, so the projection it was drawn with still
+            // covers the slice a few frames later.
+            if (IntervalOf(i, UpdateInterval) > 1) radius *= 1 + Margin;
             radius = MathF.Ceiling(radius * 16) / 16;
             var texel = 2 * radius / lighting.ShadowMapSize;
             // Snap the centre to the texel grid in light space.
@@ -95,7 +141,7 @@ internal sealed class CascadeShadows(FrameScene scene)
             texels[i] = texel;
             start = end;
         }
-        return new ShadowSetup(true, index, matrices, splits, texels, bands);
+        return new ShadowSetup(true, index, matrices, splits, texels, bands, _centers, _radii);
     }
 
     /// <summary>Orthographic light projection fitted around <paramref name="bounds"/> (the shadow casters).</summary>

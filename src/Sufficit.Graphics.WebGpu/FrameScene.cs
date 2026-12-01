@@ -178,6 +178,12 @@ internal sealed class FrameScene
         Mix(ref hash, node);
         Mix(ref hash, node.Skin);
         Mix(ref hash, node.Light);
+        // The shadow proxy decides the shadow draws of the node's parts.
+        if (node.ShadowMesh is { } proxy)
+        {
+            Mix(ref hash, proxy);
+            foreach (var primitive in proxy.Primitives) Mix(ref hash, primitive);
+        }
         // Instances: their object and count decide the parts; moved instances are found by NodeInstances.Version.
         Mix(ref hash, node.Instances);
         hash = (hash ^ (uint)(node.Instances?.Count ?? 0)) * 1099511628211UL;

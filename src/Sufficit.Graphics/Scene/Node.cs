@@ -24,6 +24,14 @@ public sealed class Node
     public IReadOnlyList<Node> Children => _children;
     /// <summary>Mesh drawn at this node.</summary>
     public Mesh? Mesh { get; set; }
+    /// <summary>
+    /// A simpler mesh that casts this node's shadows instead of <see cref="Mesh"/>, or null (the default): primitive k of
+    /// it replaces primitive k of the mesh in the shadow maps, and primitives it does not have cast nothing, so one merged
+    /// primitive is the cheapest. It takes the node's transform, instances and skin (same joint indices), so it must
+    /// cover the same shape; primitives with morph targets and alpha-masked ones keep casting with their own geometry.
+    /// Shadow passes cost vertices, not pixels: a crowd or a detailed model casts the same shadow with a fraction of them.
+    /// </summary>
+    public Mesh? ShadowMesh { get; set; }
     /// <summary>Skin used by <see cref="Mesh"/>.</summary>
     public Skin? Skin { get; set; }
     /// <summary>Camera at this node.</summary>

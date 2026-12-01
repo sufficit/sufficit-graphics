@@ -15,7 +15,7 @@ public class RenderQualityTests
     {
         var options = new WebGpuViewOptions();
         var quality = RenderQualityDecision.Decide(options, "amd rdna-2", F16);
-        Assert.Equal(new RenderQuality(DeviceClass.Desktop, 4, 2048, 4, 6, 2, AmbientOcclusionQuality.High, false, null), quality);
+        Assert.Equal(new RenderQuality(DeviceClass.Desktop, 4, 2048, 4, 6, 2, AmbientOcclusionQuality.High, false, null) { ShadowLightStep = .05f }, quality);
         var applied = RenderQualityDecision.Apply(options, quality);
         Assert.Equal((4, 2048, 2f, false, null), (applied.SampleCount, applied.ShadowMapSize, applied.MaxPixelRatio, applied.HalfPrecision, applied.DynamicResolution));
         Assert.NotSame(options, applied);

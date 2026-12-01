@@ -35,6 +35,9 @@ internal static class RenderQualityDecision
                 MaxLightsPerPixel = Math.Clamp(m.MaxLightsPerPixel, 0, LightClusters.MaxPerCluster),
                 GpuCulling = culling,
                 TerrainQuality = m.TerrainQuality,
+                ShadowCascadeInterval = Math.Clamp(m.ShadowCascadeInterval, 1, CascadeShadows.MaxInterval),
+                ShadowLightStep = Math.Max(0, m.ShadowLightStep),
+                DynamicShadowDistance = Math.Max(0, m.DynamicShadowDistance),
             };
         return new RenderQuality(mobileClass ? DeviceClass.Mobile : DeviceClass.Desktop, options.SampleCount == 1 ? 1 : 4, options.ShadowMapSize,
             CascadeShadows.MaxCascades, DesktopBloomMips, options.MaxPixelRatio,
@@ -43,6 +46,9 @@ internal static class RenderQualityDecision
             LocalShadowTaps = WgslShaders.LocalShadowTaps(options.LocalShadowTaps),
             GpuCulling = culling,
             TerrainQuality = options.TerrainQuality,
+            ShadowCascadeInterval = Math.Clamp(options.ShadowCascadeInterval, 1, CascadeShadows.MaxInterval),
+            ShadowLightStep = Math.Max(0, options.ShadowLightStep),
+            DynamicShadowDistance = Math.Max(0, options.DynamicShadowDistance),
         };
     }
 

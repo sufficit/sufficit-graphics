@@ -40,11 +40,14 @@ internal sealed class PartTable
             var nodeIndex = scene.IndexOf(node);
             // A node with instances draws one part per instance and none at the node itself.
             var (first, end) = node.Instances is { } instances ? (0, instances.Count) : (-1, 0);
-            foreach (var primitive in node.Mesh!.Primitives)
+            var primitives = node.Mesh!.Primitives;
+            for (var index = 0; index < primitives.Count; index++)
             {
+                var primitive = primitives[index];
                 if (primitive.VertexCount == 0) continue;
                 var material = primitive.Material;
                 var mesh = resources.MeshId(primitive);
+                var shadowMesh = resources.ShadowMeshId(node, primitive, index);
                 var materialId = resources.MaterialId(material);
                 var pipeline = resources.PipelineId(material, primitive.Topology);
                 var blend = material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0;
@@ -58,7 +61,7 @@ internal sealed class PartTable
                     if (!_partOf.TryGetValue(key, out var part) || part.NodeIndex != nodeIndex || !ReferenceEquals(part.Root, root))
                         _partOf[key] = part = new DrawItem(node, nodeIndex, root, primitive, slots.Slot(node, primitive, instance), instance);
                     else slots.Slot(node, primitive, instance);
-                    part.Bind(pipeline, mesh, materialId, blend, solid, material?.AlphaMode == AlphaMode.Mask ? materialId : -1, morphOffset, localBounds);
+                    part.Bind(pipeline, mesh, materialId, blend, solid, material?.AlphaMode == AlphaMode.Mask ? materialId : -1, morphOffset, localBounds, shadowMesh);
                     parts.Add(part);
                 }
             }
@@ -66,7 +69,7 @@ internal sealed class PartTable
         foreach (var key in _partOf.Keys.Where(key => !seen.Contains(key)).ToList()) _partOf.Remove(key);
         // Stable sorts: equal keys keep scene order, so the packet is deterministic.
         Parts = [.. parts.OrderBy(p => p.Pipeline).ThenBy(p => p.Material).ThenBy(p => p.Mesh)];
-        ShadowOrder = [.. parts.Where(p => p.Casts).OrderBy(p => p.ShadowKey).ThenBy(p => p.Mesh)];
+        ShadowOrder = [.. parts.Where(p => p.Casts).OrderBy(p => p.ShadowKey).ThenBy(p => p.ShadowMesh)];
     }
 
     /// <summary>Local bounds of a primitive, cached; morph targets can move vertices, so the fully weighted deltas are included.</summary>

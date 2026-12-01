@@ -63,6 +63,22 @@ public sealed class MobileQuality
     /// the CPU (C31 in <c>docs/PLAN-GRAPHICS.md</c>).
     /// </summary>
     public TerrainQuality TerrainQuality { get; set; } = TerrainQuality.Medium;
+    /// <summary>
+    /// Frames between redraws of the far shadow cascade while its casters keep changing (see
+    /// <see cref="WebGpuViewOptions.ShadowCascadeInterval"/>). Default 2: with the two mobile cascades, the far one is redrawn
+    /// every other frame (C32 in <c>docs/PLAN-GRAPHICS.md</c>).
+    /// </summary>
+    public int ShadowCascadeInterval { get; set; } = 2;
+    /// <summary>
+    /// The angle in degrees the cascade shadow light may turn before the shadow maps follow (see
+    /// <see cref="WebGpuViewOptions.ShadowLightStep"/>). Default 0.1.
+    /// </summary>
+    public float ShadowLightStep { get; set; } = .1f;
+    /// <summary>
+    /// Animated casters (skinned, morphed or swaying in the wind) farther than this from the camera, in metres, cast no
+    /// shadow (see <see cref="WebGpuViewOptions.DynamicShadowDistance"/>; 0: no limit). Default 30.
+    /// </summary>
+    public float DynamicShadowDistance { get; set; } = 30;
     /// <summary>Dynamic resolution on mobile GPUs (null: always the canvas resolution). Default: hold 30 frames per second, down to half the resolution per axis.</summary>
     public DynamicResolution? DynamicResolution { get; set; } = new();
 }

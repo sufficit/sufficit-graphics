@@ -62,6 +62,9 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
                 // Instances keep their pose while neither the node nor the instance moved: a large static set costs a
                 // depth per instance per frame, not two matrix products and a bounds transform.
                 moved |= part.RefreshInstance(instances);
+                // NodeInstances.ShadowDistance, from the instance's origin as the GPU culling pass measures it.
+                part.ShadowFar = instances.ShadowDistance > 0
+                    && Vector3.Distance(Vector3.Transform(part.InstanceMatrix.Translation, worldArray[nodeIndex]), eye) >= instances.ShadowDistance;
                 // Draw distance and fade (NodeInstances.DrawDistance): measured from the instance's origin, as the GPU
                 // culling pass does, so both paths draw the same instances at the same scale.
                 var fade = 1f;

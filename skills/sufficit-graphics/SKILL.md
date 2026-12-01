@@ -47,6 +47,21 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   counter, the overlay's "Shadow maps" row or the status line (`shadow maps n drawn, m cached`). A map that never stops being
   drawn means a caster in it changes every frame (wind, an animated character, an orbiting camera for the cascades).
   `SceneLighting.ShadowMapCaching = false` (viewer `shadowcache=0`) draws every map every frame, to measure their cost.
+- **Shadows while things animate (C32).** Caching stops helping when a caster, the camera or the sun moves every frame.
+  Five knobs, the first three decided per device class with the rest of `RenderQuality` (`WebGpuViewOptions`, `MobileQuality`,
+  `NativeRendererOptions`): `ShadowCascadeInterval` (desktop 1, mobile 2: cascade 1 is redrawn every n frames, cascade 2
+  every 2n, cascade 3 every 4n, at most every 8, on different frames; the first cascade is always current; a waiting
+  cascade keeps the projection it was drawn with, is fitted 12.5% larger and is redrawn at once when it no longer covers
+  its slice of the view), `ShadowLightStep` (browser 0.05 degrees, mobile 0.1, native 0: the cascades are fitted to the
+  light again only after it turned that far, while shading follows it every frame) and `DynamicShadowDistance` (desktop 0,
+  mobile 30 m: skinned, morphed or wind-swayed casters farther than that cast no shadow; static ones still do, their maps
+  are cached). Scene content: `NodeInstances.ShadowDistance` (instances farther than that from the camera cast no shadow,
+  CPU and GPU paths) and `Node.ShadowMesh` / `SkinnedCrowd.ShadowMesh` (a simpler mesh casts the node's shadows, primitive
+  by primitive; a proxy primitive that is missing casts nothing; morphed and alpha-masked primitives keep their own
+  geometry; not used by GPU-culled sets). The status line's `shadow maps n drawn, m cached` counts a waiting cascade as
+  cached. Viewer: `cascadeinterval=`, `lightstep=`, `dynshadow=`, `demo=meadow&grassshadow=<m>`, `demo=crowd&shadowlod=0`.
+  On a tile-based GPU the first pass of a frame absorbs the frame's vertex and binning work in its timestamp: `cascade
+  shadow n ms` there is not the cost of the cascades. Measure a shadow change by the GPU frame and by `shadows=0`.
 - **Procedural sky (C27).** `renderer.Lighting.Sky = Sky.Sunset()` (or `Noon`, `Morning`, `Dusk`, `Night`,
   `Sky.Preset(name)`, or `new Sky { TimeOfDay = 17.5f, Latitude = -23, DayOfYear = 355 }`; `SunDirection`/`MoonDirection`
   override the positions) replaces the environment map: the atmosphere (Hillaire 2020: Rayleigh, Mie with `Haze`, ozone,
@@ -139,13 +154,15 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   (`NodeInstances.SetVisible` per instance). `Evaluated` and `InView` report the last update; steady frames allocate
   nothing. Picking tests each character in its own pose. Cost: the palettes of every visible character travel in each
   packet (64 bytes per joint), so 500 twelve-joint characters send about 380 KiB per frame. Viewer: `demo=crowd&count=`
-  (`nodes=1` for one node hierarchy per character, `names=1` for labels).
+  (`nodes=1` for one node hierarchy per character, `names=1` for labels). `crowd.ShadowMesh = simplerMesh` casts every
+  character's shadow with the simpler mesh at any distance (C32; the demo does, `shadowlod=0` turns it off).
 - **Vegetation and other large instance sets (C29).** A node whose `Instances` has at least
   `WebGpuViewOptions.GpuCullingThreshold` (4,096) instances, or `Culling = InstanceCulling.Gpu`, is culled on the GPU when
   the adapter has `indirect-first-instance` (`renderer.Quality.GpuCulling`, "GPU culling" in the summary): C# uploads each
   instance's world matrix once (in runs, again when the node or instances move), a compute pass (`cull` WGSL module,
   `RenderPassKind.Culling`) keeps what the camera sees and what lies within the shadow distance and draws each list with
-  `drawIndexedIndirect`. `DrawDistance` and `FadeDistance` (shrinking, no discard) work on both paths, and so does wind.
+  `drawIndexedIndirect`. `DrawDistance`, `FadeDistance` (shrinking, no discard) and `ShadowDistance` (C32) work on both
+  paths, and so does wind.
   Skinned, morphed, blended or transmissive sets stay on the CPU path, as does everything when `GpuCulling = false`.
   `WebGpuStats.GpuCulledInstances` / status `n GPU-culled`; `Instances` counts only what C# culled. 1M clumps cost about
   1 ms of culling on the AMD iGPU; on the A51, 100k cost 2 ms and the grass shading dominates. Viewer `demo=meadow&count=`.
@@ -352,7 +369,8 @@ Work from the outside in.
    Shader edits through `shaders=` change the WGSL, so Chrome's pipeline cache misses: use a unique comment in the
    module to measure a cold compile (C22). Quality experiments: `device=desktop|mobile`, `f16=0|1`, `dynres=0|<ms>`, `minratio=`,
    `shadowsize=`, `msaa=`, `dpr=`, and for local lights (C25) `taps=4|16`, `sshadows=`, `pshadows=`, `sshadowsize=`,
-`pshadowsize=` (these also set the mobile caps), `maxlights=`, `shadowcache=0`, `minscale=`. Compare builds at a fixed
+`pshadowsize=` (these also set the mobile caps), `maxlights=`, `shadowcache=0`, `minscale=`, and for animated casters (C32)
+`cascadeinterval=`, `lightstep=`, `dynshadow=`. Compare builds at a fixed
 resolution (`dynres=0&dpr=1`): the dynamic-resolution controller sometimes holds a larger size for a while after a step it
 judged useless. On a tiler the shadow passes' timestamps overlap the opaque pass, so judge caching by the GPU frame and the
 frame rate, not by the missing shadow rows. A light limit that drops comparable lights leaves visible cluster edges

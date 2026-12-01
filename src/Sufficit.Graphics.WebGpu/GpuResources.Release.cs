@@ -41,6 +41,10 @@ internal sealed partial class GpuResources
         _usedMaterials.Add(_defaultMaterial);
         foreach (var id in WaterMeshes.Values) _usedMeshes.Add(id);
         foreach (var node in meshNodes)
+        {
+            if (node.ShadowMesh is { } proxy)
+                foreach (var primitive in proxy.Primitives)
+                    if (_meshIds.TryGetValue(primitive, out var shadowMesh)) _usedMeshes.Add(shadowMesh);
             foreach (var primitive in node.Mesh!.Primitives)
             {
                 if (_meshIds.TryGetValue(primitive, out var mesh)) _usedMeshes.Add(mesh);
@@ -49,6 +53,7 @@ internal sealed partial class GpuResources
                 MarkUsed(primitive.DefaultMaterial);
                 foreach (var mapping in primitive.VariantMappings) MarkUsed(mapping.Material);
             }
+        }
         foreach (var id in _usedMaterials)
             foreach (var texture in Materials[id].Textures)
                 if (texture >= 0) _usedTextures.Add(texture);
