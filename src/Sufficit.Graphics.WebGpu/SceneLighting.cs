@@ -140,18 +140,21 @@ public sealed class SceneLighting
     public int SkyEnvironments => _sky?.Generations ?? 0;
     /// <summary>C# time of the last sky environment generation in milliseconds (the model and the map, before the upload).</summary>
     public double SkyGenerationMs => _sky?.LastGenerationMs ?? 0;
+    /// <summary>C# time the sky takes per frame (positions, light and the generation steps spread over frames), smoothed, in milliseconds.</summary>
+    public double SkyFrameMs => _sky?.FrameMs ?? 0;
 
     /// <summary>The environment the renderer must have on the GPU: the sky's generated map while a sky is set.</summary>
     internal EnvironmentMap? CurrentEnvironment => Sky is not null && _sky?.Environment is { } sky ? sky : Environment;
 
     /// <summary>
     /// Advances the sky by a frame (positions, light, exposure; a new environment when due). <paramref name="exact"/>
-    /// generates without the throttle (offscreen renders, the first frame of a load).
+    /// generates without the throttle (offscreen renders, the first frame of a load); <paramref name="quality"/> sizes the
+    /// generated environment (the renderer's <see cref="RenderQuality.SkyQuality"/>).
     /// </summary>
-    internal void AdvanceSky(double seconds, bool exact)
+    internal void AdvanceSky(double seconds, bool exact, SkyQuality quality = SkyQuality.High)
     {
         if (Sky is not { } sky) return;
-        (_sky ??= new SkyState()).Advance(sky, seconds, exact);
+        (_sky ??= new SkyState()).Advance(sky, seconds, exact, quality);
     }
 
     /// <summary>

@@ -155,7 +155,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     private void LoadResources(Scene scene, bool frameCamera)
     {
         (_frame, _resources) = (null, null);
-        Lighting.AdvanceSky(0, exact: true);
+        Lighting.AdvanceSky(0, exact: true, _options.SkyQuality);
         if (!_environmentUploaded || !ReferenceEquals(Lighting.CurrentEnvironment, _uploadedEnvironment)) ApplyEnvironment();
         _recorder?.Clear();
         _executor.Clear();
@@ -245,7 +245,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         if (_lost && DeviceRecoveryAttempts > 0) RecoverDevice();
         Scene?.Weather.Advance(seconds);
         // An offscreen frame is exact: a sky that moved generates its environment now, not after the throttle.
-        Lighting.AdvanceSky(seconds, exact);
+        Lighting.AdvanceSky(seconds, exact, _options.SkyQuality);
         var (resized, uploaded) = (_size != (Math.Max(1, width), Math.Max(1, height)), _uploaded);
         _size = (Math.Max(1, width), Math.Max(1, height));
         if (!ReferenceEquals(Lighting.CurrentEnvironment, _uploadedEnvironment)) ApplyEnvironment();

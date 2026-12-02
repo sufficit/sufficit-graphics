@@ -41,6 +41,8 @@ internal sealed class SkyState
     internal bool Advancing => _generator.Running;
     /// <summary>C# time of the last generation in milliseconds.</summary>
     internal double LastGenerationMs { get; private set; }
+    /// <summary>C# time the sky took per frame (generation steps included), smoothed over about ten frames, in milliseconds.</summary>
+    internal double FrameMs { get; private set; }
 
     private Vector3 _sunDisc, _moonDisc;
     private float _sunCos, _moonCos, _stars, _sidereal;
@@ -49,9 +51,19 @@ internal sealed class SkyState
 
     /// <summary>
     /// Advances the sky by a frame of <paramref name="seconds"/>: positions, light and exposure every frame; a new
-    /// environment when the throttle allows (always when <paramref name="exact"/>).
+    /// environment when the throttle allows (always when <paramref name="exact"/>), at the sizes of
+    /// <paramref name="quality"/> (a change generates again).
     /// </summary>
-    internal void Advance(Sky sky, double seconds, bool exact)
+    internal void Advance(Sky sky, double seconds, bool exact, SkyQuality quality = SkyQuality.High)
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        AdvanceTimed(sky, seconds, exact, SkyDetail.Of(quality));
+        if (exact) return;
+        var ms = (System.Diagnostics.Stopwatch.GetTimestamp() - started) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        FrameMs = FrameMs * .9 + ms * .1;
+    }
+
+    private void AdvanceTimed(Sky sky, double seconds, bool exact, SkyDetail detail)
     {
         _sinceGeneration += Math.Max(0, seconds);
         Sun = sky.SunDirectionNow();
@@ -86,12 +98,13 @@ internal sealed class SkyState
             if (!exact) return;
         }
         var settings = Settings(sky);
-        if (Environment is not null && settings == _environmentSettings && !Moved(sky)) return;
-        if (Environment is not null && !exact && _sinceGeneration < sky.EnvironmentUpdateInterval) return;
-        _generator.Start(sky, atmosphere, Sun, Moon, sunLight, moonIlluminance * Night);
+        var resized = detail != _generator.Detail;
+        if (Environment is not null && settings == _environmentSettings && !resized && !Moved(sky)) return;
+        if (Environment is not null && !exact && !resized && _sinceGeneration < sky.EnvironmentUpdateInterval) return;
+        _generator.Start(sky, atmosphere, Sun, Moon, sunLight, moonIlluminance * Night, detail);
         (_environmentSun, _environmentMoon, _environmentSettings, _sinceGeneration) = (Sun, Moon, settings, 0);
-        // The first map of a sky is made at once, so the first frame already shows it.
-        Continue(sky, exact || Environment is null);
+        // The first map of a sky (and of a new size) is made at once, so the first frame already shows it.
+        Continue(sky, exact || Environment is null || resized);
     }
 
     private void Continue(Sky sky, bool all)

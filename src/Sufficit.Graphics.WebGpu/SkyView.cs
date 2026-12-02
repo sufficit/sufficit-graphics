@@ -8,12 +8,29 @@ namespace Sufficit.Graphics.WebGpu;
 /// near it; the sky is symmetric about the light's vertical plane). Rayleigh scattering (its phase included) and the
 /// multiple scattering are stored together; single Mie scattering is stored without its sharp phase function, which
 /// <see cref="Radiance"/> applies exactly per direction, so the halo around the sun stays round. Rows that reach the
-/// ground also keep their transmittance, for the ground's own radiance. Buffers are reused between computations.
+/// ground also keep their transmittance, for the ground's own radiance. Buffers are reused between computations. The size
+/// and the ray-march steps come from the <see cref="SkyQuality"/> (<see cref="SkyDetail"/>; 48 x 24 cells of 16 steps at
+/// <see cref="SkyQuality.High"/>).
 /// </summary>
 internal sealed class SkyView
 {
-    internal const int Rows = 48, Columns = 24, Steps = 16;
-    private readonly Vector3[] _rayleigh = new Vector3[Rows * Columns], _mie = new Vector3[Rows * Columns], _ground = new Vector3[Rows];
+    private readonly Vector3[] _rayleigh, _mie, _ground;
+
+    /// <summary>Elevation rows, azimuth columns and ray-march steps per cell.</summary>
+    internal int Rows { get; }
+    /// <inheritdoc cref="Rows"/>
+    internal int Columns { get; }
+    /// <inheritdoc cref="Rows"/>
+    internal int Steps { get; }
+
+    /// <summary>A table of <see cref="SkyQuality.High"/> size.</summary>
+    internal SkyView() : this(SkyDetail.High) { }
+
+    internal SkyView(SkyDetail detail)
+    {
+        (Rows, Columns, Steps) = (detail.TableRows, detail.TableColumns, detail.Steps);
+        (_rayleigh, _mie, _ground) = (new Vector3[Rows * Columns], new Vector3[Rows * Columns], new Vector3[Rows]);
+    }
 
     /// <summary>Sine of the light's elevation this table was computed for.</summary>
     internal float LightSine { get; private set; } = float.NaN;
@@ -72,25 +89,25 @@ internal sealed class SkyView
     }
 
     /// <summary>Elevation of a row: finer near the horizon (Hillaire's non-linear mapping).</summary>
-    internal static float Elevation(int row)
+    internal float Elevation(int row)
     {
         var c = row / (Rows - 1f) * 2 - 1;
         return MathF.Sign(c) * c * c * MathF.PI / 2;
     }
 
     /// <summary>Table row (fractional) of a view direction with this y.</summary>
-    internal static float RowOf(float viewY) => Row(MathF.Asin(Math.Clamp(viewY, -1, 1)));
+    internal float RowOf(float viewY) => Row(MathF.Asin(Math.Clamp(viewY, -1, 1)));
 
-    private static float Row(float elevation)
+    private float Row(float elevation)
     {
         var c = MathF.Sign(elevation) * MathF.Sqrt(MathF.Abs(elevation) / (MathF.PI / 2));
         return (c + 1) * .5f * (Rows - 1);
     }
 
-    private static float Azimuth(int column) => MathF.PI * Square(column / (Columns - 1f));
+    private float Azimuth(int column) => MathF.PI * Square(column / (Columns - 1f));
 
     /// <summary>Table column (fractional) of an azimuth from the light, 0 to π.</summary>
-    internal static float Column(float azimuth) => MathF.Sqrt(Math.Clamp(azimuth / MathF.PI, 0, 1)) * (Columns - 1);
+    internal float Column(float azimuth) => MathF.Sqrt(Math.Clamp(azimuth / MathF.PI, 0, 1)) * (Columns - 1);
 
     // Angle between the horizontal projections of the view and the light, 0 to π.
     private static float RelativeAzimuth(Vector3 view, Vector3 light)
@@ -113,7 +130,30 @@ internal sealed class SkyView
 
     private static float Square(float x) => x * x;
 
-    private static Vector3 Bilinear(Vector3[] table, float x, float y)
+    /// <summary>The clamped integer cells and fraction of a table coordinate along rows or columns (as <see cref="Sample(float, float, float)"/> uses them).</summary>
+    internal static (int Low, int High, float Fraction) Cell(float coordinate, int count)
+    {
+        coordinate = Math.Clamp(coordinate, 0, count - 1);
+        var low = (int)coordinate;
+        return (low, Math.Min(low + 1, count - 1), coordinate - low);
+    }
+
+    /// <summary>
+    /// <see cref="Sample(float, float, float)"/> with the cells already found (<see cref="Cell"/>): columns <paramref name="x0"/> and
+    /// <paramref name="x1"/>, rows starting at table offsets <paramref name="row0"/> and <paramref name="row1"/> (row times
+    /// <see cref="Columns"/>). The same arithmetic, so the same result, for a grid walked row by row.
+    /// </summary>
+    internal Vector3 Sample(int x0, int x1, float fx, int row0, int row1, float fy, float cosToLight) =>
+        Lerp(_rayleigh, x0, x1, fx, row0, row1, fy) + Lerp(_mie, x0, x1, fx, row0, row1, fy) * MiePhase(cosToLight);
+
+    private static Vector3 Lerp(Vector3[] table, int x0, int x1, float fx, int row0, int row1, float fy)
+    {
+        var top = Vector3.Lerp(table[row0 + x0], table[row0 + x1], fx);
+        var bottom = Vector3.Lerp(table[row1 + x0], table[row1 + x1], fx);
+        return Vector3.Lerp(top, bottom, fy);
+    }
+
+    private Vector3 Bilinear(Vector3[] table, float x, float y)
     {
         x = Math.Clamp(x, 0, Columns - 1);
         y = Math.Clamp(y, 0, Rows - 1);

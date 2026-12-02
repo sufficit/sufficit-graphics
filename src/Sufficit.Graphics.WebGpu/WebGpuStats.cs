@@ -28,6 +28,10 @@ namespace Sufficit.Graphics.WebGpu;
 /// <param name="ShadowPasses">The last frame's shadow passes, drawn and reused (<see cref="SceneLighting.ShadowMapCaching"/>).</param>
 /// <param name="SkyEnvironments">Environments generated from <see cref="SceneLighting.Sky"/> so far (0 without a sky).</param>
 /// <param name="SkyGenerationMs">C# time of the last sky environment generation (model and map, before the upload), in milliseconds.</param>
+/// <param name="SkyFrameMs">
+/// C# time the sky takes per frame, generation steps included (part of <paramref name="CSharpMs"/>), smoothed over about ten
+/// frames, in milliseconds.
+/// </param>
 /// <param name="GpuCulledInstances">
 /// Instances in sets culled on the GPU (<see cref="WebGpuViewOptions.GpuCulling"/>), drawn or not; they are not part of
 /// <paramref name="Instances"/>, which counts what C# culled.
@@ -36,4 +40,4 @@ public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int Fram
     int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null, double? GpuMs = null, IReadOnlyList<PassTiming>? Passes = null,
     RenderQuality? Quality = null, float RenderScale = 1, double PixelRatio = 0, float CanvasScale = 1,
     ShadowPassCounts ShadowPasses = default, int SkyEnvironments = 0, double SkyGenerationMs = 0,
-    long GpuCulledInstances = 0);
+    long GpuCulledInstances = 0, double SkyFrameMs = 0);

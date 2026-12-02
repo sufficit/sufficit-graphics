@@ -155,7 +155,7 @@ public class SkyTests(ITestOutputHelper output)
     [Fact]
     public void AGenerationIsSpreadOverFramesWithinTheBudget()
     {
-        // A budget this small runs one unit per frame: a table cell (one ray march) or a map row.
+        // A budget this small runs one unit per frame: a table cell (one ray march) or a run of map texels.
         var sky = new Sky { TimeOfDay = 10, EnvironmentUpdateInterval = 0, GenerationBudget = 1e-6f };
         var state = new SkyState();
         state.Advance(sky, 0, exact: false);
@@ -170,8 +170,9 @@ public class SkyTests(ITestOutputHelper output)
             if (state.Generations == 1) Assert.Same(first, state.Environment); // the previous map stays meanwhile
         }
         output.WriteLine($"{frames} frames for one generation");
-        // By day: every cell of the sun's table, then the 128 map rows.
-        Assert.Equal(SkyView.Rows * SkyView.Columns + SkyEnvironment.Height, frames);
+        // By day: every cell of the sun's table, then the 128 map rows in runs of 32 texels, and after every second row the
+        // runs of a row of the SH9 projection (C33: a whole row overran the budget on interpreted WebAssembly).
+        Assert.Equal(SkyDetail.High.TableRows * SkyDetail.High.TableColumns + 64 * (2 * 256 / 32 + 128 / 32), frames);
         Assert.NotSame(first, state.Environment);
         // An exact frame finishes a generation under way, then makes the current one.
         sky.TimeOfDay += .5f;

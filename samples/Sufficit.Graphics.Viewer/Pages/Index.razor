@@ -195,6 +195,9 @@
         // terrainq=high|medium|low: how much of a layered terrain material is shaded on either class (TerrainQuality, C31).
         if (Enum.TryParse<TerrainQuality>(query.GetValueOrDefault("terrainq"), true, out var terrainQuality))
             _gpuOptions.TerrainQuality = _gpuOptions.Mobile!.TerrainQuality = terrainQuality;
+        // skyq=high|medium|low: how finely the procedural sky is evaluated into its environment on either class (SkyQuality, C33).
+        if (Enum.TryParse<SkyQuality>(query.GetValueOrDefault("skyq"), true, out var skyQuality))
+            _gpuOptions.SkyQuality = _gpuOptions.Mobile!.SkyQuality = skyQuality;
         // maxlights=<n>: the most lights shaded per pixel on either class (0: no limit; MobileQuality.MaxLightsPerPixel and
         // SceneLighting.MaxLightsPerPixel).
         if (int.TryParse(query.GetValueOrDefault("maxlights"), out var maxLights)) _gpuOptions.Mobile!.MaxLightsPerPixel = maxLights;
@@ -504,8 +507,9 @@
         var quality = s.Quality is { } q ? $" · quality {q.Summary}" : "";
         // "shadow maps n drawn, m cached": shadow passes of the last frame, drawn or reused (C25).
         if (s.ShadowPasses.Total > 0) quality = $" · shadow maps {s.ShadowPasses}" + quality;
-        // "sky n env, x ms": environments generated from the procedural sky and the C# time of the last one (C27).
-        if (s.SkyEnvironments > 0) quality = FormattableString.Invariant($" · sky {_gpu?.Lighting.Sky?.TimeOfDay:0.00} h, {s.SkyEnvironments} env, {s.SkyGenerationMs:0.0} ms") + quality;
+        // "sky n env, x ms, y ms/frame": environments generated from the procedural sky, the C# time of the last one (C27) and
+        // the sky's C# time per frame (C33).
+        if (s.SkyEnvironments > 0) quality = FormattableString.Invariant($" · sky {_gpu?.Lighting.Sky?.TimeOfDay:0.00} h, {s.SkyEnvironments} env, {s.SkyGenerationMs:0.0} ms, {s.SkyFrameMs:0.00} ms/frame") + quality;
         // "n GPU-culled": instances in sets culled by the compute pass (C29), drawn or not.
         if (s.GpuCulledInstances > 0) quality = $" · {s.GpuCulledInstances:N0} GPU-culled" + quality;
         return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{scale}{quality}{ready}");

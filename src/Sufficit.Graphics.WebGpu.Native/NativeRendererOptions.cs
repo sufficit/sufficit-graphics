@@ -54,6 +54,11 @@ public sealed class NativeRendererOptions
     /// </summary>
     public TerrainQuality TerrainQuality { get; set; }
     /// <summary>
+    /// How finely the procedural sky is evaluated into its environment, as <see cref="WebGpuViewOptions.SkyQuality"/>
+    /// (default <see cref="Sufficit.Graphics.WebGpu.SkyQuality.High"/>).
+    /// </summary>
+    public SkyQuality SkyQuality { get; set; }
+    /// <summary>
     /// Frames between redraws of the far shadow cascades, as <see cref="WebGpuViewOptions.ShadowCascadeInterval"/> (default 1:
     /// every frame, so <see cref="NativeRenderer.Render"/> returns the exact image).
     /// </summary>

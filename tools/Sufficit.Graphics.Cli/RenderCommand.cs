@@ -39,6 +39,8 @@ internal static class RenderCommand
             // --timing: GPU time per pass; --capture: a RenderDoc capture of the frame (labels on, so passes and objects are named).
             // --terrain high|medium|low: how much of a layered terrain material is shaded (TerrainQuality, C31).
             TerrainQuality = Enum.TryParse<TerrainQuality>(options.GetValueOrDefault("terrain"), true, out var terrain) ? terrain : TerrainQuality.High,
+            // --skyq high|medium|low: how finely the procedural sky is evaluated into its environment (SkyQuality, C33).
+            SkyQuality = Enum.TryParse<SkyQuality>(options.GetValueOrDefault("skyq"), true, out var skyQuality) ? skyQuality : SkyQuality.High,
             GpuTiming = options.ContainsKey("timing"), Labels = options.ContainsKey("capture"), RenderDocLibrary = options.GetValueOrDefault("renderdoc")
         }.UseKtx2()))
         {

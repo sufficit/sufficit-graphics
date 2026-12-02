@@ -22,7 +22,7 @@ public sealed partial class WebGpuRenderer
     internal int TryFrame(double seconds, int width, int height, bool full, double canvasScale = 1)
     {
         Scene?.Weather.Advance(seconds);
-        Lighting.AdvanceSky(seconds, exact: false);
+        Lighting.AdvanceSky(seconds, exact: false, Quality.SkyQuality);
         var callback = _callbacks.Value.Advance(seconds);
         if (!callback.IsCompletedSuccessfully)
         {

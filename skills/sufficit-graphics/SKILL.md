@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.8.0"
+  version: "1.9.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -74,9 +74,18 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   `MaxExposureBoost` (16). The map is regenerated when the sun or moon moved `EnvironmentUpdateAngle` (1°), at most every
   `EnvironmentUpdateInterval` (0.5 s), spread over frames within `GenerationBudget` ms (2; the first map and offscreen
   native renders are made at once). Telemetry: `WebGpuStats.SkyEnvironments`, `SkyGenerationMs` (C# time of the last map),
-  the activity `graphics.sky.generate`, viewer status `sky h, n env, x ms`. Setting `Sky = null` restores the previous
-  lighting exactly. Viewer/CLI: `sky=noon|morning|sunset|dusk|night|<hours>`, `lat=`, `day=`, `haze=`, `moonphase=`,
-  `stars=`, `adapt=0`, `skybg=0`, and in the viewer `daycycle=<seconds per day>`.
+  `SkyFrameMs` (the sky's C# per frame, generation steps included; C33), the activity `graphics.sky.generate`, viewer status
+  `sky h, n env, x ms, y ms/frame`. Setting `Sky = null` restores the previous lighting exactly. Viewer/CLI:
+  `sky=noon|morning|sunset|dusk|night|<hours>`, `lat=`, `day=`, `haze=`, `moonphase=`, `stars=`, `adapt=0`, `skybg=0`, and
+  in the viewer `daycycle=<seconds per day>`, `skyangle=`, `skyinterval=`, `skybudget=` (the update policy).
+- **Sky quality (C33).** `SkyQuality` (`WebGpuViewOptions.SkyQuality`, default `High`: the sizes above; `MobileQuality.SkyQuality`,
+  default `Medium`; `NativeRendererOptions.SkyQuality`; reported by `RenderQuality.SkyQuality` and `Summary`, "sky medium")
+  sizes each generation (`SkyDetail`): `Medium` is a 40x16 table of 8-step marches, the same 256x128 map and a 64-texel cube
+  with four specular mips prefiltered with 16 base samples; `Low` a 40x12 table of 6 steps, a 128x64 map and a 32 cube with
+  three mips and 12 samples. On a Mali-G72 every new map at `High` cost 130 to 140 ms of GPU prefilter in one frame (the
+  rough mips: their sample count grows with roughness^4); `Medium` takes 30. Maps come from a pool of three
+  (`SkyEnvironment.PoolSize`), so a moving sun allocates nothing; map rows are written in runs of 32 texels, so the
+  `GenerationBudget` holds on interpreted WebAssembly. Viewer `skyq=`, CLI `--skyq`.
 - **Layered terrain (C30).** `material.Terrain = new TerrainLayers { Splat = splatRef, HeightBlend = .25f }` with up to four
   `TerrainLayer` (`BaseColor` RGB + height in alpha, `Normal` RGB + roughness multiplier in alpha, `Color`, `Roughness`,
   `Metallic`, `Scale` repeats across TEXCOORD_0, `HeightScale`, `HeightOffset`). Splat RGBA = weights of layers 0-3 (clamp
@@ -100,7 +109,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   desktop options as they are or `WebGpuViewOptions.Mobile` (`MobileQuality`: MSAA 4, shadow map 1024, at most 2
   cascades, 4 bloom levels, pixel ratio cap 2, automatic AO = `Medium`, f16 off, dynamic resolution at 30 fps from 50%
   to 100%, and since C25 at most 2 spot and 1 point shadows at 512 and 256 texels, a 4-tap local-shadow filter and 8 lights
-  per pixel, and since C31 terrain quality `Medium`; `LocalShadowBudget` applies the caps, `SceneLighting`'s smaller values still win). Set one property of `Mobile` to override it, or `Mobile = null` for the same options everywhere.
+  per pixel, since C31 terrain quality `Medium`, and since C33 sky quality `Medium`; `LocalShadowBudget` applies the caps, `SceneLighting`'s smaller values still win). Set one property of `Mobile` to override it, or `Mobile = null` for the same options everywhere.
   `renderer.Quality` (`RenderQuality`, `Summary`) reports the choice; `WebGpuStats.Quality`, `RenderScale`, `PixelRatio`
   and `CanvasScale`, the overlay's "Quality" row and the viewer status line (`scale n%`, `canvas ratio r`, `quality ...`)
   show it.
@@ -370,7 +379,8 @@ Work from the outside in.
    module to measure a cold compile (C22). Quality experiments: `device=desktop|mobile`, `f16=0|1`, `dynres=0|<ms>`, `minratio=`,
    `shadowsize=`, `msaa=`, `dpr=`, and for local lights (C25) `taps=4|16`, `sshadows=`, `pshadows=`, `sshadowsize=`,
 `pshadowsize=` (these also set the mobile caps), `maxlights=`, `shadowcache=0`, `minscale=`, and for animated casters (C32)
-`cascadeinterval=`, `lightstep=`, `dynshadow=`. Compare builds at a fixed
+`cascadeinterval=`, `lightstep=`, `dynshadow=`, and for a moving sun (C33) `skyq=`, `skyangle=`, `skyinterval=`,
+`skybudget=` (`sky ... ms/frame` in the status line is its C# per frame). Compare builds at a fixed
 resolution (`dynres=0&dpr=1`): the dynamic-resolution controller sometimes holds a larger size for a while after a step it
 judged useless. On a tiler the shadow passes' timestamps overlap the opaque pass, so judge caching by the GPU frame and the
 frame rate, not by the missing shadow rows. A light limit that drops comparable lights leaves visible cluster edges

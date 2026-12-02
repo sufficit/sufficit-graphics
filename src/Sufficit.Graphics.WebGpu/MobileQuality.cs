@@ -64,6 +64,13 @@ public sealed class MobileQuality
     /// </summary>
     public TerrainQuality TerrainQuality { get; set; } = TerrainQuality.Medium;
     /// <summary>
+    /// How finely the procedural sky is evaluated into its environment (see <see cref="WebGpuViewOptions.SkyQuality"/>).
+    /// Default <see cref="Sufficit.Graphics.WebGpu.SkyQuality.Medium"/>: on a Mali-G72 every new environment of a moving sun
+    /// cost 85 to 135 ms of GPU prefilter in one frame and about 2.4 ms of C# in every frame at <c>High</c>
+    /// (C33 in <c>docs/PLAN-GRAPHICS.md</c>).
+    /// </summary>
+    public SkyQuality SkyQuality { get; set; } = SkyQuality.Medium;
+    /// <summary>
     /// Frames between redraws of the far shadow cascade while its casters keep changing (see
     /// <see cref="WebGpuViewOptions.ShadowCascadeInterval"/>). Default 2: with the two mobile cascades, the far one is redrawn
     /// every other frame (C32 in <c>docs/PLAN-GRAPHICS.md</c>).

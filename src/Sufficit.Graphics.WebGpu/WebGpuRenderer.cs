@@ -121,7 +121,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     private async Task LoadResourcesAsync(Scene scene, bool frameCamera)
     {
         (_frame, _resources) = (null, null);
-        Lighting.AdvanceSky(0, exact: true);
+        Lighting.AdvanceSky(0, exact: true, Quality.SkyQuality);
         if (!ReferenceEquals(Lighting.CurrentEnvironment, _uploadedEnvironment)) await ApplyEnvironmentAsync();
         _recorder?.Clear();
         await _executor.ClearAsync();
@@ -175,7 +175,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
     {
         var stats = await _executor.StatsAsync() with { Memory = Memory, Quality = Quality, RenderScale = RenderScale, CanvasScale = CanvasScale,
             ShadowPasses = _frame?.ShadowPasses ?? default, SkyEnvironments = Lighting.SkyEnvironments, SkyGenerationMs = Lighting.SkyGenerationMs,
-            GpuCulledInstances = _frame?.CulledSets.Instances ?? 0 };
+            GpuCulledInstances = _frame?.CulledSets.Instances ?? 0, SkyFrameMs = Lighting.SkyFrameMs };
         CheckBudget();
         if (!_options.GpuTiming) return stats;
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.

@@ -13,7 +13,7 @@ public sealed partial class NativeRenderer
 
     /// <summary>The quality in use: device class, MSAA, shadow map size and what automatic ambient occlusion means (see <see cref="RenderQuality"/>).</summary>
     public RenderQuality Quality => RenderQualityDecision.Native(Adapter, _options.SampleCount, _options.ShadowMapSize, HalfPrecision, GpuCulling)
-        with { LocalShadowTaps = WgslShaders.LocalShadowTaps(_options.LocalShadowTaps), TerrainQuality = _options.TerrainQuality,
+        with { LocalShadowTaps = WgslShaders.LocalShadowTaps(_options.LocalShadowTaps), TerrainQuality = _options.TerrainQuality, SkyQuality = _options.SkyQuality,
             ShadowCascadeInterval = Math.Clamp(_options.ShadowCascadeInterval, 1, CascadeShadows.MaxInterval),
             ShadowLightStep = Math.Max(0, _options.ShadowLightStep), DynamicShadowDistance = Math.Max(0, _options.DynamicShadowDistance) };
 

@@ -50,6 +50,12 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
     public TerrainQuality TerrainQuality { get; init; }
 
     /// <summary>
+    /// How finely the procedural sky is evaluated into its environment (<see cref="WebGpuViewOptions.SkyQuality"/>; on mobile
+    /// GPUs <see cref="MobileQuality.SkyQuality"/>, <see cref="Sufficit.Graphics.WebGpu.SkyQuality.Medium"/> by default).
+    /// </summary>
+    public SkyQuality SkyQuality { get; init; }
+
+    /// <summary>
     /// Frames between redraws of the second shadow cascade while its casters keep changing (animation, wind, a moving
     /// camera or sun): 1 redraws every cascade every frame; with n, cascade 1 is redrawn every n frames, cascade 2 every 2n
     /// and cascade 3 every 4n (at most every 8), on different frames. The first cascade, which holds the shadows next to
@@ -83,7 +89,8 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
         + (GpuCulling ? ", GPU culling" : "")
         + (ShadowCascadeInterval > 1 ? $", far cascades every {ShadowCascadeInterval} frames" : "")
         + (DynamicShadowDistance > 0 ? FormattableString.Invariant($", animated casters within {DynamicShadowDistance:0.#} m") : "")
-        + (TerrainQuality != TerrainQuality.High ? $", terrain {TerrainQuality.ToString().ToLowerInvariant()}" : "");
+        + (TerrainQuality != TerrainQuality.High ? $", terrain {TerrainQuality.ToString().ToLowerInvariant()}" : "")
+        + (SkyQuality != SkyQuality.High ? $", sky {SkyQuality.ToString().ToLowerInvariant()}" : "");
 
     // The local shadow choices differ from the desktop defaults.
     private bool LimitsLocalShadows => MaxSpotShadows < SpotShadowPlanner.MaxSpotShadows || MaxPointShadows < PointShadowPlanner.MaxPointShadows

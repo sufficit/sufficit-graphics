@@ -1533,6 +1533,75 @@ Published as a separate MIT repository so it can be shared publicly.
     The animated limit removes shadows abruptly at its distance. GPU-culled sets ignore `Node.ShadowMesh`, and every shadow
     pass still draws all of a set's casters within its reach. Skinned casters count as animated even while they stand
     still. On the phone the crowd's remaining cost is its main pass and C#, and the moving sun's is the sky generation.
+- [x] C33. Cost of a moving sun on mobile (2026-12-01). C32 left the forest under a sun moving 3 degrees a second at 34 to
+  38 fps against 45 to 46 with a still sun on the phone, with shadows off too. Same phone and method as C32 (Galaxy A51,
+  Mali-G72 MP3, Chrome 158, CDP over `adb` driving one existing tab, 411x650 fixed with `dynres=0&dpr=1`,
+  `demo=forest&count=20&sky=9&daycycle=120`, 15 status samples a second apart after 10 s, builds interleaved, two rounds,
+  the phone hot and steady), with a measurement build that also timed every pass of the environment build on the GPU,
+  counted the drawn frames' intervals (canvas `getCurrentTexture`) and read the GC counters.
+  - Where the cost was. Every new sky map was prefiltered on the GPU in one frame: 130 to 140 ms (equirect 5, specular mips
+    5/12/23/33/56 ms: the rough mips multiply their sample count by 64 roughness^4, so the 8x8 roughness-1 mip took 6,144
+    samples per texel), about once a second with AOT (C# 67 to 77 ms per map). That gave 16 to 19 frames over 100 ms in 15 s
+    and the lost frame rate. The C# generation itself took its budget every frame (2.2 to 2.35 ms with AOT; 3.1 to 3.6 ms
+    interpreted, because one unit, a 256-texel map row, took about 3 ms there and overran the 2 ms budget). Each map also
+    allocated 0.65 MB (19.3 MB in 15 s and a gen-2 collection with AOT). Interpreted, a map took 0.7 to 0.84 s of C#, so only
+    0.13 to 0.26 maps a second reached the GPU, and the hot phone was bound by its 21 ms GPU frame either way (42 to 43 fps
+    moving against 44 still; on a cool phone at the start of the session 55.5 against 57.8).
+  - `SkyQuality` (`High`, `Medium`, `Low`): `WebGpuViewOptions.SkyQuality` (default `High`), `MobileQuality.SkyQuality`
+    (default `Medium`), `NativeRendererOptions.SkyQuality`, `RenderQuality.SkyQuality` (`Summary`: "sky medium"), decided in
+    `RenderQualityDecision`; viewer `skyq=`, CLI `--skyq`. `SkyDetail` holds the sizes: `High` is C27 (48x24 table of
+    16-step marches, 256x128 map, 128 cube, five mips, 96 samples); `Medium` a 40x16 table of 8 steps, the same map, a 64
+    cube with four mips (the roughest still 8x8) and 16 base samples; `Low` 40x12 of 6 steps, a 128x64 map, a 32 cube with
+    three mips and 12 samples. The levels were chosen by bisecting native renders against `High` (640x400, sunset towards
+    the sun, mean difference and share of pixels off by more than 24): 24 samples alone 0.20; the 64 cube 0.85 (0.13%); a
+    128x64 map doubled it (1.54, 1.2%); 32 table rows 1.5% (the horizon needs its rows), 40 rows, 16 columns and 8 steps
+    changed nothing visible. The mip count and sample count travel in the existing upload (`EnvironmentUpload.Roughness`,
+    `Samples`), so the executors, the packet and the capture format are unchanged.
+  - Lossless for every level, so also on the desktop: maps, texels and uploads come from a pool of three
+    (`SkyEnvironment.PoolSize`; consecutive maps stay distinct objects, an exact frame can finish two generations at once),
+    remembered once by `EnvironmentUpload.Remember` and written again in place, so a moving sun allocates nothing (the
+    SH9 band weights were a per-map array in Debug builds); map rows are written in runs of 32 texels and the SH9 rows in
+    runs of their own (`SkyEnvironment.RunTexels`), so the budget holds when interpreted; the table cells, columns and the
+    SH9 projection's trigonometry are found once per map or per size (`SkyView.Cell`, `SkyEnvironment.Columns`), and half
+    floats are written through a `ushort` view. Native renders of noon, sunset, night, dusk and 7.25 h are byte for byte
+    those of `59973e7`. Telemetry: `WebGpuStats.SkyFrameMs`/`SceneLighting.SkyFrameMs` (the sky's C# per frame), viewer status
+    `sky h, n env, x ms, y ms/frame`; viewer `skyangle=`, `skyinterval=`, `skybudget=` set the update policy.
+  - Phone, AOT (the published viewer), frames per second, frames over 100 ms in 15 s, maps per second and GPU per map:
+
+    | Build | fps | > 100 ms | p99 frame | maps/s | GPU per map | C# per map | allocated in 15 s |
+    |---|---|---|---|---|---|---|---|
+    | `main` (59973e7) | 37.9 to 38.8 | 16 to 19 | 137 to 158 ms | 1.0 to 1.1 | 129 to 138 ms | 67 to 77 ms | 19.3 MB, a gen-2 GC |
+    | C33, `skyq=high` | 37.0 to 38.3 | 17 to 19 | 151 to 154 ms | 1.1 to 1.2 | 129 to 141 ms | 55 to 77 ms | 0 |
+    | C33, mobile default (`Medium`) | 41.7 to 43.5 | 0 to 2 | 69 to 70 ms | 1.7 to 1.8 | 23 to 34 ms | 29 to 56 ms | 0 |
+    | C33, `Medium`, `shadows=0` | 47.4 to 48.2 | 0 | 57 ms | 1.8 | 23 to 28 ms | 50 to 57 ms | 0 |
+    | still sun | 45.5 to 45.7 | 0 | 50 to 53 ms | 0 | | | 0 |
+
+    The remaining 2 to 4 fps against a still sun are the cascades redrawn for the moving light (shadows off gives 47 to 48)
+    and the sky's 2 ms of C# per frame. With maps coming faster the lighting lags less: 1.7 maps a second at 3 degrees a
+    second is under 2 degrees behind (it was about 3).
+  - Phone, interpreted (the default viewer build): `main` 42.3 to 43.4 fps, C33 43.1 to 43.7, still sun 44.1 to 44.5 (the
+    hot phone is GPU-bound at 21 ms); GPU per map 129 to 141 ms against 23 to 35; C# per map 0.70 to 0.84 s against 0.49 to
+    0.56 s; the sky's C# per frame 3.1 to 3.6 ms against 2.7 to 2.8 (the 2 ms budget plus 0.4 to 0.8 ms of positions, light
+    and exposure, which interpreted code pays even for a still sun). Every interpreted run, still sun included, shows one
+    frame of about 380 ms in 15 s, unrelated to the sky.
+  - Desktop (AMD RDNA 2 integrated, headless Chrome uncapped, 1280x497, forest of 2,000 trees, same time-lapse, AOT, two
+    rounds): `main` 116.5 and 117.2 fps, C33 116.0 and 116.4; 1.8 maps a second, 12.2 ms of GPU per map in both; 17.4 MB
+    allocated in 12 s with a gen-2 collection against none. `skyq=medium` there: 1.7 ms of GPU per map. C# per map (unit
+    benchmark, Release JIT): `High` 6 to 10 ms by day and 16 at night, `Medium` 1.6 to 2.2, `Low` 0.7 to 0.8.
+  - Evidence: `SkyQualityTests` (the decision per class and its overrides, the sizes of each level and the roughest mip at
+    8x8, uploads of `Medium` and `Low` with their cube, mips and samples and SH9 irradiance within 3.5% of `High` (bound 6%) at noon,
+    sunset and night, pooled maps in turn with uploads that follow their texels, a changed level generating again at once,
+    the units of a spread `Medium` generation, zero bytes per frame for a moving sun at `High` and `Medium`),
+    `SkyTests` (units in runs), `NativeSkyQualityTests` on RADV (192x128, mean difference against `High`: `Medium` noon
+    0.36, sunset 0.98 with 0.5% of pixels off by more than 24, night 0.33; `Low` 0.75, 2.59 with 4%, 0.97),
+    `PacketGoldenTests` unchanged, the native renders above byte for byte. Unit tier 1208 passed in Debug and Release
+    (`FrameAllocationTests`, `TestCategoryTests`, `SourceLayoutTests` included); Gpu tier 59 passed and 8 skipped (samples,
+    Blender, RenderDoc) in Debug and Release on RADV; visual regression 18 of 18 at a mean difference of 0.00 (AOT build).
+  - Not done, with the reason: spreading the prefilter over frames (state in three executors; at `Medium` a map is 23 to 34
+    ms of GPU, about one extra frame, and none exceeded 100 ms); generating the sky on the GPU (a WGSL port of the march and
+    the tables, an SH9 reduction read back or kept on the GPU, and the desktop image would change); cross-fading two maps
+    (the lag shrank instead). The 64 cube and the coarser table soften the horizon band and the glow around a low sun a
+    little (`MobileQuality.SkyQuality = SkyQuality.High` keeps C27's sky).
 - CI (2026-12-01). The Windows GPU job (WARP, not gating) finished on `dfa457c` in 44.5 of its 45 minutes (Debug 22.5,
   Release 21.5; the same tests took 12 and 12.5 minutes one run earlier on a faster runner, 19.5 for Debug on `a2c00cd`).
   Nothing hung: every test was about twice as slow, and `NativeDebugViewTests` took 472 s of the 1,261 s of a

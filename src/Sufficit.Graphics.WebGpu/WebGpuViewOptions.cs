@@ -74,6 +74,12 @@ public sealed class WebGpuViewOptions
     /// </summary>
     public TerrainQuality TerrainQuality { get; set; }
     /// <summary>
+    /// How finely the procedural sky (<see cref="SceneLighting.Sky"/>) is evaluated into its environment: the default,
+    /// <see cref="Sufficit.Graphics.WebGpu.SkyQuality.High"/>, keeps the sizes of C27. On mobile GPUs
+    /// <see cref="MobileQuality.SkyQuality"/> applies instead. Fixed for the renderer's lifetime.
+    /// </summary>
+    public SkyQuality SkyQuality { get; set; }
+    /// <summary>
     /// Frames between redraws of the far shadow cascades while what they show keeps changing (animated casters, wind, a
     /// moving camera or sun): with n, cascade 1 is redrawn every n frames, cascade 2 every 2n, cascade 3 every 4n (at most
     /// every 8), each on its own frames, and keeps the projection it was drawn with meanwhile (a cascade that no longer
