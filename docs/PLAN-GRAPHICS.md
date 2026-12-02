@@ -127,7 +127,8 @@ measurement or a consumer asks for it.
   they stand still.
 - Moving sun on mobile (C33): the [A51 follow-up](activities/202612021643-moving-sun-on-a51.md) measured
   13.8–14.9 ms of GPU prefiltering per environment update. Holding the environment stabilized frame pacing with
-  cascades active. Revisit incremental filtering if a consumer sees the pauses. GPU sky generation and
+  cascades active. Holding cascade projections saved 0.06–0.13 ms of median frame GPU time in the 20-tree forest.
+  Revisit incremental filtering if a consumer sees the pauses. GPU sky generation and
   cross-fading remain possible follow-ups.
 - Sky (C27): the IBL and the background lag the analytic sun; the 256 x 128 map softens the sky near the sun; clouds,
   aerial perspective on distant geometry and other altitudes are not modelled; the GPU prefilter runs in one frame.
