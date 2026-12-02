@@ -19,6 +19,7 @@ Foundations and formats
 
 Renderer and fidelity
 
+- [Khronos generator refresh for contributor review](activities/202612022018-khronos-generator-refresh.md)
 - [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) (C15a to C15l, R1 to R7)
 - [Telemetry, configurator, viewer gaps](activities/202611301342-telemetry-configurator-viewer-gaps.md) (C18 to C20)
 
@@ -29,6 +30,7 @@ Scope and evaluation
 
 Performance
 
+- [Ultima output pass on the Galaxy A51](activities/202612022012-ultima-output-on-galaxy-a51.md)
 - [Mobile GPU performance](activities/202612010100-mobile-performance.md) (C21 to C26)
 - [Moving sunlight in the A51 forest](activities/202612021643-moving-sun-on-a51.md)
 - [Forest rendering on the Galaxy A51 and static shadow redraws](activities/202612021454-worker-and-shadow-measurements.md)

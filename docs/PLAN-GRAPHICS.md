@@ -92,13 +92,17 @@ The rules are enforced in [AGENTS.md](../AGENTS.md); this is the summary.
 
 ## Pending
 
+### Release verification
+
+[CI 124](https://github.com/sufficit/sufficit-graphics/actions/runs/46995876140) submitted all packages successfully.
+Confirm public indexing of 1.0.124 after NuGet's publishing incident. The [viewer deployment and mobile validation](activities/202612022012-ultima-output-on-galaxy-a51.md) are complete.
+
 ### (a) Khronos Render Fidelity listing (external wait)
 
-The last open part of C15 (R7) and of M9. The DamagedHelmet gap is closed and the suite mean was recorded ahead of every other renderer's
-([FIDELITY-RESULTS.md](FIDELITY-RESULTS.md)). Registration waits for the Khronos review of
+The last open part of C15 (R7) and M9. On the 2026-11-30 generator revision, the suite mean was −18.45 dB over 86 scenarios.
+The renderer columns cover different scenario sets ([FIDELITY-RESULTS.md](FIDELITY-RESULTS.md)). Registration depends on
 [KhronosGroup/glTF-Render-Fidelity-Generator#6](https://github.com/KhronosGroup/glTF-Render-Fidelity-Generator/pull/6)
-(open, CLA signed); after it merges, a second PR adds the renderer to the website's `engines.json`. Nothing to do here
-until the review answers.
+(open, CLA signed). The branch conflicts with the WebP generator update. A [validated refresh for contributor review](activities/202612022018-khronos-generator-refresh.md) is ready. Submit it after that review. Once the PR merges, add the renderer to the website's `engines.json`.
 
 ### (b) Ultima consumes the library (Ultima's session)
 
@@ -107,6 +111,7 @@ this repository only answers what it reports.
 
 Worker hosting checkpoint 5 is complete on Ultima's deployed Graphics route
 ([runtime verification](activities/202612021321-worker-hosting.md#checkpoint-5-ultima-uses-the-published-host)).
+Both consumer projects subsequently shipped 1.0.123 ([deployed module verification and mobile measurements](activities/202612022012-ultima-output-on-galaxy-a51.md)).
 
 - Replacements listed in [examples/GAME-INTEGRATION.md](examples/GAME-INTEGRATION.md): raw texel images
   (`Image.FromPixels`/`SetPixels`) instead of PNG encoding per chunk, `ReadPixelsAsync`/`PostPixelsAsync` instead of page
@@ -117,6 +122,7 @@ Worker hosting checkpoint 5 is complete on Ultima's deployed Graphics route
 Recorded as "Limitations" or "Not done" in the checkpoint records; none is scheduled. Each one is taken up only when a
 measurement or a consumer asks for it.
 
+- Output on mobile: the [A51 game measurement](activities/202612022012-ultima-output-on-galaxy-a51.md) isolated the fog cost. Directional scattering is evaluated once per ray; changing the canvas pixel ratio is available to consumers that accept the image-detail trade-off.
 - Worker: `inspector=1` is main-thread only (the scene graph stays in the worker); downloads and annotations need a
   page. See [worker hosting](activities/202612021321-worker-hosting.md) and the
   [Galaxy A51 forest comparison](activities/202612021454-worker-and-shadow-measurements.md).
@@ -149,10 +155,10 @@ measurement or a consumer asks for it.
 ### (d) Upstream
 
 - WebGPUSharp: [EmilSV/WebGPUSharp#2](https://github.com/EmilSV/WebGPUSharp/issues/2) (uncaptured-error and device-lost
-  callbacks never invoked) and [#3](https://github.com/EmilSV/WebGPUSharp/issues/3) (mapped-range units) are open. Move to
+  callbacks never invoked) and [#3](https://github.com/EmilSV/WebGPUSharp/issues/3) (mapped-range units) were still open on 2026-12-02. The latest NuGet version was 0.5.8, already in use. Move to
   a released fix when one exists ([upstream/webgpusharp-uncaptured-error.md](upstream/webgpusharp-uncaptured-error.md)).
 - .NET: a minimal reproduction for dotnet/runtime of the on-stack-replacement crash worked around in C15b (recorded in
-  [renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md)) was never written.
+  [renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md)) remains pending. On 2026-12-02 the existing workaround passed all 11 Release instancing, forest benchmark and culling checks on CoreCLR 10.0.10 x64.
 
 ## Index
 
@@ -161,9 +167,11 @@ Activities (completed work, with evidence, validations and delivery references):
 | Activity | Contents |
 |---|---|
 | [Foundations, formats and the native executor](activities/202611301355-foundations-and-formats.md) | C1 to C14, C16, C17: repository, scene model, readers, physics, CI and NuGet, first WebGPU renderer, desktop executor, FBX/USD, Draco, nature effects; the first evidence (2026-11-28 onwards) |
+| [Khronos generator refresh](activities/202612022018-khronos-generator-refresh.md) | WebP migration and validated review archive for PR 6 |
 | [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) | C15a to C15l (R1 to R7): IBL and HDR, culling and instancing, delta packets and AOT, KHR materials, shadows, image quality, visual regression, Render Fidelity |
 | [Market evaluation](activities/202611301442-market-evaluation.md) | M1 to M14: scores, market, findings, scope decision, real-GPU numbers, live scenes, picking, synchronous frames, compressed assets, Babylon removal, pass graph, frame builder split |
 | [Telemetry, configurator, viewer gaps](activities/202611301342-telemetry-configurator-viewer-gaps.md) | C18 to C20: diagnostics, GPU timing, captures, inspector, hot reload, variants and annotations, GPU instancing, diffuse transmission |
+| [Ultima output on the Galaxy A51](activities/202612022012-ultima-output-on-galaxy-a51.md) | Published game telemetry and the cost of the final pass |
 | [Mobile GPU performance](activities/202612010100-mobile-performance.md) | C21 to C26: shader specialisation, ambient occlusion, mobile profile, dynamic resolution, half precision, local lights and shadow caching |
 | [Sky, crowds, vegetation and terrain](activities/202612011039-sky-crowds-vegetation-terrain.md) | C27 to C31 |
 | [Animated shadows, moving sun, readback and shapes](activities/202612020218-shadows-sun-readback-shapes.md) | C32 to C34 |
