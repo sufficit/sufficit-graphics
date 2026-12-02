@@ -22,6 +22,14 @@ internal static class TextureFootprint
         return MipChain(width, height, 0, 4);
     }
 
+    /// <summary>GPU bytes of <paramref name="image"/>: raw images at their format's texel size with a full mip chain.</summary>
+    internal static long Bytes(Assets.Image image, int maxDimension = 0)
+    {
+        if (!image.IsRaw) return Bytes(image.Data.Span, image.MimeType, maxDimension);
+        var (width, height) = maxDimension > 0 ? TextureSizeLimit.Fit(image.Width, image.Height, maxDimension) : (image.Width, image.Height);
+        return MipChain(width, height, 0, Assets.Image.BytesPerTexel(image.PixelFormat));
+    }
+
     /// <summary>Pixel size of a KTX2 file from its header.</summary>
     internal static bool TryReadKtx2Size(ReadOnlySpan<byte> d, out int width, out int height)
     {

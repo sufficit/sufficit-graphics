@@ -1,6 +1,9 @@
 namespace Sufficit.Graphics.Assets;
 
-/// <summary>Encoded image (PNG, JPEG, WebP, KTX2, ...). Pixels are decoded by the backend.</summary>
+/// <summary>
+/// An encoded image (PNG, JPEG, WebP, KTX2, ...), decoded by the backend, or raw texels (<see cref="FromPixels"/>,
+/// <see cref="PixelFormat"/>) uploaded as they are.
+/// </summary>
 public sealed partial class Image
 {
     /// <summary>Optional name.</summary>
@@ -9,7 +12,7 @@ public sealed partial class Image
     /// <summary>MIME type such as <c>image/png</c>.</summary>
     public string MimeType { get; set; } = "image/png";
 
-    /// <summary>Encoded bytes. Empty when only <see cref="Uri"/> is known.</summary>
+    /// <summary>Encoded bytes, or the texels of a raw image. Empty when only <see cref="Uri"/> is known.</summary>
     public ReadOnlyMemory<byte> Data { get; set; }
 
     /// <summary>Original location, kept for diagnostics and lazy loading.</summary>

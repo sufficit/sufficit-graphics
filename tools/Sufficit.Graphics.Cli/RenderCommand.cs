@@ -18,7 +18,8 @@ internal static class RenderCommand
         + "--tx x --ty y --tz z] [--env file.hdr|none] [--tonemap none|agx|aces|acesgamma22] [--exposure e] [--envint i] [--skybox] [--bg r,g,b] [--samples 1|4] "
         + "[--count trees] [--wind m/s] [--rain 0..1] [--fog density] [--shadows 0] [--tshadows 0] [--debug <DebugView>] [--compare golden.png] "
         + "[--sky noon|morning|sunset|dusk|night|<hours> [--lat deg] [--day n] [--haze h] [--moonphase p] [--stars s] [--adapt 0] [--skybg 0]] "
-        + "[--timing] [--capture <path prefix> [--renderdoc librenderdoc.so]] [--sgcap <file.sgcap>] [--shaders <dir of name.wgsl>]";
+        + "[--timing] [--capture <path prefix> [--renderdoc librenderdoc.so]] [--sgcap <file.sgcap>] [--shaders <dir of name.wgsl>] "
+        + "[--region x,y,w,h] [--linear <file.png>]";
 
     internal static int Run(string[] args, Func<string, Scene> load)
     {
@@ -96,7 +97,22 @@ internal static class RenderCommand
         var recording = options.GetValueOrDefault("sgcap") is { Length: > 0 } ? renderer.CaptureAsync() : null;
         var image = renderer.Render(width, height);
         var frameMs = clock.ElapsedMilliseconds - loaded;
-        image.SavePng(args[2]);
+        // --region x,y,w,h: only that region, read back from the GPU (NativeRenderer.ReadPixels, as WebGpuRenderer.ReadPixelsAsync
+        // in the browser); --linear <file.png>: the frame's linear HDR scene colour, clamped. Both print the mean they read.
+        if (options.GetValueOrDefault("region")?.Split(',') is [var x, var y, var w, var h])
+        {
+            var region = renderer.ReadPixels(new PixelRegion(int.Parse(x, CultureInfo.InvariantCulture), int.Parse(y, CultureInfo.InvariantCulture),
+                int.Parse(w, CultureInfo.InvariantCulture), int.Parse(h, CultureInfo.InvariantCulture)));
+            File.WriteAllBytes(args[2], region.EncodePng());
+            Console.WriteLine(FormattableString.Invariant($"  region {x},{y} {region.Width}x{region.Height}: mean {region.Average()}"));
+        }
+        else image.SavePng(args[2]);
+        if (options.GetValueOrDefault("linear") is { Length: > 1 } linearPath)
+        {
+            var linear = renderer.ReadPixels(source: PixelSource.LinearScene);
+            File.WriteAllBytes(linearPath, linear.EncodePng());
+            Console.WriteLine(FormattableString.Invariant($"  linear scene {linear.Width}x{linear.Height} -> {linearPath}: mean {linear.Average()}"));
+        }
         if (recording is not null)
         {
             var sgcap = options["sgcap"];

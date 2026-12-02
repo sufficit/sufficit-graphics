@@ -46,6 +46,29 @@ internal static class TextureSizeLimit
         return (data, mime, w, h);
     }
 
+    /// <summary>
+    /// What to upload for texture <paramref name="id"/> made from <paramref name="image"/>: encoded images as in the other
+    /// overload; raw images with the MIME type naming their GPU format (<see cref="RawTexels"/>) and their size, halved in C#
+    /// with a box filter when they do not fit.
+    /// </summary>
+    internal static (ReadOnlyMemory<byte> Data, string Mime, int Width, int Height) Plan(int id, Assets.Image image, bool srgb, int maxDimension,
+        WebGpuDiagnosticSource source, out WebGpuDiagnostic? diagnostic)
+    {
+        if (!image.IsRaw) return Plan(id, image.Data, image.MimeType, maxDimension, source, out diagnostic);
+        diagnostic = null;
+        var mime = RawTexels.Mime(image.PixelFormat, srgb);
+        var (width, height, data) = (image.Width, image.Height, image.Data);
+        if (maxDimension <= 0 || Math.Max(width, height) <= maxDimension) return (data, mime, width, height);
+        var (w, h) = Fit(width, height, maxDimension);
+        diagnostic = Report(id, source, mime, $"Texture {id} ({width}×{height}, raw) exceeds the device's maximum texture size of {maxDimension}: it is uploaded at {w}×{h}.");
+        while (width > w || height > h)
+        {
+            (width, height, var halved) = RawTexels.Halve(image.PixelFormat, width, height, data.Span);
+            data = halved;
+        }
+        return (data, mime, width, height);
+    }
+
     private static WebGpuDiagnostic Report(int id, WebGpuDiagnosticSource source, string mime, string message) =>
         new(WebGpuDiagnosticCode.TextureTooLarge, WebGpuDiagnosticSeverity.Warning, source, message, mime, id);
 }

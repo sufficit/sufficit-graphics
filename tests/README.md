@@ -107,6 +107,11 @@ These are not part of `dotnet test`; see AGENTS.md (Validation) for the flags.
   `node tests/visual/run.mjs <wwwroot>` against `tests/visual/goldens` (scenarios in `scenarios.json`). The Pages
   workflow runs it and blocks the deploy on a regression. After an intended visual change, regenerate with `--update`
   and commit the goldens with the change.
+- **Pixel readback:** `node tests/visual/readback.mjs <wwwroot>` (set `TMPDIR` to keep the browser profile out of `/tmp`)
+  opens the viewer with `readback=1`: the main-thread executor's `ReadPixelsAsync` must equal a page screenshot of the
+  canvas, a region its crop and the linear scene finite half floats; a renderer created through the worker host's
+  JSImport channel on an `OffscreenCanvas` must draw the same image and post it with `PostPixelsAsync`; a raw texture
+  edited in place must change colour on both channels.
 - **Fidelity:** `tools/fidelity/render.mjs` (one Khronos Render Fidelity scenario), `render-all.mjs` (all of them) and
   `score.mjs` (RMS dB against Cycles); results in `docs/FIDELITY-RESULTS.md`.
 - **Real GPU:** `tools/bench/gpu-bench.mjs` (fps, draws, C#/JS ms per scenario) and `tools/bench/gpu-capture.mjs`

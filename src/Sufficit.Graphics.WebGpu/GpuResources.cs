@@ -188,6 +188,7 @@ internal sealed partial class GpuResources
     {
         if (_textureIds.TryGetValue((texture, srgb), out var id)) return id;
         _textureIds[(texture, srgb)] = Textures.Count;
+        TrackRaw(Textures.Count, texture);
         Textures.Add(new TextureUpload(texture, srgb));
         return Textures.Count - 1;
     }

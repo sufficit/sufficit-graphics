@@ -31,6 +31,9 @@ public sealed partial class FrameCapture
                         target.Texture(reader.ReadInt32(), Bytes(reader), reader.ReadString(), reader.ReadBoolean(), reader.ReadInt32(), reader.ReadInt32(),
                             reader.ReadBoolean(), reader.ReadInt32(), reader.ReadInt32());
                         break;
+                    case FrameCaptureCommand.TextureUpdate:
+                        target.TextureUpdate(reader.ReadInt32(), Bytes(reader), reader.ReadString(), reader.ReadInt32(), reader.ReadInt32());
+                        break;
                     case FrameCaptureCommand.Material: target.Material(reader.ReadInt32(), Bytes(reader), Ints(reader)); break;
                     case FrameCaptureCommand.Mesh:
                         var id = reader.ReadInt32();

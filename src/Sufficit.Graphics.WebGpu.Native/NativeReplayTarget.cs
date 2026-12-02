@@ -12,6 +12,8 @@ internal sealed class NativeReplayTarget(NativeExecutor executor, int frames) : 
     public void Texture(int id, byte[] data, string mime, bool srgb, int wrapS, int wrapT, bool nearest, int width, int height) =>
         executor.CreateTexture(id, data, mime, srgb, wrapS, wrapT, nearest, null, width, height);
 
+    public void TextureUpdate(int id, byte[] data, string mime, int width, int height) => executor.UpdateTexture(id, data, mime, width, height);
+
     public void Material(int id, byte[] uniform, int[] textures) => executor.CreateMaterial(id, uniform, textures);
 
     public void Mesh(int id, byte[][] streams, byte[] indices, int indexCount) => executor.CreateMesh(id, streams, indices, indexCount);

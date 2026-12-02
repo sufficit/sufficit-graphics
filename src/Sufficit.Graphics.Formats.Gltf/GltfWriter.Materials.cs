@@ -86,6 +86,12 @@ public sealed partial class GltfWriter
             w.WriteStartObject();
             if (image.Name is { } name) w.WriteString("name", name);
             if (image.Data.IsEmpty && image.Uri is { } uri) w.WriteString("uri", uri);
+            else if (image.IsRaw)
+            {
+                // Raw texels (Image.FromPixels) have no file of their own: glTF gets a PNG.
+                w.WriteNumber("bufferView", View(image.EncodePng(), null));
+                w.WriteString("mimeType", "image/png");
+            }
             else
             {
                 w.WriteNumber("bufferView", View(image.Data.Span, null));

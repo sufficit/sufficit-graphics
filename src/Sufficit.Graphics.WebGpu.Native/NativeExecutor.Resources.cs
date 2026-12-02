@@ -22,7 +22,8 @@ internal sealed partial class NativeExecutor
         Texture texture;
         try
         {
-            texture = mime == "image/ktx2" ? CreateKtx2(data, srgb) : CreateBitmapTexture(data, srgb, width, height);
+            texture = RawTexels.TryParse(mime, out var format, out var texelBytes) ? CreateRawTexture(data, GpuEnums.TextureFormatOf(format), texelBytes, width, height)
+                : mime == "image/ktx2" ? CreateKtx2(data, srgb) : CreateBitmapTexture(data, srgb, width, height);
         }
         catch (Exception e)
         {
@@ -47,6 +48,39 @@ internal sealed partial class NativeExecutor
         while (targetWidth > 0 && targetHeight > 0 && (width > targetWidth || height > targetHeight))
             (width, height, rgba) = ImageHalving.Halve(width, height, rgba);
         return Upload((uint)width, (uint)height, rgba, srgb);
+    }
+
+    // Raw texels (Image.FromPixels) at the size and in the format C# decided, with a full mip chain like a decoded image's.
+    private Texture CreateRawTexture(ReadOnlySpan<byte> data, TextureFormat format, int texelBytes, int width, int height)
+    {
+        var (w, h) = ((uint)Math.Max(1, width), (uint)Math.Max(1, height));
+        var levels = (uint)Math.Floor(Math.Log2(Math.Max(w, h))) + 1;
+        var texture = CreateTexture(w, h, 1, format, TextureUsage.TextureBinding | TextureUsage.CopyDst | TextureUsage.RenderAttachment, levels);
+        WriteTexels(texture, data, texelBytes);
+        return texture;
+    }
+
+    private void WriteTexels(Texture texture, ReadOnlySpan<byte> data, int texelBytes)
+    {
+        var (w, h) = (texture.GetWidth(), texture.GetHeight());
+        _queue.WriteTexture(new TexelCopyTextureInfo { Texture = texture }, data, new TexelCopyBufferLayout { BytesPerRow = w * (uint)texelBytes, RowsPerImage = h },
+            new Extent3D(w, h, 1));
+        Mipmaps(texture, texture.GetFormat(), texture.GetMipLevelCount());
+    }
+
+    /// <summary>
+    /// Writes new texels into texture <paramref name="id"/> (a raw image edited in place) and rebuilds its mips; the texture
+    /// and the material bind groups that use it stay.
+    /// </summary>
+    internal void UpdateTexture(int id, ReadOnlySpan<byte> data, string mime, int width, int height)
+    {
+        if (!RawTexels.TryParse(mime, out var format, out var texelBytes) || id >= _textures.Count || _textures[id] is not { } current
+            || current.Texture.GetWidth() != width || current.Texture.GetHeight() != height || current.Texture.GetFormat() != GpuEnums.TextureFormatOf(format))
+        {
+            _log.Report(NativeDiagnosticFacts.Texture(id, mime, new InvalidOperationException($"Texture {id} cannot be updated in place ({width}x{height}, {mime}).")));
+            return;
+        }
+        WriteTexels(current.Texture, data, texelBytes);
     }
 
     // RGBA8 base level, then the mip chain on the GPU.

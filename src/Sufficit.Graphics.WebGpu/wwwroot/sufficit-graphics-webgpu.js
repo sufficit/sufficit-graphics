@@ -1,7 +1,7 @@
 // Purpose: thin WebGPU executor for Sufficit.Graphics. C# sends WGSL, resources by id and a binary
 //          packet per frame; this module only creates GPU objects and replays the packet.
 // Usage: imported by WebGpuRenderer (C#).
-// Last modified: 2026-12-01 (GPU culling of large instance sets, indirect draws; annotations posted by a host without a page; ambient occlusion pass; scene pipeline variants compiled asynchronously and ahead of time; passes from the packet's pass graph; WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
+// Last modified: 2026-12-02 (raw texels and in-place texture updates; pixel readback of the output or the linear scene; an OffscreenCanvas keeps its size until the host reports one); 2026-12-01 (GPU culling of large instance sets, indirect draws; annotations posted by a host without a page; ambient occlusion pass; scene pipeline variants compiled asynchronously and ahead of time; passes from the packet's pass graph; WGSL hot reload; capture download; overdraw pipelines; texture size limit; debug labels and groups; device-lost recovery; GPU timestamp queries per pass)
 
 import { annotationLayer, placeAnnotations } from "./sufficit-graphics-webgpu-annotations.js";
 import { initWater, createReflectionPipeline, resizeWater, sceneMips, drawWater, drawRain, initBloom, resizeBloom, bloomPasses, initOcclusion, occlusionPass }
@@ -11,6 +11,10 @@ import { initCulling, cullBuffers, writeCulling, cullPass } from "./sufficit-gra
 const HDR = "rgba16float";
 const wrap = (gl) => (gl === 33071 ? "clamp-to-edge" : gl === 33648 ? "mirror-repeat" : "repeat");
 const bytes = (u8) => (u8.byteOffset % 4 === 0 ? u8 : u8.slice());
+// Raw texels (Image.FromPixels): C# names the GPU format and the bytes per texel in the MIME type (RawTexels.Mime).
+const rawTexels = (mime) => /^application\/x-sufficit-texels;format=([a-z0-9-]+);bpt=(\d+)$/.exec(mime ?? "");
+// Texture formats as the readback header names them (PixelReadback): RGBA8, BGRA8 (a canvas), RGBA16F.
+const READBACK_FORMATS = { "rgba8unorm": 0, "rgba8unorm-srgb": 0, "bgra8unorm": 1, "bgra8unorm-srgb": 1, "rgba16float": 2 };
 
 // Set bits of a 32-bit word.
 function bits(word) { let n = 0; for (let w = word >>> 0; w; w &= w - 1) n++; return n; }
@@ -287,8 +291,10 @@ class Executor {
   }
 
   resize() {
-    // A worker host has no layout: it reports the CSS size and pixel ratio through api.resize().
-    const host = this.hostSize ?? { width: this.canvas.clientWidth, height: this.canvas.clientHeight, ratio: globalThis.devicePixelRatio || 1 };
+    // A worker host has no layout: it reports the CSS size and pixel ratio through api.resize(). Until it does, an
+    // OffscreenCanvas keeps the size it was created with (clientWidth is undefined there, and NaN failed every frame).
+    const host = this.hostSize ?? (this.canvas.clientWidth === undefined ? { width: this.canvas.width, height: this.canvas.height, ratio: 1 }
+      : { width: this.canvas.clientWidth, height: this.canvas.clientHeight, ratio: globalThis.devicePixelRatio || 1 });
     // C# caps the pixel ratio (WebGpuViewOptions.MaxPixelRatio): phones report 2.5 or more.
     const full = Math.min(host.ratio, this.options.maxPixelRatio > 0 ? this.options.maxPixelRatio : Infinity);
     // Dynamic resolution may ask for a smaller backing store (header word 45, a fraction of the full ratio), never below
@@ -410,7 +416,9 @@ class Executor {
     const sampler = this.device.createSampler({ addressModeU: wrap(wrapS), addressModeV: wrap(wrapT),
       magFilter: nearest ? "nearest" : "linear", minFilter: nearest ? "nearest" : "linear", mipmapFilter: "linear", maxAnisotropy: nearest ? 1 : 8 });
     try {
-      const texture = mime === "image/ktx2" ? await this.createKtx2(data, srgb) : await this.createBitmapTexture(data, mime, srgb, width, height);
+      const raw = rawTexels(mime);
+      const texture = raw ? this.createRawTexture(data, raw[1], +raw[2], width, height)
+        : mime === "image/ktx2" ? await this.createKtx2(data, srgb) : await this.createBitmapTexture(data, mime, srgb, width, height);
       if (label) texture.label = label;
       this.textures[id] = { view: texture.createView(), sampler, texture };
     } catch (e) {
@@ -431,6 +439,77 @@ class Executor {
     this.device.queue.copyExternalImageToTexture({ source: bitmap }, { texture }, [bitmap.width, bitmap.height]);
     this.mipmaps(texture, format, levels);
     return texture;
+  }
+
+  // Raw texels at the size and in the format C# decided, with a full mip chain built like a decoded image's.
+  createRawTexture(data, format, texelBytes, width, height) {
+    const levels = Math.floor(Math.log2(Math.max(width, height))) + 1;
+    const texture = this.device.createTexture({ size: [width, height], format, mipLevelCount: levels,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    this.writeTexels(texture, data, texelBytes);
+    return texture;
+  }
+
+  writeTexels(texture, data, texelBytes) {
+    this.device.queue.writeTexture({ texture }, data, { bytesPerRow: texture.width * texelBytes, rowsPerImage: texture.height }, [texture.width, texture.height]);
+    this.mipmaps(texture, texture.format, texture.mipLevelCount);
+  }
+
+  // A raw image edited in place (Image.SetPixels): the same texture gets the new texels, so materials keep their bind groups.
+  updateTexture(id, data, mime, width, height) {
+    const raw = rawTexels(mime), texture = this.textures[id]?.texture;
+    if (!raw || !texture || texture.width !== width || texture.height !== height || texture.format !== raw[1]) {
+      this.report("texture", `texture ${id} cannot be updated in place (${width}x${height}, ${mime})`, mime, id);
+      return;
+    }
+    this.writeTexels(texture, data, +raw[2]);
+  }
+
+  // Pixel readback (WebGpuRenderer.ReadPixelsAsync): the next frame copies the region from its output (the canvas texture)
+  // or its linear scene target in its own command encoder, then maps the buffer. Frames without a request check one field.
+  readPixels(x, y, width, height, linear) {
+    if (!linear) this.readableCanvas();
+    return new Promise((resolve, reject) => (this.pixelRequests ??= []).push({ x, y, width, height, linear, resolve, reject }));
+  }
+
+  // A canvas texture can be copied only with COPY_SRC: asked for with the first request, so other apps pay nothing.
+  readableCanvas() {
+    if (this.canvasReadable) return;
+    this.canvasReadable = true;
+    this.context.configure({ device: this.device, format: this.format, alphaMode: "opaque",
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  }
+
+  copyPixels(encoder) {
+    const requests = this.pixelRequests;
+    this.pixelRequests = null;
+    return requests.map((request) => {
+      const texture = request.linear ? this.hdr : this.context.getCurrentTexture();
+      const x = Math.min(Math.max(0, request.x), texture.width), y = Math.min(Math.max(0, request.y), texture.height);
+      const width = Math.max(0, Math.min(request.width > 0 ? request.width : texture.width, texture.width - x));
+      const height = Math.max(0, Math.min(request.height > 0 ? request.height : texture.height, texture.height - y));
+      const row = Math.ceil(width * (request.linear ? 8 : 4) / 256) * 256;
+      const buffer = width && height ? this.device.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }) : null;
+      if (buffer) encoder.copyTextureToBuffer({ texture, origin: [x, y] }, { buffer, bytesPerRow: row, rowsPerImage: height }, [width, height]);
+      return { request, buffer, header: [width, height, row, READBACK_FORMATS[texture.format] ?? 0xFFFFFFFF] };
+    });
+  }
+
+  // After the submit: each request resolves with the 16-byte header and the padded rows (C# unpacks them).
+  finishPixels(reads) {
+    for (const { request, buffer, header } of reads) {
+      const reply = (rows) => {
+        const out = new Uint8Array(16 + (rows?.byteLength ?? 0));
+        new Uint32Array(out.buffer, 0, 4).set(header);
+        if (rows) out.set(rows, 16);
+        request.resolve(out);
+      };
+      if (!buffer) { reply(null); continue; }
+      buffer.mapAsync(GPUMapMode.READ).then(() => {
+        reply(new Uint8Array(buffer.getMappedRange()));
+        buffer.unmap(); buffer.destroy();
+      }, (e) => { buffer.destroy(); request.reject(e); });
+    }
   }
 
   // KTX2 needs the Basis transcoder: its module and binary are only downloaded when the first such texture appears.
@@ -922,7 +1001,9 @@ class Executor {
       TINT_TABLE, tintSize, tintLayers });
     this.endGroup(encoder);
     this.resolveTiming(encoder);
+    const reads = this.pixelRequests ? this.copyPixels(encoder) : null;
     device.queue.submit([encoder.finish()]);
+    if (reads) this.finishPixels(reads);
     this.readTiming();
     // Per-pass uniform buffers of this frame are released once the GPU is done with them.
     const used = this.frameBuffers; this.frameBuffers = [];
@@ -1017,7 +1098,7 @@ class Executor {
   // recovery path of C# (WebGpuRenderer recovery) can be exercised in a headless browser.
   loseDevice() { this.device.destroy(); }
 
-  dispose() { this.listening?.abort(); this.disposed = true; cancelAnimationFrame(this.frameRequest); this.clear(); this.device.destroy(); }
+  dispose() { this.pixelRequests?.forEach((r) => r.reject(new Error("The renderer was disposed."))); this.pixelRequests = null; this.listening?.abort(); this.disposed = true; cancelAnimationFrame(this.frameRequest); this.clear(); this.device.destroy(); }
 }
 
 // Creates a device and an executor on the canvas (at start-up, and again by recover() after a lost device).
@@ -1081,6 +1162,8 @@ export async function create(canvas, options, callbacks) {
     pointerCancel: () => executor.pointerCancel(),
     wheel: (delta) => executor.wheel(delta),
     createTexture: (...a) => executor.createTexture(...a),
+    updateTexture: (...a) => executor.updateTexture(...a),
+    readPixels: (...a) => executor.readPixels(...a),
     createMaterial: (...a) => executor.createMaterial(...a),
     createMesh: (...a) => executor.createMesh(...a),
     createPipeline: (...a) => executor.createPipeline(...a),
@@ -1100,6 +1183,8 @@ export async function create(canvas, options, callbacks) {
       executor = await start(canvas, options, callbacks);
       executor.frames = previous.frames;
       Object.assign(executor, { hostSize, annotationTarget });
+      // Pending readbacks move to the new executor (a new context configuration, so the canvas is made readable again).
+      if (previous.pixelRequests) { executor.pixelRequests = previous.pixelRequests; if (executor.pixelRequests.some((r) => !r.linear)) executor.readableCanvas(); }
     },
     // WGSL hot reload (development): a new executor on the same device compiles the given modules; C# uploads everything
     // again on the next frame, as after recover().
@@ -1109,7 +1194,8 @@ export async function create(canvas, options, callbacks) {
       previous.clear();
       options.shaders = shaders;
       executor = new Executor(previous.device, previous.adapterInfo, canvas, previous.context, previous.format, options, callbacks);
-      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter, hostSize, annotationTarget });
+      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter, hostSize, annotationTarget,
+        pixelRequests: previous.pixelRequests, canvasReadable: previous.canvasReadable });
       previous.device.sgExecutor = executor;
       globalThis.__sufficitGraphicsWebGpu = executor;
     },

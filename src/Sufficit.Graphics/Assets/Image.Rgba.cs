@@ -3,8 +3,8 @@ namespace Sufficit.Graphics.Assets;
 public sealed partial class Image
 {
     /// <summary>
-    /// An image from raw 8-bit RGBA pixels, row-major from the top, encoded as PNG (renderers upload encoded images).
-    /// Meant for small procedural textures such as terrain splat maps (<see cref="TerrainLayers.Splat"/>).
+    /// An image from raw 8-bit RGBA pixels, row-major from the top, encoded as PNG. Prefer <see cref="FromPixels"/>, which
+    /// the renderers upload without an encode and a decode and can update in place; this one stays for a file to write.
     /// </summary>
     public static Image FromRgba(int width, int height, ReadOnlySpan<byte> rgba, string? name = null)
     {

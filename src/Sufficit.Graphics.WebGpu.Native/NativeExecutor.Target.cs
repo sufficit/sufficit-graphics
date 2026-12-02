@@ -42,28 +42,35 @@ internal sealed partial class NativeExecutor
     }
 
     /// <summary>Waits for the GPU and returns the output as tightly packed RGBA8 rows, top row first.</summary>
-    internal byte[] ReadOutput()
+    internal byte[] ReadOutput() => PixelReadback.Unpack(ReadPixels(default, linear: false)).Data;
+
+    /// <summary>
+    /// Copies <paramref name="region"/> of the last frame's output (RGBA8) or of its linear scene target (RGBA16F), waits for
+    /// the GPU and returns the bytes in the layout both executors share (<see cref="PixelReadback"/>: header, padded rows).
+    /// </summary>
+    internal byte[] ReadPixels(PixelRegion region, bool linear)
     {
         var target = _target ?? throw new InvalidOperationException("Nothing was rendered yet.");
-        var (width, height) = (target.OutputWidth, target.OutputHeight);
-        // Texture-to-buffer copies need rows aligned to 256 bytes.
-        var stride = (width * 4 + 255) & ~255u;
-        var readback = CreateBuffer((ulong)stride * height, BufferUsage.CopyDst | BufferUsage.MapRead);
-        var encoder = _device.CreateCommandEncoder();
-        encoder.CopyTextureToBuffer(new TexelCopyTextureInfo { Texture = target.Output },
-            new TexelCopyBufferInfo { Buffer = readback, Layout = new TexelCopyBufferLayout { BytesPerRow = stride, RowsPerImage = height } },
-            new Extent3D(width, height, 1));
-        _queue.Submit(encoder.Finish());
-        readback.MapSync(MapMode.Read);
-        var pixels = new byte[width * height * 4];
-        readback.GetConstMappedRange<byte>(0, (nuint)(stride * height), data =>
+        var texture = linear ? target.Hdr : target.Output;
+        var (x, y, width, height) = PixelReadback.Clamp(region, (int)texture.GetWidth(), (int)texture.GetHeight());
+        var row = PixelReadback.RowBytes(width, linear ? 8 : 4);
+        var result = new byte[PixelReadback.HeaderBytes + row * height];
+        PixelReadback.WriteHeader(result, width, height, row, linear ? PixelReadback.Rgba16Float : PixelReadback.Rgba8);
+        if (width > 0 && height > 0)
         {
-            for (var y = 0; y < height; y++) data.Slice((int)(y * stride), (int)width * 4).CopyTo(pixels.AsSpan((int)(y * width * 4)));
-        });
-        readback.Unmap();
-        readback.Destroy();
+            var readback = CreateBuffer((ulong)row * (ulong)height, BufferUsage.CopyDst | BufferUsage.MapRead);
+            var encoder = _device.CreateCommandEncoder();
+            encoder.CopyTextureToBuffer(new TexelCopyTextureInfo { Texture = texture, Origin = new Origin3D((uint)x, (uint)y, 0) },
+                new TexelCopyBufferInfo { Buffer = readback, Layout = new TexelCopyBufferLayout { BytesPerRow = (uint)row, RowsPerImage = (uint)height } },
+                new Extent3D((uint)width, (uint)height, 1));
+            _queue.Submit(encoder.Finish());
+            readback.MapSync(MapMode.Read);
+            readback.GetConstMappedRange<byte>(0, (nuint)(row * height), data => data.CopyTo(result.AsSpan(PixelReadback.HeaderBytes)));
+            readback.Unmap();
+            readback.Destroy();
+        }
         ReleaseFrameBuffers();
-        return pixels;
+        return result;
     }
 
     // Per-pass uniform buffers of the last frames are released once the GPU is done with them.

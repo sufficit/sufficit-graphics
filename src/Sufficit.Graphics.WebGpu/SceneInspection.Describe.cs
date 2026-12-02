@@ -68,10 +68,10 @@ internal sealed partial class SceneInspection
     {
         var image = reference.Texture.Image;
         var data = image.Data.Span;
-        var size = TextureFootprint.TryReadKtx2Size(data, out var w, out var h) || TextureFootprint.TryReadSize(data, image.MimeType, out w, out h)
-            ? $"{w}×{h} " : "";
+        var size = image.IsRaw ? $"{image.Width}×{image.Height} "
+            : TextureFootprint.TryReadKtx2Size(data, out var w, out var h) || TextureFootprint.TryReadSize(data, image.MimeType, out w, out h) ? $"{w}×{h} " : "";
         var name = reference.Texture.Name ?? image.Name;
-        return $"{(name is null ? "" : name + ": ")}{size}{image.MimeType}, uv{reference.TexCoord}";
+        return $"{(name is null ? "" : name + ": ")}{size}{(image.IsRaw ? $"raw {image.PixelFormat}" : image.MimeType)}, uv{reference.TexCoord}";
     }
 
     /// <summary>A linear colour as a CSS colour (sRGB-encoded), for swatches.</summary>

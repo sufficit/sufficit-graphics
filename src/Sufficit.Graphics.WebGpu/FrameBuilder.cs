@@ -125,6 +125,8 @@ internal sealed partial class FrameBuilder
     {
         if (_synced) return;
         _synced = true;
+        // Raw images edited in place (Image.SetPixels) are written into their textures; nothing else changes.
+        _resources.RefreshTexels();
         var structure = _scene.Refresh(out var reassigned);
         if (structure) _sweepSlots = true;
         // A reassigned material (a material variant, for example) keeps the flattened nodes, their slots and their

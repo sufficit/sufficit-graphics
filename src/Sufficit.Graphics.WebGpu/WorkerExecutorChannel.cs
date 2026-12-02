@@ -19,6 +19,22 @@ internal sealed class WorkerExecutorChannel(JSObject api) : ExecutorChannel
         bool nearest, string? label, int width, int height) =>
         new(WorkerExecutorInterop.CreateTexture(api, id, data, mime, srgb, wrapS, wrapT, nearest, label, width, height));
 
+    internal override ValueTask UpdateTextureAsync(int id, ReadOnlyMemory<byte> data, string mime, int width, int height) =>
+        new(WorkerExecutorInterop.UpdateTexture(api, id, Segment(data), mime, width, height));
+
+    // The pixels arrive as a Uint8Array in the worker's JS heap: one copy into a managed array.
+    internal override async ValueTask<byte[]> ReadPixelsAsync(int x, int y, int width, int height, bool linear)
+    {
+        using var bytes = await WorkerExecutorInterop.ReadPixels(api, x, y, width, height, linear);
+        var result = new byte[bytes.GetPropertyAsInt32("byteLength")];
+        WorkerExecutorInterop.CopyBytes(bytes, result);
+        return result;
+    }
+
+    // Memory views need an array segment: an image's own array goes without a copy.
+    private static ArraySegment<byte> Segment(ReadOnlyMemory<byte> data) =>
+        System.Runtime.InteropServices.MemoryMarshal.TryGetArray(data, out var segment) ? segment : new ArraySegment<byte>(data.ToArray());
+
     internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) =>
         new(WorkerExecutorInterop.CreateMaterial(api, id, uniform, textures, label));
 

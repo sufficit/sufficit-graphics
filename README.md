@@ -170,6 +170,22 @@ renderer.Load(scene);
 while (running) renderer.Present(width, height, deltaSeconds);
 ```
 
+Shapes and textures made in code, and pixels read back from a frame (C34; notes for games in
+[docs/examples/GAME-INTEGRATION.md](docs/examples/GAME-INTEGRATION.md)):
+
+```csharp
+using Sufficit.Graphics.Geometry;
+
+var post = MeshBuilder.Cylinder(.08f, 1.6f, pivot: MeshPivot.Base, material: wood);   // also Cone, TaperedCylinder,
+var ball = MeshBuilder.Icosphere(.5f, subdivisions: 3, material: stone);              // Torus, Capsule(r, h, MeshPivot.Center)
+var ground = Image.FromPixels(512, 512, rgba);       // raw texels: no PNG encode, mips built on the GPU
+ground.SetPixels(repainted);                         // written into the same texture on the next frame
+var normals = NormalMaps.FromHeights(256, 256, heights, strength: 2);
+
+var frame = await renderer.ReadPixelsAsync();        // the next frame as on screen (RGBA8); PixelRegion, PixelSource.LinearScene
+var brightness = frame.Average();                    // NativeRenderer.ReadPixels() natively; PostPixelsAsync from a worker
+```
+
 Balance with event-driven profiles:
 
 ```csharp
@@ -188,6 +204,7 @@ dotnet run --project tools/Sufficit.Graphics.Cli -- inspect path/to/assets
 dotnet run --project tools/Sufficit.Graphics.Cli -- convert model.obj model.glb
 dotnet run --project tools/Sufficit.Graphics.Cli -- render model.glb out.png --preset fidelity --radius 3 --fov 45
 dotnet run --project tools/Sufficit.Graphics.Cli -- render demo:night out.png --radius 18 --fov 50 --elev 12 --compare golden.png
+dotnet run --project tools/Sufficit.Graphics.Cli -- render demo:glass part.png --region 100,50,120,80 --linear linear.png
 dotnet run --project tools/Sufficit.Graphics.Cli -- convert character.fbx character.glb   # needs Blender
 ```
 
@@ -216,7 +233,8 @@ the CPU instead, `terrainq=high|medium|low` its quality level), `sky=noon|mornin
 `embed=1` (canvas only), `still=1` (rest pose), `debug=<DebugView>` (for example `basecolor`, `roughness`,
 `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`), `stats=1` or `stats=open` (the diagnostics overlay), `variant=<name or index>`
 (material variant; a selector appears when the model has variants), `annotations=1` (demo hotspots anchored on the
-model; click one to open its label), and `radius=` with `fov=` for a fixed (0, 0, radius) camera.
+model; click one to open its label), `readback=1` (the pixel readback probe of `tests/visual/readback.mjs`), and
+`radius=` with `fov=` for a fixed (0, 0, radius) camera.
 
 Telemetry and debugging, in the browser and natively:
 
@@ -245,6 +263,9 @@ Telemetry and debugging, in the browser and natively:
 - `CaptureAsync` records frames into a `.sgcap` file (resources, environment and packets; the overlay has a download
   button), and `NativeRenderer.Replay` or `sufficit-graphics replay file.sgcap out.png` replays it headless, without the
   application that drew it.
+- `ReadPixelsAsync` (browser, main thread or worker) and `NativeRenderer.ReadPixels` read the frame back: the output as
+  on screen or the linear HDR scene, whole or a region; the overlay's "Frame PNG" button downloads it. This is how to
+  check images where page screenshots of software WebGPU or an `OffscreenCanvas` are empty.
 - `Scene.LoadNotes` lists what the glTF reader ignored, required or derived (extensions, normals, tangents, KTX2,
   Draco); renderers report them as `UnsupportedExtension` and `AssetInfo` diagnostics, and `inspect` prints them.
 - A lost device (driver reset, GPU process crash) is recreated and every resource uploaded again, with a diagnostic per

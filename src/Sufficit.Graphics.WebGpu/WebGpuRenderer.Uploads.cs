@@ -22,7 +22,7 @@ public sealed partial class WebGpuRenderer
 
     private bool HasPending(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
         || r.Meshes.Count != _uploaded.Meshes || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph
-        || r.ChangedMaterials.Count > 0 || r.PendingMeshReleases.Count > 0 || r.PendingMaterialReleases.Count > 0 || r.PendingTextureReleases.Count > 0;
+        || r.ChangedMaterials.Count > 0 || r.PendingTextureUpdates.Count > 0 || r.PendingMeshReleases.Count > 0 || r.PendingMaterialReleases.Count > 0 || r.PendingTextureReleases.Count > 0;
 
     // Uploads everything beyond the cursors, in dependency order: textures, materials, meshes, morph deltas, pipelines.
     private async ValueTask UploadPendingAsync(GpuResources resources)
@@ -37,8 +37,7 @@ public sealed partial class WebGpuRenderer
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
             bytes += texture.Image.Data.Length;
             // Larger than the device allows: C# picks the size to decode to (or a white texel) and says so.
-            var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image.Data, texture.Image.MimeType, _maxTextureDimension,
-                WebGpuDiagnosticSource.Browser, out var tooLarge);
+            var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image, srgb, _maxTextureDimension, WebGpuDiagnosticSource.Browser, out var tooLarge);
             if (tooLarge is not null) Report(tooLarge);
             _recorder?.Texture(i, data.Span, mime, srgb, (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest, width, height);
             textures.Add(_executor.CreateTextureAsync(i, data.ToArray(), mime, srgb,
@@ -46,6 +45,17 @@ public sealed partial class WebGpuRenderer
                 _options.Labels ? GpuLabels.Texture(i, resources) : null, width, height).AsTask());
         }
         await Task.WhenAll(textures);
+        // Raw images edited in place: their texels go into the textures the materials already bind.
+        foreach (var id in resources.PendingTextureUpdates)
+        {
+            if (id >= _uploaded.Textures || resources.IsTextureReleased(id)) continue;
+            var (texture, srgb) = (resources.Textures[id].Texture, resources.Textures[id].Srgb);
+            var (data, mime, width, height) = TextureSizeLimit.Plan(id, texture.Image, srgb, _maxTextureDimension, WebGpuDiagnosticSource.Browser, out _);
+            bytes += data.Length;
+            _recorder?.TextureUpdate(id, data.Span, mime, width, height);
+            await _executor.UpdateTextureAsync(id, data, mime, width, height);
+        }
+        resources.PendingTextureUpdates.Clear();
         // Edited materials are created again under the same id; new ones follow.
         foreach (var id in resources.ChangedMaterials)
             if (id < _uploaded.Materials)

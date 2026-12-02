@@ -64,8 +64,7 @@ internal sealed class FrameRecorder
         {
             if (resources.IsTextureReleased(i)) continue;
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
-            var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image.Data, texture.Image.MimeType, maxTextureDimension,
-                WebGpuDiagnosticSource.Native, out _);
+            var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image, srgb, maxTextureDimension, WebGpuDiagnosticSource.Native, out _);
             Texture(i, data.Span, mime, srgb, (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT,
                 texture.Sampler.MagFilter == Assets.TextureFilter.Nearest, width, height);
         }
@@ -95,6 +94,16 @@ internal sealed class FrameRecorder
         _writer.Write(wrapS);
         _writer.Write(wrapT);
         _writer.Write(nearest);
+        _writer.Write(width);
+        _writer.Write(height);
+    }
+
+    internal void TextureUpdate(int id, ReadOnlySpan<byte> data, string mime, int width, int height)
+    {
+        Command(FrameCaptureCommand.TextureUpdate);
+        _writer.Write(id);
+        Bytes(data);
+        _writer.Write(mime);
         _writer.Write(width);
         _writer.Write(height);
     }

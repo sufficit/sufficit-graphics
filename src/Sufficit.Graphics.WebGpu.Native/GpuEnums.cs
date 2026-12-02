@@ -14,6 +14,9 @@ internal static class GpuEnums
         "depth24plus" => TextureFormat.Depth24Plus,
         "depth16unorm" => TextureFormat.Depth16Unorm,
         "rgba8unorm" => TextureFormat.RGBA8Unorm,
+        "rgba8unorm-srgb" => TextureFormat.RGBA8UnormSrgb,
+        "rgba16float" => TextureFormat.RGBA16Float,
+        "r8unorm" => TextureFormat.R8Unorm,
         _ => throw new NotSupportedException($"Texture format {format} is not mapped.")
     };
 

@@ -19,7 +19,8 @@ namespace Sufficit.Graphics.WebGpu;
 /// material (id, uniform, texture ids), 3 mesh (id, stream count and streams, indices, index count), 4 morph deltas, 5
 /// pipeline (id, blend, cull, topology, mask, overdraw, uint32 material shader features), 6 release (mesh, material and texture ids), 7 clear, 8
 /// environment (width, height, equirect half floats, base and specular cube sizes, roughness per mip, samples, LUT size,
-/// LUT), 9 clear environment, 10 frame (width, height, full, packet), and 0 ends the file. Byte arrays and arrays of
+/// LUT), 9 clear environment, 10 frame (width, height, full, packet), 11 texture update (id, texels, MIME, width, height;
+/// C34: a raw image edited in place; a raw texture's MIME names its GPU format, see <c>RawTexels</c>), and 0 ends the file. Byte arrays and arrays of
 /// int32 or float are an int32 count followed by the items.</para>
 /// <para>Version 2 files (C18 to C25) are still read: they have no taps or precision fields and mean the modules every
 /// version-2 recorder used unless it ran the mobile profile or half precision, 16 taps and full precision.</para>

@@ -25,4 +25,6 @@ internal enum FrameCaptureCommand : byte
     ClearEnvironment = 9,
     /// <summary>One frame: width, height, whether it carries every object slot, and the packet.</summary>
     Frame = 10,
+    /// <summary><c>updateTexture</c>: id, texels, MIME type, width and height (a raw image edited in place, C34).</summary>
+    TextureUpdate = 11,
 }

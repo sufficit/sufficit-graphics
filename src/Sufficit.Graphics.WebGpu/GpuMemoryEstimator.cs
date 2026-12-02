@@ -26,7 +26,7 @@ internal sealed class GpuMemoryEstimator
         if (resources is not null)
         {
             for (var i = 0; i < resources.Textures.Count; i++)
-                if (!resources.IsTextureReleased(i)) textures += Cached(_textures, i, resources, maxTextureDimension, static (r, id, max) => TextureFootprint.Bytes(r.Textures[id].Texture.Image.Data.Span, r.Textures[id].Texture.Image.MimeType, max));
+                if (!resources.IsTextureReleased(i)) textures += Cached(_textures, i, resources, maxTextureDimension, static (r, id, max) => TextureFootprint.Bytes(r.Textures[id].Texture.Image, max));
             for (var i = 0; i < resources.Meshes.Count; i++)
                 if (!resources.IsMeshReleased(i)) meshes += Cached(_meshes, i, resources, 0, static (r, id, _) => MeshBytes(r.Meshes[id], r.Geometry == DebugGeometry.Wireframe && !r.WaterMeshes.ContainsValue(id)));
             for (var i = 0; i < resources.Materials.Count; i++)

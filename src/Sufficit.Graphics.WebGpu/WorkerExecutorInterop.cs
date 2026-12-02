@@ -23,6 +23,23 @@ internal static partial class WorkerExecutorInterop
     internal static partial Task CreateTexture(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> data,
         string mime, bool srgb, int wrapS, int wrapT, bool nearest, string? label, int width, int height);
 
+    [JSImport("updateTexture", Module)]
+    internal static partial Task UpdateTexture(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> data,
+        string mime, int width, int height);
+
+    /// <summary>The readback of the next drawn frame, as a <c>Uint8Array</c> (see <see cref="PixelReadback"/>).</summary>
+    [JSImport("readPixels", Module)]
+    internal static partial Task<JSObject> ReadPixels(JSObject api, int x, int y, int width, int height, bool linear);
+
+    /// <summary>Copies a <c>Uint8Array</c> into <paramref name="target"/> (its length).</summary>
+    [JSImport("copyBytes", Module)]
+    internal static partial void CopyBytes(JSObject source, [JSMarshalAs<JSType.MemoryView>] Span<byte> target);
+
+    /// <summary>Posts unpacked pixels to a page with <c>postMessage</c>, transferring a copy of the bytes.</summary>
+    [JSImport("postPixels", Module)]
+    internal static partial void PostPixels(JSObject? target, int renderer, string? tag, int width, int height, string format,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> data);
+
     [JSImport("createMaterial", Module)]
     internal static partial Task CreateMaterial(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uniform,
         [JSMarshalAs<JSType.Array<JSType.Number>>] int[] textures, string? label);

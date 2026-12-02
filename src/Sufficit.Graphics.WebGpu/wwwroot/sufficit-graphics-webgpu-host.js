@@ -44,6 +44,21 @@ export function createTexture(api, id, data, mime, srgb, wrapS, wrapT, nearest, 
   return api.createTexture(id, copy(data), mime, srgb, wrapS, wrapT, nearest, label, width, height);
 }
 
+export function updateTexture(api, id, data, mime, width, height) {
+  return Promise.resolve(api.updateTexture(id, copy(data), mime, width, height));
+}
+
+// Pixel readback of the next frame: the Uint8Array goes to C# as a JSObject, which copies it with copyBytes.
+export function readPixels(api, x, y, width, height, linear) { return api.readPixels(x, y, width, height, linear); }
+
+export function copyBytes(source, target) { target.set(source); }
+
+// Pixels C# unpacked, posted to the page (WebGpuRenderer.PostPixelsAsync); the copy's buffer is transferred.
+export function postPixels(target, renderer, tag, width, height, format, data) {
+  const bytes = data.slice();
+  (target ?? globalThis).postMessage({ sufficitGraphics: "pixels", renderer, tag, width, height, format, data: bytes }, [bytes.buffer]);
+}
+
 export async function createMaterial(api, id, uniform, textures, label) {
   return api.createMaterial(id, copy(uniform), textures, label);
 }

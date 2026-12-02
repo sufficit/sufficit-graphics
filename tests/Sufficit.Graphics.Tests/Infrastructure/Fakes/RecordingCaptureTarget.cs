@@ -10,6 +10,7 @@ internal sealed class RecordingCaptureTarget : ICaptureTarget
     public EnvironmentUpload? LastEnvironment { get; private set; }
 
     public void Texture(int id, byte[] data, string mime, bool srgb, int wrapS, int wrapT, bool nearest, int width, int height) => Calls.Add($"texture {id}");
+    public void TextureUpdate(int id, byte[] data, string mime, int width, int height) => Calls.Add($"update {id} {width}x{height} {data.Length}");
     public void Material(int id, byte[] uniform, int[] textures) => Calls.Add($"material {id}");
     public void Mesh(int id, byte[][] streams, byte[] indices, int indexCount) => Calls.Add($"mesh {id} {streams.Length} {indexCount}");
     public void Morph(byte[] deltas) => Calls.Add($"morph {deltas.Length}");

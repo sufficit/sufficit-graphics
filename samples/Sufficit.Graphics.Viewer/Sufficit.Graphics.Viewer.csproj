@@ -2,6 +2,8 @@
   <PropertyGroup>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- JSImport (the readback probe, readback=1) needs unsafe code in the generated marshalling. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Ahead-of-time compile the published viewer (dotnet publish -c Release -p:ViewerAot=true): the per-frame C# (culling,
          batching, packets) runs as native-speed WASM instead of the IL interpreter. Opt-in, so plain builds and the test CI
          do not need the wasm-tools workload. -->

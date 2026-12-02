@@ -84,5 +84,6 @@ internal sealed partial class GpuResources
             Textures[id] = ReleasedTexture;
             PendingTextureReleases.Add(id);
         }
+        ForgetReleasedTexels();
     }
 }

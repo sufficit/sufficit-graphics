@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.9.0"
+  version: "1.10.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -92,7 +92,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   its sampler; no splat = layer 0 only). The layers occupy shader slots the fragment already samples (base colours in core
   slots 0-3, sharing the sampler of layer 0's base colour; normals in slots 4, 5, 6 and 9; the splat in 12), so the blend adds
   arithmetic and no sample; the terrain words follow the slot table (`MaterialBlock.TerrainTable`) and the code sits behind
-  `ShaderFeatures.Terrain`. Not glTF: the writer ignores it. `Image.FromRgba(w, h, rgba)` encodes procedural textures as PNG.
+  `ShaderFeatures.Terrain`. Not glTF: the writer ignores it. `Image.FromPixels(w, h, rgba)` uploads procedural textures without a PNG (C34; `Image.FromRgba` still encodes one).
   Viewer `demo=terrain` (`composed=1`: the same ground baked per chunk on the CPU, for A/B), CLI `demo:terrain`.
   **Terrain quality (C31).** `TerrainQuality` is decided at creation like the rest of `RenderQuality`
   (`WebGpuViewOptions.TerrainQuality`, default `High`; `MobileQuality.TerrainQuality`, default `Medium`;
@@ -103,6 +103,18 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   so nothing changes for other materials. A terrain pipeline never has `ExtensionTextures`: its splat and normal maps are
   read by `extSampleTerrainSplat`/`extSampleTerrainNormal`, and the eleven extension slots it cannot use compile to
   nothing (they were a quarter of the terrain's frame on a Mali-G72). Viewer `terrainq=high|medium|low`, CLI `--terrain`.
+- **Textures and shapes made in code (C34).** `Image.FromPixels(w, h, texels, ImagePixelFormat.Rgba8|Rgba16Float|R8)` is
+  uploaded as raw texels: C# names the GPU format in the MIME type of `createTexture` (`RawTexels`, e.g.
+  `application/x-sufficit-texels;format=rgba8unorm-srgb;bpt=4`) and the executors `writeTexture` it and build the mips as for
+  a decoded image; memory is counted at the texel size, oversized images are halved in C#. `image.SetPixels(span)` (same
+  size, no allocation) or editing `image.Pixels` plus `MarkPixelsChanged()` bumps `Image.Version`; `FrameBuilder.Sync`
+  compares the versions of raw textures (`GpuResources.RefreshTexels`) and the renderer sends `updateTexture` (in place,
+  mips rebuilt, recorded in captures as record 11) instead of a new texture. `Image.EncodePng()` for files (glTF export).
+  `NormalMaps.FromHeights`/`FromHeightImage` turn heights into a raw RGBA8 normal map. `MeshBuilder.Cylinder`, `Cone`,
+  `TaperedCylinder`, `Icosphere` (recursive, 20·4ⁿ triangles; seam and poles duplicated), `Torus` and
+  `Capsule(r, h, MeshPivot.Center)` are closed, outward, with unit normals, tangents and UVs (`MeshPivot.Center` default,
+  `Base` stands them on y = 0). Point lights follow glTF (1/d² and a range window), not the linear fade of Babylon.js
+  standard materials: [docs/examples/GAME-INTEGRATION.md](../../docs/examples/GAME-INTEGRATION.md) has the conversion.
 - **Quality per device class (C23).** `RenderQualityDecision` decides once at creation, from the options and the
   adapter's facts (`adapterFacts()`: description and optional features, before the device exists): `DeviceClass`
   (`Automatic` recognises ARM Mali, Qualcomm Adreno and PowerVR; override with `WebGpuViewOptions.DeviceClass`), then the
@@ -230,6 +242,7 @@ Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/example
 | `<SceneInspector Renderer="r" />` | The scene as a tree (visibility toggles, local transform as translation, XYZ Euler degrees and scale, world position, instances, lights, primitives with triangles and attributes), materials (factors, editable metallic and roughness, texture slots with size and format), lights, variant buttons and annotations | Opt-in Blazor component; a click on the canvas selects through `Picked` and highlights the parts with an emissive `Material.Clone()` (put back on clear or dispose, and never over a variant chosen meanwhile). It never polls: `↻` reads the scene again. Viewer: `inspector=1`. |
 | Viewer status line | The same numbers (with `GPU n ms (pass ms, ...)`), `shadow maps n drawn, m cached`, plus `IBL ready` when the requested HDR is in use and the latest diagnostic | `samples/Sufficit.Graphics.Viewer`. Scripts wait for `IBL ready`, `[1-9] draws` and `fps`. |
 | `node tools/bench/gpu-bench.mjs <wwwroot> --gpu real\|swiftshader [--uncapped] [--precise] [--seconds N] [--shots dir]` | A Markdown table of fps, C#/JS ms, GPU ms and GPU ms per pass per scenario (forest, lake, night, helmet, many lights) | Run `npm ci --prefix tests/visual` first. Check `uptime`, because a load above about 20 (a Render Fidelity run, for example) invalidates the numbers. |
+| `await renderer.ReadPixelsAsync(region, source)` → `FramePixels` (also `NativeRenderer.ReadPixels`, `PostPixelsAsync` in a worker, `DownloadPixelsAsync`) | The next drawn frame as on screen (`PixelSource.Output`, RGBA8, canvas size) or the linear HDR scene (`LinearScene`, RGBA16F, render size), whole or a `PixelRegion`; `GetPixel`, `Average`, `EncodePng`, `ToImage` | The copy goes into that frame's command encoder only while a request is pending; the first `Output` request reconfigures the canvas with `COPY_SRC`. Both executors return the same bytes (header + padded rows, `PixelReadback.Unpack` swaps a BGRA canvas). Overlay "Frame PNG" button; CLI `render ... --region x,y,w,h --linear file.png`; viewer `readback=1` + `tests/visual/readback.mjs`. |
 | `node tools/bench/gpu-capture.mjs <wwwroot> <out> [--gpu real\|swiftshader]` | One PNG per visual scenario, copied from the canvas texture on the GPU, and its difference from the golden | Use it where page screenshots of the canvas are black (servers without a display). |
 | `tests/Sufficit.Graphics.Tests/WebGpu/FramePacket/FrameBenchmarkTests.cs` | C# build time, allocations and packet size per frame, without a GPU | `dotnet test -c Release --filter Category=Benchmark` |
 | .NET metrics and traces, `Sufficit.Graphics` (`GraphicsTelemetry.Name`) | Histograms `graphics.frame.build` and `graphics.frame.gpu` (ms), counters `graphics.packet.bytes`, `graphics.uploads.bytes`, `graphics.diagnostics` (tag `code`); observable gauges `graphics.memory.resident` (bytes, the `Memory` estimate), `graphics.draws` and `graphics.instances` per live renderer (tags `renderer` = `browser`/`native` and `renderer.id`, evaluated only when collected); activities for load, upload, environment preparation, native render, KTX2 transcode, glTF read, Draco and meshopt decode | `dotnet-counters monitor --counters Sufficit.Graphics`, or OpenTelemetry `AddMeter`/`AddSource("Sufficit.Graphics")`. Works on Blazor Server and natively; nothing is recorded without a listener. |

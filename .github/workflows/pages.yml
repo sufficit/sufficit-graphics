@@ -35,6 +35,7 @@ jobs:
           npm ci --prefix tests/visual
           tests/visual/fetch-models.sh publish/wwwroot
           node tests/visual/run.mjs publish/wwwroot
+          node tests/visual/readback.mjs publish/wwwroot
           rm -rf publish/wwwroot/models
       - name: Upload visual results
         if: always()

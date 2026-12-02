@@ -69,6 +69,8 @@
                     <span>
                         <button type="button" class="sg-capture" style="font:inherit;color:inherit;background:#1f242c;border:1px solid #3a414c"
                                 disabled="@_capturing" @onclick="CaptureAsync">@(_capturing ? "recording…" : "Download .sgcap")</button>
+                        <button type="button" class="sg-frame-png" style="font:inherit;color:inherit;background:#1f242c;border:1px solid #3a414c"
+                                disabled="@_capturing" @onclick="SavePngAsync">Frame PNG</button>
                         @_captured
                     </span>
                 }
@@ -108,7 +110,8 @@
     [Parameter] public bool Expanded { get; set; }
     /// <summary>
     /// Show the debug-view picker (<see cref="SceneLighting.DebugView"/>), the cost toggles (shadows, SSAO, bloom, fog) and
-    /// the frame-capture button (<see cref="WebGpuRenderer.DownloadCaptureAsync"/>) when expanded. A toggle turned off remembers the value it replaced and restores it when turned on again.
+    /// the frame-capture button (<see cref="WebGpuRenderer.DownloadCaptureAsync"/>) and the frame PNG button
+    /// (<see cref="WebGpuRenderer.DownloadPixelsAsync"/>, a pixel readback) when expanded. A toggle turned off remembers the value it replaced and restores it when turned on again.
     /// </summary>
     [Parameter] public bool ShowControls { get; set; } = true;
     /// <summary>Diagnostics listed when expanded, newest first.</summary>
@@ -198,6 +201,16 @@
         _capturing = true;
         try { _captured = (await renderer.DownloadCaptureAsync()).ToString(); }
         catch (Exception e) when (e is JSException or InvalidDataException or TaskCanceledException) { _captured = $"capture failed: {e.Message}"; }
+        finally { _capturing = false; }
+    }
+
+    // The next frame read back from the GPU and downloaded as a PNG (works where page screenshots of the canvas do not).
+    private async Task SavePngAsync()
+    {
+        if (Renderer is not { } renderer || _capturing) return;
+        _capturing = true;
+        try { var pixels = await renderer.DownloadPixelsAsync(); _captured = $"frame {pixels.Width}×{pixels.Height}"; }
+        catch (Exception e) when (e is JSException or InvalidDataException or TaskCanceledException) { _captured = $"readback failed: {e.Message}"; }
         finally { _capturing = false; }
     }
 

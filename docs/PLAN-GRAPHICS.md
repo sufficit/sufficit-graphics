@@ -1602,6 +1602,76 @@ Published as a separate MIT repository so it can be shared publicly.
     the tables, an SH9 reduction read back or kept on the GPU, and the desktop image would change); cross-fading two maps
     (the lag shrank instead). The 64 cube and the coarser table soften the horizon band and the glow around a low sun a
     little (`MobileQuality.SkyQuality = SkyQuality.High` keeps C27's sky).
+- [x] C34. Pixel readback, raw images and more mesh primitives (2026-12-02). Ultima's renderer plan (checkpoints 3 to 5) hit
+  library gaps and worked around them: parity scenarios could not read the image (software WebGPU frames do not reach
+  Playwright screenshots there, and the library had no readback), CPU-generated ground textures were PNG-encoded per chunk
+  (`TerrainPng`) because renderers uploaded encoded images only, and the game built its own cylinder (`GraphicsShapes`) and
+  drew UV spheres where Babylon.js has icospheres.
+  - Readback. `WebGpuRenderer.ReadPixelsAsync(PixelRegion, PixelSource)` reads the next drawn frame: `Output` (RGBA8, the
+    final image after bloom, AO, fog, tone mapping and display encoding, at the canvas size) or `LinearScene` (RGBA16F, the
+    HDR scene target the output pass reads, at the render size). The JS executor queues the request; the next `execute()`
+    records `copyTextureToBuffer` from the canvas texture or the HDR target into that frame's encoder, submits and maps
+    the buffer (`copyPixels`, `finishPixels`); frames without a request check one field. The first `Output` request
+    reconfigures the canvas with `COPY_SRC` (other apps never pay for the usage); requests move to the new executor on
+    device recovery and shader reload, and are rejected on dispose. The reply is a 16-byte header (width, height, bytes per
+    row, format: RGBA8, BGRA8 for a canvas in its preferred format, RGBA16F) and the padded rows; `PixelReadback.Unpack`
+    (C#, shared) drops the padding and swaps BGRA. Blazor gets the bytes as `byte[]`; the worker host returns the
+    `Uint8Array` as a `JSObject` that C# copies once (`copyBytes`), and `PostPixelsAsync(port, tag)` posts the unpacked
+    pixels to the page with a transferred buffer. `DownloadPixelsAsync` and the overlay's "Frame PNG" button save a frame.
+    Natively, `NativeRenderer.ReadPixels` reads the last frame with the same layout and unpacking; `Render` (and capture
+    replay) now go through it, so `Render(w, h).Rgba` and `ReadPixels().Data` are the same bytes. `FramePixels`: `GetPixel`,
+    `Average`, `EncodePng`, `ToImage`. CLI `render ... --region x,y,w,h --linear file.png`.
+  - Raw images. `Image.FromPixels(w, h, texels, ImagePixelFormat.Rgba8|Rgba16Float|R8)` keeps the texels; C# names the GPU
+    format and texel size in the MIME type of `createTexture` (`RawTexels`: `application/x-sufficit-texels;format=
+    rgba8unorm-srgb;bpt=4`; sRGB only for RGBA8 in an sRGB slot) and sends the size as the call's width and height, so the
+    executor call, the channels and the capture record are unchanged; the executors `writeTexture` and build the mips with
+    the existing mipmap pass (any renderable format). `TextureSizeLimit` halves oversized raw images in C# (box filter per
+    format) and `TextureFootprint` counts them at their texel size. `SetPixels` (same size, copies into the image's array,
+    allocates nothing) or `Pixels` plus `MarkPixelsChanged` bump `Image.Version`; `FrameBuilder.Sync` compares the version
+    of each raw texture (`GpuResources.RefreshTexels`, a list of value tuples) and the renderers send the new
+    `updateTexture(id, texels, mime, width, height)` (both executors and the worker host: `writeTexture` into the same
+    texture and new mips, so material bind groups stay); captures record it as record 11. `Image.EncodePng` writes a file
+    (RGBA8 as is, R8 grey, half floats clamped) and `GltfWriter` uses it for raw images. `NormalMaps.FromHeights` and
+    `FromHeightImage` build a raw RGBA8 tangent-space normal map from heights in C# (central differences, wrap or clamp).
+  - Shapes. `MeshBuilder.Cylinder`, `Cone`, `TaperedCylinder`, `Icosphere` (recursive subdivision, 10·4ⁿ + 2 corners and
+    20·4ⁿ triangles, UVs as `Sphere` with seam and pole corners duplicated so no triangle wraps), `Torus`, and
+    `Capsule(r, h, MeshPivot)`; `MeshPivot.Center` (default for the new shapes, like Babylon.js) or `Base`. All have caps
+    or are closed, counter-clockwise outward triangles, unit normals (slanted sides for cones) and tangents.
+  - Not changed: point lights keep the glTF falloff (1/d² with the range window); Babylon.js standard materials fade
+    linearly without the 1/π, and [GAME-INTEGRATION.md](examples/GAME-INTEGRATION.md) gives the intensity that matches one
+    at a reference distance, with the shapes' Babylon.js equivalents (radius against diameter, icosphere subdivisions).
+  - Bug found by the browser test: an executor on an `OffscreenCanvas` read `clientWidth` (undefined) until the host's first
+    `ResizeAsync`, so its first frames failed with "Value is not of type 'unsigned long'". It now keeps the canvas's own
+    size until the host reports one (JS only; the native executor is sized by its host).
+  - Evidence: `MeshShapeTests` (every new shape closed with each edge used once in each direction after welding seams,
+    positive volume within 2% of the solid's, unit normals on the side each triangle faces, unit tangents perpendicular
+    to them; icosphere counts for 0 to 4 splits, largest triangle at most 2.1 times the smallest, UVs equal to the UV
+    sphere's for the same direction and no triangle spanning the seam; cylinder, cone and torus vertex and triangle counts,
+    pivots and UV ranges; the centred capsule), `RawImageTests` (validation, `SetPixels` 0 bytes allocated for 10 updates of
+    a 64x64 image, PNG of each format, glTF export as PNG, flat and sloped heights to normals),
+    `RawTextureTests` (MIME round trip per format, plans and halving for RGBA8 and half floats, memory per format and in the
+    estimator, one in-place update per edit and none for an unchanged frame, updates detected with 0 bytes allocated,
+    released textures no longer watched, capture records, the inspector's description), `PixelReadbackTests` (padding,
+    BGRA, half floats, regions, malformed replies, `FramePixels`), `FrameAllocationTests` (forest of 200 trees with 16
+    raw-textured chunks: 0 bytes per steady frame), `NativeReadbackTests` on RADV (`ReadPixels` equals `Render` byte for byte,
+    regions equal crops, the linear scene finite at the render size and half of it at render scale 0.5, a capture's replay
+    reads the same pixels), `NativeRawTextureTests` on RADV (raw base colour and normal map draw byte for byte like the
+    same texels as PNG; `SetPixels` makes the next frame equal to a fresh load of the new texels with the same memory
+    estimate; a capture taken across an update replays byte for byte; half floats and R8 within 1.5 levels of the RGBA8
+    reference; the five shapes draw normal-mapped from a height map without diagnostics).
+  - Browser (`tests/visual/readback.mjs`, headless Chrome, SwiftShader, the viewer's `readback=1` probe on
+    `demo=glass`, 640x440): main-thread `ReadPixelsAsync` against the page screenshot mean difference 0.000; region equal
+    to the crop; linear scene 640x440 RGBA16F, all finite; a renderer created through the worker host's JSImport channel
+    (`CreateAsync(JSObject)` on an `OffscreenCanvas`, run on the page's .NET runtime) drew the same scene with mean
+    difference 0.000 against the main thread and `PostPixelsAsync` delivered it to a `MessagePort` (0.000); a raw texture
+    read (0.643, 0, 0) and after `SetPixels` (0, 0.643, 0) on both channels; no page errors, with the Release build and the AOT build
+    alike; the Pages workflow now runs it after the visual regression. Unit tier 1280 passed in Debug
+    and Release (`FrameAllocationTests`, `TestCategoryTests`, `SourceLayoutTests`, `PacketGoldenTests` unchanged); Gpu tier
+    67 passed and 8 skipped (samples, Blender, RenderDoc) in Debug and Release on RADV; visual regression 18 of 18 at a mean difference of 0.00
+    (Release build without AOT).
+  - Not done: the worker host was exercised on the page's runtime, not inside a dedicated `Worker` (the viewer's worker
+    mode is checkpoint 4 of [PLAN-WORKER-HOSTING.md](PLAN-WORKER-HOSTING.md)); readback is not recorded in captures (it
+    changes nothing); an image that changes size needs a new `Image` (a new texture).
 - CI (2026-12-01). The Windows GPU job (WARP, not gating) finished on `dfa457c` in 44.5 of its 45 minutes (Debug 22.5,
   Release 21.5; the same tests took 12 and 12.5 minutes one run earlier on a faster runner, 19.5 for Debug on `a2c00cd`).
   Nothing hung: every test was about twice as slow, and `NativeDebugViewTests` took 472 s of the 1,261 s of a

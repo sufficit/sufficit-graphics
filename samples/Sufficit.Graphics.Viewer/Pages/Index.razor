@@ -337,6 +337,8 @@
     private async Task ReadyGpu(WebGpuRenderer renderer)
     {
         _gpu = renderer;
+        // readback=1: the pixel readback probe of tests/visual/readback.mjs (C34).
+        if (_query.ContainsKey("readback") && OperatingSystem.IsBrowser()) _ = ReadbackProbe.RunAsync(renderer, () => _scene, _gpuOptions, Navigation.BaseUri);
         // shaders=<url>: WGSL hot reload from <url>/<name>.wgsl (ShaderPoller).
         if (_query.GetValueOrDefault("shaders") is { Length: > 0 } shaderUrl) _ = ShaderPoller.RunAsync(Http, renderer, shaderUrl, () => !ReferenceEquals(_gpu, renderer));
         if (_query.GetValueOrDefault("preset") == "fidelity") renderer.Lighting.UseFidelityPreset();

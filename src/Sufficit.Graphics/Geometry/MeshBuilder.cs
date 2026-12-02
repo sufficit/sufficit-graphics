@@ -4,7 +4,7 @@ using Sufficit.Graphics.Assets;
 namespace Sufficit.Graphics.Geometry;
 
 /// <summary>Procedural primitives with normals, UVs and counter-clockwise (outward-facing) triangles.</summary>
-public static class MeshBuilder
+public static partial class MeshBuilder
 {
     /// <summary>Axis-aligned box centred on the origin.</summary>
     public static MeshPrimitive Box(Vector3 size, Material? material = null)

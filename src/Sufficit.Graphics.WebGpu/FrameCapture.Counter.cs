@@ -9,6 +9,7 @@ public sealed partial class FrameCapture
         internal (int Width, int Height) Size { get; private set; }
 
         public void Texture(int id, byte[] data, string mime, bool srgb, int wrapS, int wrapT, bool nearest, int width, int height) { }
+        public void TextureUpdate(int id, byte[] data, string mime, int width, int height) { }
         public void Material(int id, byte[] uniform, int[] textures) { }
         public void Mesh(int id, byte[][] streams, byte[] indices, int indexCount) { }
         public void Morph(byte[] deltas) { }

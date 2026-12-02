@@ -9,6 +9,17 @@ internal sealed class BlazorExecutorChannel(IJSObjectReference module, IJSObject
         bool nearest, string? label, int width, int height) =>
         handle.InvokeVoidAsync("createTexture", id, data, mime, srgb, wrapS, wrapT, nearest, label, width, height);
 
+    internal override ValueTask UpdateTextureAsync(int id, ReadOnlyMemory<byte> data, string mime, int width, int height) =>
+        handle.InvokeVoidAsync("updateTexture", id, Whole(data), mime, width, height);
+
+    internal override ValueTask<byte[]> ReadPixelsAsync(int x, int y, int width, int height, bool linear) =>
+        handle.InvokeAsync<byte[]>("readPixels", x, y, width, height, linear);
+
+    // JS interop sends whole arrays: an image's own texel array goes as it is, anything else is copied.
+    private static byte[] Whole(ReadOnlyMemory<byte> data) =>
+        System.Runtime.InteropServices.MemoryMarshal.TryGetArray(data, out var segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length
+            ? segment.Array : data.ToArray();
+
     internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) =>
         handle.InvokeVoidAsync("createMaterial", id, uniform, textures, label);
 

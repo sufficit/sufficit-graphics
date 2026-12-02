@@ -10,6 +10,18 @@ internal abstract class ExecutorChannel : IAsyncDisposable
     internal abstract ValueTask CreateTextureAsync(int id, byte[] data, string mime, bool srgb, int wrapS, int wrapT,
         bool nearest, string? label, int width, int height);
 
+    /// <summary>
+    /// Writes new texels into texture <paramref name="id"/> (same size and format as when it was created: a raw image edited
+    /// with <c>Image.SetPixels</c>) and rebuilds its mips.
+    /// </summary>
+    internal abstract ValueTask UpdateTextureAsync(int id, ReadOnlyMemory<byte> data, string mime, int width, int height);
+
+    /// <summary>
+    /// Copies a region of the next drawn frame's output (or its linear scene target) and returns it in the layout of
+    /// <see cref="PixelReadback"/>.
+    /// </summary>
+    internal abstract ValueTask<byte[]> ReadPixelsAsync(int x, int y, int width, int height, bool linear);
+
     internal abstract ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label);
 
     internal abstract ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,

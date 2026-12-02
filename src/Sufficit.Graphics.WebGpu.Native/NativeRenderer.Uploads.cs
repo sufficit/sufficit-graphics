@@ -16,14 +16,24 @@ public sealed partial class NativeRenderer
             var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
             bytes += texture.Image.Data.Length;
             // Larger than the device allows: C# picks the size to decode to (or a white texel) and says so.
-            var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image.Data, texture.Image.MimeType, _maxTextureDimension,
-                WebGpuDiagnosticSource.Native, out var tooLarge);
+            var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image, srgb, _maxTextureDimension, WebGpuDiagnosticSource.Native, out var tooLarge);
             if (tooLarge is not null) _log.Report(tooLarge);
             _recorder?.Texture(i, data.Span, mime, srgb, (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT,
                 texture.Sampler.MagFilter == Assets.TextureFilter.Nearest, width, height);
             _executor.CreateTexture(i, data.Span, mime, srgb, (int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT,
                 texture.Sampler.MagFilter == Assets.TextureFilter.Nearest, Label(GpuLabels.Texture, i, resources), width, height);
         }
+        // Raw images edited in place: their texels go into the textures the materials already bind.
+        foreach (var id in resources.PendingTextureUpdates)
+        {
+            if (id >= _uploaded.Textures || resources.IsTextureReleased(id)) continue;
+            var (texture, srgb) = (resources.Textures[id].Texture, resources.Textures[id].Srgb);
+            var (data, mime, width, height) = TextureSizeLimit.Plan(id, texture.Image, srgb, _maxTextureDimension, WebGpuDiagnosticSource.Native, out _);
+            bytes += data.Length;
+            _recorder?.TextureUpdate(id, data.Span, mime, width, height);
+            _executor.UpdateTexture(id, data.Span, mime, width, height);
+        }
+        resources.PendingTextureUpdates.Clear();
         // Edited materials are created again under the same id; new ones follow.
         foreach (var id in resources.ChangedMaterials)
             if (id < _uploaded.Materials && RecordMaterial(id, resources)) _executor.CreateMaterial(id, resources.Materials[id].Uniform, resources.Materials[id].Textures, Label(GpuLabels.Material, id, resources));
@@ -73,5 +83,5 @@ public sealed partial class NativeRenderer
     // Something is beyond the cursors (the upload trace starts only then, so steady frames start nothing).
     private bool HasPending(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
         || r.Meshes.Count != _uploaded.Meshes || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph
-        || r.ChangedMaterials.Count > 0 || _uploaded.Meshes == 0;
+        || r.ChangedMaterials.Count > 0 || r.PendingTextureUpdates.Count > 0 || _uploaded.Meshes == 0;
 }
