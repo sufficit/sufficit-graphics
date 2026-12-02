@@ -1,8 +1,7 @@
-# Worker hosting (checkpoints 1 to 4)
+# Worker hosting (checkpoints 1 to 5)
 
 Moved from `docs/PLAN-WORKER-HOSTING.md` on 2026-12-02. Checkpoints 1 to 4 are done (last: 2026-12-02, `74f163c`).
-Checkpoint 5, Ultima consuming the worker host, belongs to Ultima's session and is tracked in
-[PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md#pending).
+Checkpoint 5 was verified against the deployed Ultima application on 2026-12-02 (evidence below).
 
 Objective: let the WebGPU renderer run in a dedicated worker on an `OffscreenCanvas`, driven by a .NET runtime that
 is not Blazor, while the current Blazor path keeps working unchanged. A visualiser gains a UI thread free of frame
@@ -123,3 +122,31 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
   above), record `f51b34b` [skip ci], fix `74f163c`, [CI #121](https://github.com/sufficit/sufficit-graphics/actions/runs/46924763876) (`1.0.121`; macOS jobs cancelled, not
   gating) and [Pages #117](https://github.com/sufficit/sufficit-graphics/actions/runs/46924763895) (main-thread and worker regressions and the readback probe passed, viewer
   deployed).
+
+## Checkpoint 5: Ultima uses the published host
+
+Ultima's Pages deployment at `f940a665` serves the library host inside its terrain WASM
+application. The game's Graphics route transfers an OffscreenCanvas to its rendering worker
+by default. The worker passes the canvas and host module URL to the engine, which calls
+`WebGpuRenderer.CreateAsync`. This applies to the Graphics route. Babylon remains the
+site-wide renderer default in this deployment.
+[Deployment](https://github.com/sufficit/sufficit-game-ultima/actions/runs/46955826624),
+[worker bootstrap](https://github.com/sufficit/sufficit-game-ultima/blob/f940a6650b598f9e2ed7be23fc082202bb524502/src/wwwroot/js/graphics-worker.js),
+[engine entry point](https://github.com/sufficit/sufficit-game-ultima/blob/f940a6650b598f9e2ed7be23fc082202bb524502/engine/Ultima.Terrain/Graphics/BrowserExports.Graphics.cs).
+
+A fresh headless Chrome session opened the deployed Graphics route on the AMD RDNA 2
+adapter. With multiplayer connections blocked, the page reached its worker-ready state
+and the worker reported 25 terrain chunks and 643 draws. This was a rendering smoke
+test. Both Ultima projects pin `Sufficit.Graphics.WebGpu` to 1.0.98. The deployed host module matched the one in its 1.0.98 NuGet package byte for byte
+(SHA-256 `9fb1fca928ea141099417ec98ca74ea6cfc877549cbb16d3a833576960be4221`). Upgrading to the
+worker diagnostic fix in 1.0.123 is a separate consumer change.
+[Deployed route](https://sufficit.github.io/sufficit-game-ultima/graphics-game/),
+[terrain package reference](https://github.com/sufficit/sufficit-game-ultima/blob/f940a6650b598f9e2ed7be23fc082202bb524502/engine/Ultima.Terrain/Ultima.Terrain.csproj),
+[page package reference](https://github.com/sufficit/sufficit-game-ultima/blob/f940a6650b598f9e2ed7be23fc082202bb524502/src/Ultima.csproj).
+
+The Graphics scene's lighting update adjusts the sun direction and environment intensity.
+It places the sun and moon as emissive meshes. This consumer path does not request a
+new procedural environment cube on each change of sunlight, so the A51 forest's GGX
+update timings cannot be attributed to the deployed game.
+[Lighting update](https://github.com/sufficit/sufficit-game-ultima/blob/f940a6650b598f9e2ed7be23fc082202bb524502/engine/Ultima.Terrain/Graphics/GraphicsGameScene.Lighting.cs),
+[sky meshes](https://github.com/sufficit/sufficit-game-ultima/blob/f940a6650b598f9e2ed7be23fc082202bb524502/engine/Ultima.Terrain/Graphics/GraphicsGameScene.Sky.cs).

@@ -6,7 +6,7 @@ Index of the Sufficit.Graphics documents. Start with the [README](../README.md) 
 ## Plan
 
 - [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md): goal and scope, packages, architecture summary, every decision, and what is
-  pending (the Khronos listing, Ultima's adoption, the backlog of known limitations, upstream issues).
+  pending (the Khronos listing, remaining Ultima integrations, the backlog of known limitations, upstream issues).
 
 ## Activities
 
@@ -38,7 +38,7 @@ Features driven by Ultima's renderer
 - [Sky, crowds, vegetation and terrain](activities/202612011039-sky-crowds-vegetation-terrain.md) (C27 to C31)
 - [Animated shadows, moving sun, readback and shapes](activities/202612020218-shadows-sun-readback-shapes.md) (C32 to
   C34)
-- [Worker hosting](activities/202612021321-worker-hosting.md) (checkpoints 1 to 4)
+- [Worker hosting](activities/202612021321-worker-hosting.md) (checkpoints 1 to 5)
 - [Foliage response](activities/202611292153-foliage-response.md) (`Sufficit.Graphics.Effects.FoliageResponse`)
 
 ## Research

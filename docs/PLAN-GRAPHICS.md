@@ -17,7 +17,7 @@ Scope:
   come here through this repository's own checkpoints; game rules stay in Ultima. Checkpoints C27 to C34 and the worker
   host came from that revision.
 
-Every checkpoint so far (C1 to C34, M1 to M14, worker hosting 1 to 4) is done and recorded in
+Every checkpoint so far (C1 to C34, M1 to M14, worker hosting 1 to 5) is done and recorded in
 [activities](#index). What remains is in [Pending](#pending).
 
 ## Packages
@@ -105,11 +105,12 @@ until the review answers.
 Tracked in [Ultima's renderer plan](https://github.com/sufficit/sufficit-game-ultima/blob/main/docs/PLAN-GRAPHICS-RENDERER.md);
 this repository only answers what it reports.
 
-- Worker hosting checkpoint 5: Ultima's rendering worker uses the published worker host (the viewer's `worker=1` is the
-  reference; [worker hosting](activities/202612021321-worker-hosting.md)), then publishes.
+Worker hosting checkpoint 5 is complete on Ultima's deployed Graphics route
+([runtime verification](activities/202612021321-worker-hosting.md#checkpoint-5-ultima-uses-the-published-host)).
+
 - Replacements listed in [examples/GAME-INTEGRATION.md](examples/GAME-INTEGRATION.md): raw texel images
   (`Image.FromPixels`/`SetPixels`) instead of PNG encoding per chunk, `ReadPixelsAsync`/`PostPixelsAsync` instead of page
-  screenshots, `MeshBuilder` shapes, height maps through `NormalMaps`, glTF light units, and the worker host.
+  screenshots, remaining shape substitutions, height maps through `NormalMaps`, and glTF light units.
 
 ### (c) Known limitations and follow-ups (unscheduled backlog)
 
@@ -166,7 +167,7 @@ Activities (completed work, with evidence, validations and delivery references):
 | [Mobile GPU performance](activities/202612010100-mobile-performance.md) | C21 to C26: shader specialisation, ambient occlusion, mobile profile, dynamic resolution, half precision, local lights and shadow caching |
 | [Sky, crowds, vegetation and terrain](activities/202612011039-sky-crowds-vegetation-terrain.md) | C27 to C31 |
 | [Animated shadows, moving sun, readback and shapes](activities/202612020218-shadows-sun-readback-shapes.md) | C32 to C34 |
-| [Worker hosting](activities/202612021321-worker-hosting.md) | Worker hosting checkpoints 1 to 4 |
+| [Worker hosting](activities/202612021321-worker-hosting.md) | Worker hosting checkpoints 1 to 5 |
 | [Moving sunlight on the A51](activities/202612021643-moving-sun-on-a51.md) | C33 follow-up: sky generation, GGX filtering and cascade controls |
 | [Worker and shadow measurements](activities/202612021454-worker-and-shadow-measurements.md) | Galaxy A51 forest comparison, static shadow cache prototype, worker packet lifetime |
 | [Foliage response](activities/202611292153-foliage-response.md) | `Sufficit.Graphics.Effects.FoliageResponse` |
