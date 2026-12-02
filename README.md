@@ -251,7 +251,9 @@ a module worker (the files the page already downloaded, so no second download an
 `ViewerWorker`'s `[JSExport]` entry points, which build the same `ViewerSession` the page builds from the same address.
 Every visual regression scenario renders identically on both paths (`tests/visual/run.mjs --worker`), and
 `tests/visual/readback.mjs` reads pixels from a real worker. The page path's scene inspector (`inspector=1`) is the one
-viewer feature the worker path lacks: it reads the scene graph, which stays in the worker.
+viewer feature the worker path lacks: it reads the scene graph, which stays in the worker. At the same frame rate, the page's main thread went
+from 3 to 13% busy to 0.1% on the desktop (60 fps) and from 36 to 81% to at most 3% on a Galaxy A51 (DamagedHelmet, a
+2,000-tree forest, 200 animated characters; `tools/bench/gpu-bench.mjs --worker` reports it as "page busy").
 
 Telemetry and debugging, in the browser and natively:
 

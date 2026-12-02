@@ -1265,7 +1265,7 @@ Published as a separate MIT repository so it can be shared publicly.
     `NativeCrowdTests` (24 characters as a crowd against 24 node hierarchies on RADV: mean difference 0.00001, no pixel
     off), `CrowdBenchmarkTests`, visual scenario `crowd`. The page side was checked with a fake DOM (names, placements,
     stale versions ignored); the worker path was not run end to end here (the viewer's worker option is checkpoint 4 of
-    [PLAN-WORKER-HOSTING.md](PLAN-WORKER-HOSTING.md)).
+    [PLAN-WORKER-HOSTING.md](PLAN-WORKER-HOSTING.md); done 2026-12-02: `demo=crowd&names=1&worker=1` places every label).
   - Limitations: palettes travel whole every frame (the level of detail saves evaluation, not bandwidth); no blending
     between clips in a crowd; label text comes from `Annotation.Name`; animated casters redraw the cascades every frame
     (the phone's largest cost with 500 characters).
@@ -1674,7 +1674,8 @@ Published as a separate MIT repository so it can be shared publicly.
     fewer maps. The test now runs its 200-frame rounds until three maps were made (at most 30 rounds); the zero-allocation
     assertion is unchanged.
   - Not done: the worker host was exercised on the page's runtime, not inside a dedicated `Worker` (the viewer's worker
-    mode is checkpoint 4 of [PLAN-WORKER-HOSTING.md](PLAN-WORKER-HOSTING.md)); readback is not recorded in captures (it
+    mode is checkpoint 4 of [PLAN-WORKER-HOSTING.md](PLAN-WORKER-HOSTING.md); done 2026-12-02: `readback.mjs` reads a real
+    worker); readback is not recorded in captures (it
     changes nothing); an image that changes size needs a new `Image` (a new texture).
 - CI (2026-12-01). The Windows GPU job (WARP, not gating) finished on `dfa457c` in 44.5 of its 45 minutes (Debug 22.5,
   Release 21.5; the same tests took 12 and 12.5 minutes one run earlier on a faster runner, 19.5 for Debug on `a2c00cd`).

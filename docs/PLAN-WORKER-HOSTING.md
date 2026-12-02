@@ -47,8 +47,63 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
    transferred `OffscreenCanvas` (ready about 1 s after load on the real GPU, no console errors), drew the engine
    terrain and walked the player with keys forwarded from the page; the same scene on the main thread (Blazor
    `WebGpuView`) was ready in about 0.75 s.
-4. In progress (2026-12-02): implemented and validated in the browser; the phone measurement follows. Viewer option
-   `worker=1` renders in a dedicated worker; see the evidence below.
+4. Done (2026-12-02). The viewer's `worker=1` renders in a dedicated worker; the main-thread path renders as before.
+   - Architecture. The Blazor page keeps the UI (`Pages/WorkerView.razor`): it transfers its canvas
+     (`transferControlToOffscreen`) to a module worker, `wwwroot/viewer-worker.js`, which imports the app's own published
+     `_framework/dotnet.js` and calls `dotnet.create()` without Blazor. Since .NET 10 the boot configuration is inlined in
+     `dotnet.js`, so the worker loads the files the page already cached: no second project, no second download, one AOT
+     compile. A separate `Microsoft.NET.Sdk.WebAssembly` project (Ultima's way) would have doubled the published runtime
+     and the AOT build for no gain in a sample. The worker calls `[JSExport]` entry points (`ViewerWorker`: `Start`,
+     `Resize`, `Pointer`, `Wheel`, `Command`, `File`, `ProbeGo`). The query, scenes, lighting, per-frame update and status
+     line moved from `Index.razor` into `ViewerSession` (with `ViewerOptions`), which both paths build from the same
+     address. The page's `viewer-worker-page.js` forwards the canvas's CSS size (`ResizeObserver`), pointer and wheel
+     events in CSS pixels, the bar's controls and chosen files; it writes the status line the worker posts, places labels
+     with `receiveAnnotations` (C28), and saves `PostPixelsAsync` frames (C34) and `.sgcap` captures.
+   - Query options. Every option of the main-thread path applies: demos (`demo=live|forest|lake|night|lights|glass|crowd|
+     meadow|terrain` and their options), `model=` (glTF, GLB, OBJ, Draco), files opened with the bar, `env=`, `sky=` and its
+     options, quality (`device=`, `f16=`, `dynres=`, `minscale=`, `minratio=`, `dpr=`, `msaa=`, `skyq=`, `terrainq=`), cost
+     experiments, `debug=`, `preset=fidelity`, a fixed camera, `annotations=1` (clickable hotspots), `names=1`, `stats=1|open`
+     (`WorkerDiagnostics` draws a snapshot the worker writes, `WorkerOverlay`, with debug view, cost toggles, Frame PNG and
+     `.sgcap`), `readback=1`, `shaders=`, `labels=1`, `budget=`. Gap: `inspector=1` (the scene inspector reads the scene
+     graph, which stays in the worker). The bar's balance-demo, clip, speed and variant controls are commands to the worker.
+   - Allocation. Steady frames allocate nothing in either runtime with the AOT build. On Mono WebAssembly the viewer's
+     `async ValueTask` frame callback allocated 80 bytes per frame AOT (208 interpreted) although it completed
+     synchronously (CoreCLR: 0); both paths now go through `ViewerSession.AdvanceAsync`/`WhenStatus`, which use an async
+     method only when the status line awaits statistics. Found by counting allocations per step of `TryFrame` in an
+     instrumented AOT build (the frame callback was the only step that allocated).
+   - Tests. `tests/visual/run.mjs --worker` renders every scenario with `worker=1` against the main thread's goldens: 18 of
+     18 at a mean difference of 0.00 with 0.00% of pixels off (Release, interpreted and AOT), so no scenario needed a
+     tolerance; the main thread stayed at 18 of 18, 0.00. `tests/visual/readback.mjs` adds a page with the probe in the
+     worker: output against its screenshot 0.000, region equal to the crop, linear scene finite at 640x440 RGBA16F, worker
+     output against the main thread 0.000, a raw texture updated in place, and steady frames with the status line held
+     allocating 0 bytes per frame on the main thread and in the worker (AOT; an interpreted build only reports it). The
+     Pages workflow runs the main-thread and worker regressions as parallel jobs after one publish, then deploys.
+     Unit tests: `ViewerOptionsTests` (query parsing, options, same quality decision for the same address on either
+     path), `ViewerSessionTests` (crowd labels, model fetched relative to the page and annotated, fallback, frames without
+     a renderer, the status line format), `WorkerControlsTests`, `WorkerOverlayTests`, `RendererFrameAllocationTests`
+     (the renderer's whole C# frame over a fake executor channel, `WebGpuRenderer.Create`, internal: 0 bytes per frame,
+     also with the viewer's callback). Unit tier 1327 passed in Debug and Release (`PacketGoldenTests`,
+     `FrameAllocationTests`, `TestCategoryTests`, `SourceLayoutTests` included); Gpu tier 67 passed and 8 skipped in Debug
+     and Release on RADV. Checked by hand in headless Chrome: drag orbits, the wheel zooms, a click picks the same node at
+     the same distance as on the main thread, hotspots open their label, 30 of 30 crowd names placed, the balance demo's
+     push and profile, resize, the overlay's debug view, Frame PNG (81 KB) and `.sgcap` (5.98 MB) downloads.
+   - Desktop (`tools/bench/gpu-bench.mjs --gpu real`, AMD RDNA 2 integrated, AOT build, 1280x720; "page busy" is the page
+     main thread's task time over 8 s, CDP `Performance.getMetrics`): vsync-capped DamagedHelmet / forest 2,000 / crowd 200:
+     60 / 60 / 60 fps on both paths, page busy 3.3% / 13.3% / 5.2% on the main thread against 0.1% / 0.1% / 0.1% with the
+     worker. Uncapped: 147 / 105 / 118 fps (GPU 5.7 / 8.0 / 6.9 ms) against 146 / 102 / 120 fps (GPU 5.5 / 8.1 / 6.8 ms),
+     page busy 99.8 to 99.9% against 0.1%.
+   - Phone (Galaxy A51, Mali-G72, Chrome over CDP, 411x650 with `dynres=0&dpr=1`, AOT build, three 4 s samples after 10 s,
+     two passes in opposite orders because the phone heats): DamagedHelmet 55 to 60 fps (GPU 14.0 ms) on the main thread
+     and 58 to 59 (GPU 16.8 to 17.0) in the worker, page busy 36 to 37% against 1.9 to 2.9%; hot, worker first: 41 to 45
+     fps (GPU 19.6 to 23.2) against 40 to 41 (GPU 22.9 to 23.9), busy 1.8 to 3.3% against 40.5 to 41.8%. Forest 2,000: 22
+     to 26 fps (C# 27 to 29 ms, GPU 38 to 44) against 17 to 22 (C# 30 to 37, GPU 41 to 46), busy 75 to 81% against 1.4 to
+     2.7%; hot, worker first: 11 to 21 fps (GPU 47.6 to 47.9) against 15 to 19 (GPU 41.8 to 44.1, one sample 212), busy 1.4
+     to 3.3% against 61 to 65%. Crowd 200: 34 fps (C# 8.5 ms, GPU 28) against 32 to 37 (C# 6.7 to 9.0, GPU 29.5 to 30.2),
+     busy 52 to 54% against 2.0 to 3.2%; hot, worker first: 34 to 36 against 32 to 34 fps, busy 2.1 to 2.9% against 46 to
+     54%. The worker frees the page's thread (busy at most 3.3% in every sample) at the same frame rate within the phone's
+     thermal noise; the forest's GPU frame read 5 to 10% longer in the worker in both orders, not explained yet (the
+     worker's canvas presentation is a candidate).
 5. Pending. Ultima consumes the worker host (tracked in its plan); publish, then convert this plan into an activity.
 
-Next action: checkpoint 4.
+Next action: checkpoint 5 (Ultima's session).
+
