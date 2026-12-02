@@ -15,9 +15,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -27,6 +27,27 @@ jobs:
         run: dotnet workload install wasm-tools
       - name: Publish viewer
         run: dotnet publish samples/Sufficit.Graphics.Viewer -c Release -o publish -p:ViewerAot=true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viewer
+          path: publish/wwwroot
+          retention-days: 3
+  # The visual regression blocks the deploy. The main-thread page and the rendering worker (worker=1, checkpoint 4 of
+  # docs/PLAN-WORKER-HOSTING.md) are compared with the same goldens in parallel; the readback test runs both paths too.
+  visual:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        path: [ main, worker ]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: viewer
+          path: publish/wwwroot
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -34,15 +55,24 @@ jobs:
         run: |
           npm ci --prefix tests/visual
           tests/visual/fetch-models.sh publish/wwwroot
-          node tests/visual/run.mjs publish/wwwroot
-          node tests/visual/readback.mjs publish/wwwroot
-          rm -rf publish/wwwroot/models
+          node tests/visual/run.mjs publish/wwwroot ${{ matrix.path == 'worker' && '--worker --out tests/visual/output' || '' }}
+      - name: Pixel readback (main thread and worker)
+        if: matrix.path == 'main'
+        run: node tests/visual/readback.mjs publish/wwwroot
       - name: Upload visual results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: visual-regression
+          name: visual-regression-${{ matrix.path }}
           path: tests/visual/output
+  site:
+    needs: visual
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: viewer
+          path: publish/wwwroot
       - name: Prepare site
         run: |
           sed -i 's#<base href="/" />#<base href="/sufficit-graphics/" />#' publish/wwwroot/index.html
@@ -52,7 +82,7 @@ jobs:
         with:
           path: publish/wwwroot
   deploy:
-    needs: build
+    needs: site
     runs-on: ubuntu-latest
     environment:
       name: github-pages

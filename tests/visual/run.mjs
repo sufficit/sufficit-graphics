@@ -1,8 +1,11 @@
 // Purpose: visual regression tests for the published Sufficit.Graphics viewer. Renders fixed, deterministic scenarios in
 //          headless Chrome (SwiftShader WebGPU), compares each canvas with tests/visual/goldens/<name>.png and fails on
-//          regressions. Writes actual and diff images plus a Markdown summary.
-// Usage: node run.mjs <publish/wwwroot> [--update] [--out <dir>]   (CHROME=<path> overrides /usr/bin/google-chrome)
-// Last modified: 2026-11-30 (resize round trip, validation warnings fail); was 2026-11-29 (page clip capture)
+//          regressions. Writes actual and diff images plus a Markdown summary. --worker renders every scenario in the
+//          viewer's rendering worker (worker=1: a .NET runtime without Blazor in a dedicated worker, drawing on a transferred
+//          OffscreenCanvas) and compares it with the same goldens.
+// Usage: node run.mjs <publish/wwwroot> [--update] [--worker] [--only <name>] [--out <dir>]
+//        (CHROME=<path> overrides /usr/bin/google-chrome; set TMPDIR to keep the browser profile out of /tmp)
+// Last modified: 2026-12-02 (--worker, --only); was 2026-11-30 (resize round trip, validation warnings fail)
 import { createServer } from "node:http";
 import { readFile, writeFile, mkdir, appendFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
@@ -15,8 +18,12 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const root = resolve(args[0] ?? "publish/wwwroot");
 const update = args.includes("--update");
-const out = resolve(args.includes("--out") ? args[args.indexOf("--out") + 1] : join(here, "output"));
-const scenarios = JSON.parse(readFileSync(join(here, "scenarios.json"), "utf8"));
+const worker = args.includes("--worker");
+const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
+const out = resolve(args.includes("--out") ? args[args.indexOf("--out") + 1] : join(here, worker ? "output-worker" : "output"));
+const scenarios = JSON.parse(readFileSync(join(here, "scenarios.json"), "utf8")).filter((s) => !only || s.name === only);
+// The worker path never writes goldens: it must match the main thread's.
+if (worker && update) throw new Error("--update writes goldens from the main thread only.");
 // Tolerances: mean absolute difference per channel (0..255) and share of pixels off by more than 24 levels.
 const MAX_MEAN = 2.5, MAX_BAD = 0.02;
 
@@ -49,7 +56,7 @@ for (const scenario of scenarios) {
     const text = m.text();
     if ((m.type() === "error" && !text.includes("404")) || /WebGPU validation error|Destroyed texture|Destroyed buffer/.test(text)) errors.push(text);
   });
-  await page.goto(`${base}?${scenario.query}`);
+  await page.goto(`${base}?${scenario.query}${worker ? "&worker=1" : ""}`);
   await page.waitForFunction(() => /fps/.test(document.querySelector(".status")?.textContent ?? ""), null, { timeout: 240000 });
   // Resize and restore before capturing: every resource rebuilt on resize must also leave no stale bind group behind.
   await page.setViewportSize({ width: 700, height: 560 });
@@ -93,7 +100,7 @@ for (const scenario of scenarios) {
 }
 await browser.close();
 server.close();
-const summary = `### Visual regression\n\n| Scenario | Result | Mean diff | Pixels off |\n|---|---|---|---|\n${rows.join("\n")}\n`;
+const summary = `### Visual regression${worker ? " (rendering worker, worker=1)" : ""}\n\n| Scenario | Result | Mean diff | Pixels off |\n|---|---|---|---|\n${rows.join("\n")}\n`;
 await writeFile(join(out, "summary.md"), summary);
 if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
 console.log(summary);

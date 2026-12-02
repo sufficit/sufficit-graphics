@@ -67,3 +67,24 @@ The renderer follows glTF `KHR_lights_punctual`: intensity in candela, falloff `
 
 The pools differ in shape (bright near the source, a long tail), so pick `d0` where the comparison matters. The PBR
 falloff is not changed to imitate the linear one.
+
+## Rendering in a worker
+
+The viewer's `worker=1` mode (`samples/Sufficit.Graphics.Viewer`, checkpoint 4 of
+[PLAN-WORKER-HOSTING.md](../PLAN-WORKER-HOSTING.md)) is a complete host to copy from:
+
+- Boot. A Blazor app's published `_framework/dotnet.js` carries its boot configuration (.NET 10), so a module worker can
+  `import("./_framework/dotnet.js")`, call `dotnet.create()` and `getAssemblyExports(...)` without Blazor and without a
+  second project: the worker loads the files the page already cached, and the AOT build serves both
+  (`wwwroot/viewer-worker.js`). Listen with `addEventListener("message")`, not `onmessage`, and queue messages until the
+  runtime is ready.
+- Input. The page keeps the DOM canvas element for layout and events: a `ResizeObserver` sends the CSS size and
+  `devicePixelRatio` (`ResizeAsync`), pointer events in CSS pixels relative to the canvas go to `PointerAsync` (down, move,
+  up, cancel, with the canvas size on release so a click picks), the wheel to `WheelAsync` (`wwwroot/viewer-worker-page.js`).
+- Labels and pixels. `renderer.SendAnnotations()` in the worker and `receiveAnnotations(worker, canvas, layer, { create })`
+  on the page; `PostPixelsAsync(null, tag)` posts `{ sufficitGraphics: "pixels", tag, ... }` to the page's `Worker`.
+- Frame callbacks. On Mono WebAssembly a completed `async ValueTask` method still allocated (80 bytes per frame AOT, 208
+  interpreted; CoreCLR allocates nothing), so the viewer's per-frame callback returns a completed `ValueTask` without an
+  async method and goes async only when it must await (`ViewerSession.AdvanceAsync` and `WhenStatus`). With that, steady
+  frames allocate nothing in the worker or on the page (`tests/visual/readback.mjs`).
+

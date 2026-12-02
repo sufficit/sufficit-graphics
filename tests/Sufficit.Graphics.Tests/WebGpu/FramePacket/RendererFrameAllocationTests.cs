@@ -1,0 +1,55 @@
+using Sufficit.Graphics.Viewer;
+using Sufficit.Graphics.WebGpu;
+using Xunit.Abstractions;
+
+namespace Sufficit.Graphics.Tests;
+
+/// <summary>
+/// The whole C# frame of <see cref="WebGpuRenderer"/> (weather, sky, the application's callback, scene sync, render size and
+/// the packet), as <c>FrameExports.Frame</c> runs it on a page and in a worker host (worker=1): steady frames allocate
+/// nothing. <see cref="FrameAllocationTests"/> covers the packet alone.
+/// </summary>
+[Collection(MemoryCollection.Name)]
+public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
+{
+    // Loads the scene, completes the uploads on the asynchronous path, then measures synchronous frames: the least of three rounds.
+    private static async Task<long> BytesPerFrame(WebGpuRenderer renderer, Scene scene, int frames = 30)
+    {
+        await renderer.LoadAsync(scene);
+        for (var i = 0; i < 10; i++)
+            if (renderer.TryFrame(1 / 60.0, 640, 440, false) < 0) await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
+        var least = long.MaxValue;
+        for (var round = 0; round < 3; round++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < frames; i++) Assert.True(renderer.TryFrame(1 / 60.0, 640, 440, false) >= 0);
+            least = Math.Min(least, (GC.GetAllocatedBytesForCurrentThread() - before) / frames);
+        }
+        return least;
+    }
+
+    [Fact]
+    public async Task SteadyRendererFramesAllocateNothing()
+    {
+        var renderer = WebGpuRenderer.Create(new FakeExecutorChannel(), onFrame: _ => ValueTask.CompletedTask);
+        var bytes = await BytesPerFrame(renderer, GlassDemo.Create());
+        output.WriteLine($"glass demo: {bytes} bytes allocated per frame");
+        Assert.Equal(0, bytes);
+    }
+
+    [Fact]
+    public async Task TheViewerSessionFrameAllocatesNothingWhileTheStatusLineHolds()
+    {
+        // The viewer's frame callback on either path (Index.razor and ViewerWorker): demos advance, the status line waits.
+        var session = new ViewerSession { Query = ViewerOptions.ParseQuery("http://localhost/?demo=glass&still=1") };
+        await session.InitializeAsync(new HttpClient(), "http://localhost/?demo=glass&still=1");
+        // As Index.razor and ViewerWorker call it: no async method on a frame without a new status line.
+        Action shown = () => { };
+        var renderer = WebGpuRenderer.Create(new FakeExecutorChannel(), onFrame: seconds => ViewerSession.WhenStatus(session.AdvanceAsync(seconds), shown));
+        session.Renderer = renderer;
+        session.StatusPaused = true;
+        var bytes = await BytesPerFrame(renderer, session.Scene!);
+        output.WriteLine($"viewer session, glass demo: {bytes} bytes allocated per frame");
+        Assert.Equal(0, bytes);
+    }
+}

@@ -233,8 +233,25 @@ the CPU instead, `terrainq=high|medium|low` its quality level), `sky=noon|mornin
 `embed=1` (canvas only), `still=1` (rest pose), `debug=<DebugView>` (for example `basecolor`, `roughness`,
 `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`), `stats=1` or `stats=open` (the diagnostics overlay), `variant=<name or index>`
 (material variant; a selector appears when the model has variants), `annotations=1` (demo hotspots anchored on the
-model; click one to open its label), `readback=1` (the pixel readback probe of `tests/visual/readback.mjs`), and
-`radius=` with `fov=` for a fixed (0, 0, radius) camera.
+model; click one to open its label), `readback=1` (the pixel readback probe of `tests/visual/readback.mjs`),
+`radius=` with `fov=` for a fixed (0, 0, radius) camera, and `worker=1` (the same scene, options and status line rendered
+in a dedicated worker; see below).
+
+### Rendering in a worker
+
+A renderer can run in a dedicated worker on an `OffscreenCanvas`, so the page's UI thread does no frame work. The worker
+runs a plain .NET WebAssembly runtime (no Blazor) and creates the renderer with
+`WebGpuRenderer.CreateAsync(JSObject canvas, hostModuleUrl, options, onFrame)`; the page forwards the canvas's CSS size
+(`ResizeAsync`) and input (`PointerAsync`, `WheelAsync`), receives annotation placements (`SendAnnotations`, page side
+`receiveAnnotations` in `sufficit-graphics-webgpu-annotations.js`) and pixels (`PostPixelsAsync`).
+
+The viewer's `worker=1` is the reference ([PLAN-WORKER-HOSTING.md](docs/PLAN-WORKER-HOSTING.md)): the Blazor page keeps the
+bar, the status line and the labels; `wwwroot/viewer-worker.js` boots the viewer's own published `_framework/dotnet.js` in
+a module worker (the files the page already downloaded, so no second download and one AOT compile) and calls
+`ViewerWorker`'s `[JSExport]` entry points, which build the same `ViewerSession` the page builds from the same address.
+Every visual regression scenario renders identically on both paths (`tests/visual/run.mjs --worker`), and
+`tests/visual/readback.mjs` reads pixels from a real worker. The page path's scene inspector (`inspector=1`) is the one
+viewer feature the worker path lacks: it reads the scene graph, which stays in the worker.
 
 Telemetry and debugging, in the browser and natively:
 

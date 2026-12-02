@@ -3,12 +3,14 @@
 //          frames per second, draws, C# and JS milliseconds per frame, GPU milliseconds per pass from timestamp
 //          queries) and prints a Markdown table. Optionally clicks the centre of the canvas to check picking.
 //          --precise adds --enable-webgpu-developer-features, so Chrome does not round timestamps to 100 µs.
-// Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--seconds N] [--shots <dir>]
+//          The "page busy" column is the share of wall time the page's main thread spent in tasks while measuring (CDP
+//          Performance.getMetrics TaskDuration); --worker renders every scenario in the viewer's rendering worker (worker=1).
+// Usage: node tools/bench/gpu-bench.mjs <publish/wwwroot> [--gpu real|swiftshader] [--uncapped] [--precise] [--worker] [--seconds N] [--shots <dir>]
 //        [--only <text>] (scenarios whose name contains the text; the crowd and meadow scenarios run only when asked)
 //        [--query <viewer query>]... (measure these queries instead of the built-in scenarios)
 //        (CHROME=<path> overrides /usr/bin/google-chrome; playwright-core is taken from tests/visual/node_modules,
 //        so run `npm ci --prefix tests/visual` first; DamagedHelmet needs tests/visual/fetch-models.sh <wwwroot>)
-// Last modified: 2026-12-01 (crowd and meadow scenarios, --only, --query)
+// Last modified: 2026-12-02 (page main-thread busy time, --worker); was 2026-12-01 (crowd and meadow scenarios, --only, --query)
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -24,6 +26,7 @@ const root = resolve(args[0] ?? "publish/wwwroot");
 const gpu = option("--gpu", "real");
 const seconds = Number(option("--seconds", "8"));
 const shots = option("--shots", null);
+const worker = args.includes("--worker");
 
 const scenarios = [
   { name: "forest (2,000 trees)", query: "demo=forest&count=2000&wind=0", click: true },
@@ -75,14 +78,21 @@ const rows = [];
 let failed = false;
 for (const scenario of scenarios) {
   if (only ? !scenario.name.includes(only) : scenario.optional) continue;
-  if (scenario.model && !existsSync(join(root, scenario.model))) { rows.push(`| ${scenario.name} | skipped: ${scenario.model} is missing | | | | | | | | |`); continue; }
+  if (scenario.model && !existsSync(join(root, scenario.model))) { rows.push(`| ${scenario.name} | skipped: ${scenario.model} is missing | | | | | | | | | |`); continue; }
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("404")) errors.push(m.text()); });
-  await page.goto(`${base}?${scenario.query}`);
+  await page.goto(`${base}?${scenario.query}${worker ? "&worker=1" : ""}`);
   await page.waitForFunction(() => /fps/.test(document.querySelector(".status")?.textContent ?? ""), null, { timeout: 240000 });
+  // The page's main thread: time spent in tasks over the measuring window (the worker's thread is not part of it).
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
+  const metric = async () => Object.fromEntries((await cdp.send("Performance.getMetrics")).metrics.map((m) => [m.name, m.value]));
+  const before = await metric();
   await page.waitForTimeout(seconds * 1000);
+  const after = await metric();
+  const busy = (100 * (after.TaskDuration - before.TaskDuration) / (after.Timestamp - before.Timestamp)).toFixed(1);
   let status = (await page.textContent(".status")) ?? "";
   let picked = "";
   if (scenario.click) {
@@ -97,11 +107,11 @@ for (const scenario of scenarios) {
   if (errors.length || adapter === "no WebGPU adapter") failed = true;
   rows.push(`| ${scenario.name} | ${adapter} | ${number(status, /fps (\d+)/)} | ${number(status, /(\d+) draws/)} | ${number(status, /(\d+) instances/)} | ` +
     `${number(status, /C# ([\d.]+) ms/)} | ${number(status, /JS ([\d.]+) ms/)} | ${status.match(/GPU ([\d.]+) ms/)?.[1] ?? "n/a"} | ` +
-    `${status.match(/GPU [\d.]+ ms \(([^)]*)\)/)?.[1] ?? ""} | ${picked}${errors.length ? ` errors: ${errors.slice(0, 2).join("; ")}` : ""} |`);
+    `${status.match(/GPU [\d.]+ ms \(([^)]*)\)/)?.[1] ?? ""} | ${busy}% | ${picked}${errors.length ? ` errors: ${errors.slice(0, 2).join("; ")}` : ""} |`);
 }
 await browser.close();
 server.close();
-console.log("| Scenario | Adapter | fps | Draws | Instances | C# ms | JS ms | GPU ms | GPU per pass | Pick at the centre |");
-console.log("|---|---|---|---|---|---|---|---|---|---|");
+console.log(`| Scenario${worker ? " (worker=1)" : ""} | Adapter | fps | Draws | Instances | C# ms | JS ms | GPU ms | GPU per pass | Page busy | Pick at the centre |`);
+console.log("|---|---|---|---|---|---|---|---|---|---|---|");
 console.log(rows.join("\n"));
 process.exit(failed ? 1 : 0);

@@ -14,29 +14,31 @@ namespace Sufficit.Graphics.Viewer;
 /// <c>__sgProbeGo</c> (after its screenshot) it reads the view's output, a region and the linear scene through the main-thread
 /// executor; draws the same scene on an <c>OffscreenCanvas</c> through the worker host's JSImport channel
 /// (<c>WebGpuRenderer.CreateAsync(JSObject, …)</c>) and reads it, also with <c>PostPixelsAsync</c>; then draws a raw
-/// texture on both and edits its pixels in place. Results go to <c>globalThis.__sgReadback</c>.
+/// texture on both and edits its pixels in place, and measures what steady frames allocate (<see cref="AllocationsAsync"/>).
+/// Results go to <c>globalThis.__sgReadback</c>.
 /// </summary>
 [SupportedOSPlatform("browser")]
 internal static partial class ReadbackProbe
 {
-    internal static async Task RunAsync(WebGpuRenderer view, Func<Scene?> scene, WebGpuViewOptions options, string baseUri)
+    internal static async Task RunAsync(WebGpuRenderer view, ViewerSession session, WebGpuViewOptions options, string baseUri)
     {
         var report = new Dictionary<string, string>();
         try
         {
             await JSHost.ImportAsync(Module, new Uri(new Uri(baseUri), "readback-probe.js").ToString());
-            while (!Go() || scene() is null) await Task.Delay(100);
+            while (!Go() || session.Scene is null) await Task.Delay(100);
             var main = await view.ReadPixelsAsync();
             Publish("main", main);
             var (w, h) = (main.Width, main.Height);
             Publish("region", await view.ReadPixelsAsync(new PixelRegion(w / 4, h / 4, w / 2, h / 2)));
             Publish("linear", await view.ReadPixelsAsync(source: PixelSource.LinearScene));
+            report["alloc"] = await AllocationsAsync(session);
 
             var hostUrl = new Uri(new Uri(baseUri), "_content/Sufficit.Graphics.WebGpu/sufficit-graphics-webgpu-host.js").ToString();
             var host = await WebGpuRenderer.CreateAsync(OffscreenCanvas(w, h), hostUrl, options);
             await host.ResizeAsync(w, h, 1);
             Copy(view, host);
-            await host.LoadAsync(scene()!, frameCamera: false);
+            await host.LoadAsync(session.Scene!, frameCamera: false);
             await Task.Delay(1500);
             Publish("host", await host.ReadPixelsAsync());
             await host.PostPixelsAsync(MessagePort(), "probe");
@@ -46,7 +48,32 @@ internal static partial class ReadbackProbe
             await host.DisposeAsync();
         }
         catch (Exception e) { report["error"] = e.ToString(); }
-        // Utf8JsonWriter: no reflection in a trimmed WebAssembly build.
+        Done(Json(report));
+    }
+
+    // What steady frames of a still scene allocate in this runtime, with the status line held (it reads statistics and formats
+    // text twice a second): the bytes over 4 frames and over 16 frames, each window holding one wait; the difference over 12
+    // frames is what the frames themselves allocate. The worker's probe measures the same (WorkerReadbackProbe).
+    internal static async Task<string> AllocationsAsync(ViewerSession session)
+    {
+        session.StatusPaused = true;
+        try
+        {
+            await session.WaitFramesAsync(4);
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            await session.WaitFramesAsync(4);
+            var middle = GC.GetAllocatedBytesForCurrentThread();
+            await session.WaitFramesAsync(16);
+            var end = GC.GetAllocatedBytesForCurrentThread();
+            var (shortWindow, longWindow) = (middle - start, end - middle);
+            return string.Create(CultureInfo.InvariantCulture, $"{shortWindow} bytes in 4 frames, {longWindow} bytes in 16 frames: {(longWindow - shortWindow) / 12.0:0.#} bytes per frame");
+        }
+        finally { session.StatusPaused = false; }
+    }
+
+    // Utf8JsonWriter: no reflection in a trimmed WebAssembly build.
+    internal static string Json(Dictionary<string, string> report)
+    {
         using var stream = new MemoryStream();
         using (var json = new Utf8JsonWriter(stream))
         {
@@ -54,7 +81,7 @@ internal static partial class ReadbackProbe
             foreach (var (key, value) in report) json.WriteString(key, value);
             json.WriteEndObject();
         }
-        Done(System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
 
     private static void Publish(string key, FramePixels pixels) =>
@@ -71,7 +98,7 @@ internal static partial class ReadbackProbe
     }
 
     // A raw red texture seen from above, then its pixels replaced with green in place: the centre pixel before and after.
-    private static async Task<string> RawTextureAsync(WebGpuRenderer renderer)
+    internal static async Task<string> RawTextureAsync(WebGpuRenderer renderer)
     {
         var texels = new byte[16 * 16 * 4];
         for (var i = 0; i < texels.Length; i += 4) (texels[i], texels[i + 3]) = (230, 255);

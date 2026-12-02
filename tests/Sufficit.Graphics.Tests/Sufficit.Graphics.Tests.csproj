@@ -40,4 +40,14 @@
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/CrowdDemo.cs" Link="Demos/CrowdDemo.cs" />
     <Compile Include="../../samples/Sufficit.Graphics.Viewer/MeadowDemo.cs" Link="Demos/MeadowDemo.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- What the viewer's page and its rendering worker (worker=1) share: query options, the session, the worker's controls
+         and overlay (Viewer/ tests). -->
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/ViewerOptions.cs" Link="Demos/ViewerOptions.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/ViewerSession*.cs" Link="Demos/%(Filename)%(Extension)" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/WorkerControls.cs" Link="Demos/WorkerControls.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/WorkerOverlay.cs" Link="Demos/WorkerOverlay.cs" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/BalanceDemo*.cs" Link="Demos/%(Filename)%(Extension)" />
+    <Compile Include="../../samples/Sufficit.Graphics.Viewer/ConfiguratorDemo.cs" Link="Demos/ConfiguratorDemo.cs" />
+  </ItemGroup>
 </Project>

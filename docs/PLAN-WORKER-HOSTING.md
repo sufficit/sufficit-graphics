@@ -47,7 +47,8 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
    transferred `OffscreenCanvas` (ready about 1 s after load on the real GPU, no console errors), drew the engine
    terrain and walked the player with keys forwarded from the page; the same scene on the main thread (Blazor
    `WebGpuView`) was ready in about 0.75 s.
-4. Pending. Viewer sample option that renders in a worker, and a visual regression run on that path.
+4. In progress (2026-12-02): implemented and validated in the browser; the phone measurement follows. Viewer option
+   `worker=1` renders in a dedicated worker; see the evidence below.
 5. Pending. Ultima consumes the worker host (tracked in its plan); publish, then convert this plan into an activity.
 
 Next action: checkpoint 4.

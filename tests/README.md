@@ -104,14 +104,19 @@ The GPU tier alone covers 45.7% (33.7%). What stays uncovered in `Sufficit.Graph
 These are not part of `dotnet test`; see AGENTS.md (Validation) for the flags.
 
 - **Visual regression:** `npm ci --prefix tests/visual`, `tests/visual/fetch-models.sh <wwwroot>`, then
-  `node tests/visual/run.mjs <wwwroot>` against `tests/visual/goldens` (scenarios in `scenarios.json`). The Pages
-  workflow runs it and blocks the deploy on a regression. After an intended visual change, regenerate with `--update`
-  and commit the goldens with the change.
+  `node tests/visual/run.mjs <wwwroot>` against `tests/visual/goldens` (scenarios in `scenarios.json`; `--only <name>`
+  runs one). `--worker` renders every scenario in the viewer's rendering worker (`worker=1`) against the same goldens
+  (results in `output-worker`). The Pages workflow runs both paths in parallel jobs and blocks the deploy on a
+  regression. After an intended visual change, regenerate with `--update` (main thread only) and commit the goldens with
+  the change.
 - **Pixel readback:** `node tests/visual/readback.mjs <wwwroot>` (set `TMPDIR` to keep the browser profile out of `/tmp`)
   opens the viewer with `readback=1`: the main-thread executor's `ReadPixelsAsync` must equal a page screenshot of the
   canvas, a region its crop and the linear scene finite half floats; a renderer created through the worker host's
   JSImport channel on an `OffscreenCanvas` must draw the same image and post it with `PostPixelsAsync`; a raw texture
-  edited in place must change colour on both channels.
+  edited in place must change colour on both channels. A second page runs the probe in the viewer's rendering worker
+  (`worker=1`, a real dedicated `Worker`): output, region and linear scene posted with `PostPixelsAsync` against its
+  screenshot and the main thread, a raw texture edited in place, and the bytes steady frames allocate in each runtime
+  (status line held; at most 16 per frame on AOT builds, reported only on interpreted ones).
 - **Fidelity:** `tools/fidelity/render.mjs` (one Khronos Render Fidelity scenario), `render-all.mjs` (all of them) and
   `score.mjs` (RMS dB against Cycles); results in `docs/FIDELITY-RESULTS.md`.
 - **Real GPU:** `tools/bench/gpu-bench.mjs` (fps, draws, C#/JS ms per scenario) and `tools/bench/gpu-capture.mjs`
@@ -132,6 +137,7 @@ a file moves).
 | `WebGpu/` | picking and the availability message |
 | `Native/` | the desktop executor (`Sufficit.Graphics.WebGpu.Native`, KTX2/WebP decoding) |
 | `Physics/` | `Sufficit.Graphics.Physics` |
+| `Viewer/` | what the viewer's page and its rendering worker (`worker=1`) share: query options, `ViewerSession`, the worker's controls and overlay (viewer files linked into the project) |
 | `Repository/` | repository rules: `SourceLayoutTests` (one class per file, 400 lines) and `TestCategoryTests` |
 | `Infrastructure/` | helpers: `PacketReader`, `TestScenes`, `PacketScenarios` (deterministic frame sequences over the viewer's demos, linked into the project), `GeometryMatch`, `NativeGpu`, `SampleAssets`, `RepositoryPaths`, `TestCategory`, `GpuCollection`, `MemoryCollection` (classes measuring process-wide memory run alone); `Fakes/` holds test doubles |
 | `fixtures/` | small committed inputs (gltfpack outputs for meshopt) and `packet-golden.txt` (SHA-256 of every frame of `PacketScenarios`) |

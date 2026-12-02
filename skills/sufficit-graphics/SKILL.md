@@ -3,7 +3,7 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.10.0"
+  version: "1.11.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
@@ -197,6 +197,22 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   moves them as `WebGpuView` does (the overlay must share the canvas's offset parent; style `.sg-annotation` for the
   default labels). Labels are HTML on purpose: crisp text in any script, CSS, accessibility, clicks, and no font or
   glyph atlas in the GPU path or the native executor.
+- **Rendering in a worker (PLAN-WORKER-HOSTING, checkpoint 4).** The viewer's `worker=1` is the reference host: the
+  Blazor page transfers its canvas (`transferControlToOffscreen`) to a module worker (`wwwroot/viewer-worker.js`) that
+  imports the app's own `_framework/dotnet.js` (boot config inlined since .NET 10, so `dotnet.create()` works in a worker
+  without Blazor, on the files the page already cached and the same AOT build), then calls `[JSExport]` entry points
+  (`ViewerWorker`): `Start` builds the same `ViewerSession` as the page from the same address and creates the renderer
+  with `WebGpuRenderer.CreateAsync(canvas, hostUrl, options, onFrame)`; `Resize`, `Pointer`, `Wheel` (CSS pixels from a
+  `ResizeObserver` and the canvas's pointer and wheel listeners on the page), `Command` (the bar's and the overlay's
+  controls), `File` (files read by `InputFile` on the page). The worker posts the status line, the bar's controls and,
+  with `stats=1`, an overlay snapshot (`WorkerOverlay`) that `WorkerDiagnostics` draws like `<WebGpuDiagnostics>`.
+  Everything else of the viewer applies (demos, models, `env=`, sky, terrain, quality, dynamic resolution, debug views,
+  labels, pick, `readback=1`, `shaders=`, Frame PNG and `.sgcap`); only `inspector=1` stays on the page path. To debug:
+  `tests/visual/run.mjs --worker [--only <name>]` (same goldens), `readback.mjs` (worker pixels against the screenshot
+  and the main thread, bytes per steady frame in each runtime), `gpu-bench.mjs --worker` (its "page busy" column is the
+  page main thread's task time). A worker failure shows in the status line ("The rendering worker failed: ..."); worker
+  console messages appear in the page's DevTools under the worker's context. Per-frame callbacks on Mono WebAssembly
+  should complete without an `async` method (a completed `async ValueTask` allocated 80 bytes per frame AOT).
 - **FBX and USD.** Use `Sufficit.Graphics.Formats.Blender` or `sufficit-graphics convert`; it needs Blender 4.2 or
   later on the machine.
 

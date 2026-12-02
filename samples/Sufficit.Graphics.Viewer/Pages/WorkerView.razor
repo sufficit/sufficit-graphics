@@ -1,0 +1,67 @@
+@using Sufficit.Graphics.Physics
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* worker=1: the viewer's UI on the page, the renderer in a dedicated worker (wwwroot/viewer-worker.js, ViewerWorker). The
+   canvas is transferred to the worker as an OffscreenCanvas; viewer-worker-page.js forwards size and input, writes the
+   status line and places the annotation labels the worker posts. *@
+<div class="shell @(Query.ContainsKey("embed") ? "embed" : null)">
+    <header class="bar">
+        <h1>Sufficit.Graphics</h1>
+        <span class="group">
+            <button @onclick='() => CommandAsync("demo")'>Balance demo</button>
+            <InputFile OnChange="OpenFilesAsync" multiple accept=".glb,.gltf,.bin,.obj,.mtl,.png,.jpg,.jpeg,.webp" />
+        </span>
+        @if (_controls.Balance)
+        {
+            <label>Profile
+                <select value="@_controls.Profile" @onchange='e => CommandAsync("profile", e.Value?.ToString())'>
+                    @foreach (var p in ViewerSession.Profiles) { <option value="@p.Name">@p.Name</option> }
+                </select>
+            </label>
+            <span class="group">
+                <button @onclick='() => CommandAsync("nudge")'>Nudge 40 N·s</button>
+                <button @onclick='() => CommandAsync("push")'>Push 110 N·s</button>
+                <button @onclick='() => CommandAsync("standup")'>Stand up</button>
+            </span>
+        }
+        else if (_controls.Clips.Count > 0)
+        {
+            <label>Clip
+                <select value="@_controls.Clip" @onchange='e => CommandAsync("clip", e.Value?.ToString())'>
+                    @for (var i = 0; i < _controls.Clips.Count; i++) { var index = i; <option value="@index">@_controls.Clips[index]</option> }
+                </select>
+            </label>
+            <button @onclick='() => CommandAsync("pause")'>@(_controls.Paused ? "Play" : "Pause")</button>
+            <label>Speed <select value="@_controls.Speed" @onchange='e => CommandAsync("speed", e.Value?.ToString())'><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label>
+        }
+        @if (!_controls.Balance && _controls.Variants.Count > 0)
+        {
+            <label>Variant
+                <select value="@_controls.Variant" @onchange='e => CommandAsync("variant", e.Value?.ToString())'>
+                    <option value="-1">(default)</option>
+                    @for (var i = 0; i < _controls.Variants.Count; i++) { var index = i; <option value="@index">@_controls.Variants[index]</option> }
+                </select>
+            </label>
+        }
+    </header>
+    <main class="view">
+        @if (_unavailable is null)
+        {
+            <canvas @ref="_canvas" tabindex="0" style="width:100%;height:100%;display:block;outline:none;touch-action:none"></canvas>
+            <div @ref="_labels"></div>
+        }
+        else
+        {
+            <div role="alert" style="width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5rem;padding:1.5rem;box-sizing:border-box;text-align:center;font:14px/1.5 system-ui,sans-serif;color:#d7dbe2;background:#14171c">
+                <strong style="font-size:16px">@_unavailable.Value.Message</strong>
+                <span style="max-width:34rem">@_unavailable.Value.Hint</span>
+            </div>
+        }
+        @if (Query.ContainsKey("stats") && _overlay is not null)
+        {
+            <WorkerDiagnostics Snapshot="@_overlay" Expanded="@(Query.GetValueOrDefault("stats") == "open")" OnCommand="CommandAsync" />
+        }
+    </main>
+    <footer class="status"><span @ref="_status">Starting the rendering worker…</span></footer>
+</div>

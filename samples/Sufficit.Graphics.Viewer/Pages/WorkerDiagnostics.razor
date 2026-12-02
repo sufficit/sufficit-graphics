@@ -1,0 +1,87 @@
+@using System.Text.Json
+@* worker=1&stats=1: the rows of <WebGpuDiagnostics> written by the worker (WorkerOverlay); its controls are sent back as
+   commands. Same look and layout as the library's overlay. *@
+@if (_root is { } root)
+{
+    <div class="sg-diagnostics" style="@PanelStyle" role="status" aria-live="off">
+        <div style="display:flex;gap:.6em;align-items:center;cursor:pointer" @onclick="() => _expanded = !_expanded" title="@(_expanded ? "Collapse" : "Expand")">
+            <span>@(_expanded ? "▾" : "▸")</span>
+            <span>@root.GetProperty("line").GetString()</span>
+            @if (root.GetProperty("errors").GetInt32() is var errors and > 0) { <span style="color:#ff8f8f;white-space:nowrap">@errors @(errors == 1 ? "error" : "errors")</span> }
+        </div>
+        @if (_expanded)
+        {
+            <div style="margin-top:.4em;display:grid;grid-template-columns:auto auto;gap:.1em .8em">
+                @foreach (var row in root.GetProperty("rows").EnumerateArray())
+                {
+                    <span>@row[0].GetString()</span><span>@row[1].GetString()</span>
+                }
+                <label for="sg-worker-debug-view">Debug view</label>
+                <select id="sg-worker-debug-view" style="font:inherit;color:inherit;background:#1f242c;border:1px solid #3a414c" @onchange='e => Command("debug", e.Value?.ToString())'>
+                    @foreach (var view in Enum.GetNames<DebugView>())
+                    {
+                        <option value="@view" selected="@(view == root.GetProperty("debugView").GetString())">@view</option>
+                    }
+                </select>
+                <span>Cost</span>
+                <span style="display:flex;flex-wrap:wrap;gap:.2em .8em">
+                    <label><input type="checkbox" checked="@root.GetProperty("shadows").GetBoolean()" @onchange='e => Command("shadows", e.Value is true ? "1" : "0")' /> shadows</label>
+                    <label><input type="checkbox" checked="@root.GetProperty("ssao").GetBoolean()" @onchange='e => Command("ssao", e.Value is true ? "1" : "0")' /> SSAO</label>
+                    <label><input type="checkbox" checked="@root.GetProperty("bloom").GetBoolean()" @onchange='e => Command("bloom", e.Value is true ? "1" : "0")' /> bloom</label>
+                    @if (root.TryGetProperty("fog", out var fog))
+                    {
+                        <label><input type="checkbox" checked="@fog.GetBoolean()" @onchange='e => Command("fog", e.Value is true ? "1" : "0")' /> fog</label>
+                    }
+                </span>
+                <span>Capture</span>
+                <span>
+                    <button type="button" class="sg-capture" style="font:inherit;color:inherit;background:#1f242c;border:1px solid #3a414c" @onclick='() => Command("capture", null)'>Download .sgcap</button>
+                    <button type="button" class="sg-frame-png" style="font:inherit;color:inherit;background:#1f242c;border:1px solid #3a414c" @onclick='() => Command("png", null)'>Frame PNG</button>
+                </span>
+            </div>
+            @if (root.GetProperty("diagnostics").GetArrayLength() > 0)
+            {
+                <div style="margin-top:.4em;max-height:9em;overflow:auto">
+                    @foreach (var d in root.GetProperty("diagnostics").EnumerateArray())
+                    {
+                        <div style="color:@Colour(d[0].GetString());overflow-wrap:anywhere">@d[1].GetString()</div>
+                    }
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    private const string PanelStyle = "position:absolute;top:8px;left:8px;z-index:1;max-width:min(36rem,calc(100% - 16px));padding:.35em .6em;"
+        + "font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d7dbe2;background:rgba(14,17,22,.82);border-radius:4px;";
+    private JsonElement? _root;
+    private string? _parsed;
+    private bool _expanded;
+
+    /// <summary>The worker's snapshot (WorkerOverlay.Write).</summary>
+    [Parameter, EditorRequired] public string? Snapshot { get; set; }
+    /// <summary>Start expanded (stats=open).</summary>
+    [Parameter] public bool Expanded { get; set; }
+    /// <summary>Sends a control to the worker (name, value).</summary>
+    [Parameter] public Func<string, string?, Task>? OnCommand { get; set; }
+
+    protected override void OnInitialized() => _expanded = Expanded;
+
+    protected override void OnParametersSet()
+    {
+        if (Snapshot is null || ReferenceEquals(Snapshot, _parsed)) return;
+        _parsed = Snapshot;
+        using var document = JsonDocument.Parse(Snapshot);
+        _root = document.RootElement.Clone();
+    }
+
+    private Task Command(string name, string? value) => OnCommand?.Invoke(name, value) ?? Task.CompletedTask;
+
+    private static string Colour(string? severity) => severity switch
+    {
+        "Error" => "#ff8f8f",
+        "Warning" => "#ffd27f",
+        _ => "#9fb4c8"
+    };
+}

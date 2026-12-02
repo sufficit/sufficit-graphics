@@ -1,456 +1,173 @@
 @page "/"
-@using System.Diagnostics
 @using Sufficit.Graphics.Animation
-@using Sufficit.Graphics.Formats.Gltf
-@using Sufficit.Graphics.Formats.Gltf.Draco
-@using Sufficit.Graphics.Formats.Obj
 @using Sufficit.Graphics.Physics
 @inject HttpClient Http
 @inject NavigationManager Navigation
 
-<div class="shell @(_query.ContainsKey("embed") ? "embed" : null)">
-    <header class="bar">
-        <h1>Sufficit.Graphics</h1>
-        <span class="group">
-            <button @onclick="ShowDemo">Balance demo</button>
-            <InputFile OnChange="OpenFiles" multiple accept=".glb,.gltf,.bin,.obj,.mtl,.png,.jpg,.jpeg,.webp" />
-        </span>
-        @if (_demo is not null)
-        {
-            <label>Profile
-                <select @bind="ProfileName">
-                    @foreach (var p in Profiles) { <option value="@p.Name">@p.Name</option> }
-                </select>
-            </label>
+@if (_worker)
+{
+    @* worker=1: the scene renders in a dedicated worker on a transferred OffscreenCanvas (WorkerView, ViewerWorker). *@
+    <WorkerView Query="_query" />
+}
+else
+{
+    <div class="shell @(_query.ContainsKey("embed") ? "embed" : null)">
+        <header class="bar">
+            <h1>Sufficit.Graphics</h1>
             <span class="group">
-                <button @onclick="() => _demo.Push(40, _random.NextSingle() * MathF.Tau)">Nudge 40 N·s</button>
-                <button @onclick="() => _demo.Push(110, MathF.PI / 2)">Push 110 N·s</button>
-                <button @onclick="() => _demo.StandUp()">Stand up</button>
+                <button @onclick="ShowDemo">Balance demo</button>
+                <InputFile OnChange="OpenFiles" multiple accept=".glb,.gltf,.bin,.obj,.mtl,.png,.jpg,.jpeg,.webp" />
             </span>
-        }
-        else if (_scene is { Animations.Count: > 0 })
-        {
-            <label>Clip
-                <select @bind="ClipIndex">
-                    @for (var i = 0; i < _scene.Animations.Count; i++) { var index = i; <option value="@index">@(_scene.Animations[index].Name ?? $"clip {index}")</option> }
-                </select>
-            </label>
-            <button @onclick="() => _player.Paused = !_player.Paused">@(_player.Paused ? "Play" : "Pause")</button>
-            <label>Speed <select @bind="_player.Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label>
-        }
-        @if (_demo is null && _scene is { MaterialVariants.Count: > 0 })
-        {
-            @* KHR_materials_variants: switching reassigns materials only; nothing is uploaded again. *@
-            <label>Variant
-                <select @bind="VariantIndex">
-                    <option value="-1">(default)</option>
-                    @for (var i = 0; i < _scene.MaterialVariants.Count; i++) { var index = i; <option value="@index">@_scene.MaterialVariants[index]</option> }
-                </select>
-            </label>
-        }
-    </header>
-    <main class="view">
-        <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" OnDiagnostic="Diagnosed"
-                    OnAnnotationClick="AnnotationClicked">
-            <AnnotationTemplate Context="note">
-                @if (_crowd is not null)
-                {
-                    @* demo=crowd&names=1: a name label per character, placed by C# (AnnotationLayout). *@
-                    <span class="crowd-name">@note.Name</span>
-                }
-                else
-                {
-                <button class="hotspot @(ReferenceEquals(note, _note) ? "open" : null)" title="@note.Name">
-                    <span class="dot">@(_scene!.Annotations.IndexOf(note) + 1)</span>
-                    @if (ReferenceEquals(note, _note)) { <span class="label">@note.Name</span> }
-                </button>
-                }
-            </AnnotationTemplate>
-        </WebGpuView>
-        @if (_query.ContainsKey("stats"))
-        {
-            @* stats=1: the overlay (fps, timings, memory, diagnostics, debug-view picker); stats=open starts it expanded. *@
-            <WebGpuDiagnostics Renderer="_gpu" Expanded="@(_query.GetValueOrDefault("stats") == "open")" />
-        }
-        @if (_query.ContainsKey("inspector"))
-        {
-            @* inspector=1: the scene inspector (node tree, materials, lights, variants, annotations); a click selects. *@
-            <SceneInspector Renderer="_gpu" />
-        }
-    </main>
-    <footer class="status">
-        @if (_error is not null) { <span class="error">@_error</span> }
-        else { <span>@_status</span> }
-    </footer>
-</div>
+            @if (_demo is not null)
+            {
+                <label>Profile
+                    <select @bind="ProfileName">
+                        @foreach (var p in Profiles) { <option value="@p.Name">@p.Name</option> }
+                    </select>
+                </label>
+                <span class="group">
+                    <button @onclick="() => _demo.Push(40, _random.NextSingle() * MathF.Tau)">Nudge 40 N·s</button>
+                    <button @onclick="() => _demo.Push(110, MathF.PI / 2)">Push 110 N·s</button>
+                    <button @onclick="() => _demo.StandUp()">Stand up</button>
+                </span>
+            }
+            else if (_scene is { Animations.Count: > 0 })
+            {
+                <label>Clip
+                    <select @bind="ClipIndex">
+                        @for (var i = 0; i < _scene.Animations.Count; i++) { var index = i; <option value="@index">@(_scene.Animations[index].Name ?? $"clip {index}")</option> }
+                    </select>
+                </label>
+                <button @onclick="() => _player.Paused = !_player.Paused">@(_player.Paused ? "Play" : "Pause")</button>
+                <label>Speed <select @bind="_player.Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option></select></label>
+            }
+            @if (_demo is null && _scene is { MaterialVariants.Count: > 0 })
+            {
+                @* KHR_materials_variants: switching reassigns materials only; nothing is uploaded again. *@
+                <label>Variant
+                    <select @bind="VariantIndex">
+                        <option value="-1">(default)</option>
+                        @for (var i = 0; i < _scene.MaterialVariants.Count; i++) { var index = i; <option value="@index">@_scene.MaterialVariants[index]</option> }
+                    </select>
+                </label>
+            }
+        </header>
+        <main class="view">
+            <WebGpuView Scene="_scene" OnFrame="Frame" Options="_gpuOptions" FrameCamera="FrameOnLoad" OnReady="ReadyGpu" OnUnavailable="WebGpuUnavailable" OnPick="Picked" OnDiagnostic="Diagnosed"
+                        OnAnnotationClick="AnnotationClicked">
+                <AnnotationTemplate Context="note">
+                    @if (_crowd is not null)
+                    {
+                        @* demo=crowd&names=1: a name label per character, placed by C# (AnnotationLayout). *@
+                        <span class="crowd-name">@note.Name</span>
+                    }
+                    else
+                    {
+                    <button class="hotspot @(ReferenceEquals(note, _note) ? "open" : null)" title="@note.Name">
+                        <span class="dot">@(_scene!.Annotations.IndexOf(note) + 1)</span>
+                        @if (ReferenceEquals(note, _note)) { <span class="label">@note.Name</span> }
+                    </button>
+                    }
+                </AnnotationTemplate>
+            </WebGpuView>
+            @if (_query.ContainsKey("stats"))
+            {
+                @* stats=1: the overlay (fps, timings, memory, diagnostics, debug-view picker); stats=open starts it expanded. *@
+                <WebGpuDiagnostics Renderer="_gpu" Expanded="@(_query.GetValueOrDefault("stats") == "open")" />
+            }
+            @if (_query.ContainsKey("inspector"))
+            {
+                @* inspector=1: the scene inspector (node tree, materials, lights, variants, annotations); a click selects. *@
+                <SceneInspector Renderer="_gpu" />
+            }
+        </main>
+        <footer class="status">
+            @if (_error is not null) { <span class="error">@_error</span> }
+            else { <span>@_status</span> }
+        </footer>
+    </div>
+}
 
 @code {
-    private static readonly BalanceProfile[] Profiles = [BalanceProfile.Normal, BalanceProfile.Drunk, BalanceProfile.Focused, BalanceProfile.Fatigued];
-    private readonly AnimationPlayer _player = new();
-    private readonly Random _random = new(3);
-    private Scene? _scene;
-    private BalanceDemo? _demo;
-    private WebGpuRenderer? _gpu;
+    private readonly ViewerSession _session = new();
     private readonly WebGpuViewOptions _gpuOptions = new();
-    private Dictionary<string, string> _query = [];
-    private bool _environmentPending;
-    private bool FrameOnLoad => !_query.ContainsKey("radius");
-    private string? _status, _error, _picked;
+    // worker=1: the renderer runs in a dedicated worker (WorkerView); this page only keeps the UI.
+    private bool _worker;
+    private Dictionary<string, string> _query => _session.Query;
+    private Scene? _scene => _session.Scene;
+    private BalanceDemo? _demo => _session.Demo;
+    private AnimationPlayer _player => _session.Player;
+    private Random _random => _session.Random;
+    private Annotation? _note => _session.Note;
+    private CrowdDemo? _crowd => _session.Crowd;
+    private string? _status => _session.Status;
+    private string? _error => _session.Error;
+    private WebGpuRenderer? _gpu => _session.Renderer;
+    private bool FrameOnLoad => _session.FrameOnLoad;
+    private static BalanceProfile[] Profiles => ViewerSession.Profiles;
 
     // Click to pick: the ray is cast in C# against the scene.
-    private void Picked(PointerPick pick)
-    {
-        _picked = pick.Hit is { } hit ? FormattableString.Invariant($"picked {hit.Node.Name ?? "(node)"} at {hit.Distance:0.00} m") : null;
-        if (_live is not null && pick.Hit is { } shape) LiveDemo.Highlight(shape.Node);
-    }
+    private void Picked(PointerPick pick) => _session.Picked(pick);
 
     // annotations=1: hotspots anchored on the model; a click opens its label.
-    private Annotation? _note;
-    private void AnnotationClicked(Annotation note)
-    {
-        _note = ReferenceEquals(note, _note) ? null : note;
-        _picked = _note is null ? null : $"annotation {_note.Name}";
-    }
+    private void AnnotationClicked(Annotation note) => _session.AnnotationClicked(note);
 
     private int VariantIndex
     {
-        get => _scene?.ActiveVariant ?? -1;
-        set { if (_scene is null) return; if (value < 0) _scene.ResetVariant(); else _scene.SelectVariant(value); }
+        get => _session.VariantIndex;
+        set => _session.VariantIndex = value;
     }
 
-    // Renderer diagnostics (WGSL messages, validation errors, texture and frame failures): the console gets every one, the
-    // status line the latest.
-    private string? _diagnostic;
-    private void Diagnosed(WebGpuDiagnostic diagnostic)
-    {
-        Console.WriteLine($"Sufficit.Graphics diagnostic: {diagnostic}");
-        _diagnostic = diagnostic.ToString();
-    }
-
-    private LiveDemo? _live;
-    private CrowdDemo? _crowd;
-    private LightsDemo? _lights;
-    private double _statusClock;
-    private int _clipIndex;
+    private void Diagnosed(WebGpuDiagnostic diagnostic) => _session.Diagnosed(diagnostic);
 
     private string ProfileName
     {
-        get => _demo?.Profile.Name ?? "normal";
-        set { if (_demo is not null) _demo.Profile = Profiles.First(p => p.Name == value); }
+        get => _session.ProfileName;
+        set => _session.ProfileName = value;
     }
 
     private int ClipIndex
     {
-        get => _clipIndex;
-        set { _clipIndex = value; if (_scene is not null && value < _scene.Animations.Count) _player.Play(_scene.Animations[value], fadeSeconds: .25f); }
+        get => _session.ClipIndex;
+        set => _session.ClipIndex = value;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        var query = new Uri(Navigation.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
-            .Select(p => p.Split('=', 2)).ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1]) : "");
-        _query = query;
-        _gpuOptions.Ground = query.GetValueOrDefault("preset") != "fidelity";
-        if (int.TryParse(query.GetValueOrDefault("msaa"), out var samples)) _gpuOptions.SampleCount = samples;
-        // dpr=<n>: the largest device pixel ratio the canvas renders at (0: the screen's own; WebGpuViewOptions.MaxPixelRatio).
-        if (float.TryParse(query.GetValueOrDefault("dpr"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var dpr)) _gpuOptions.MaxPixelRatio = _gpuOptions.Mobile!.MaxPixelRatio = dpr;
-        // GPU time per pass (timestamp queries when the adapter has them); gputiming=0 turns it off.
-        _gpuOptions.GpuTiming = query.GetValueOrDefault("gputiming") != "0";
-        // Quality (C23): device=desktop|mobile forces the device class (WebGpuViewOptions.DeviceClass); f16=0|1 half precision
-        // on either class; dynres=0 turns dynamic resolution off, dynres=<ms> holds that frame time on either class;
-        // shadowsize=<texels> the directional shadow map size on either class. The fidelity preset renders the Render
-        // Fidelity scenario exactly: no mobile profile, no f16, no dynamic resolution.
-        if (Enum.TryParse<DeviceClass>(query.GetValueOrDefault("device"), true, out var deviceClass)) _gpuOptions.DeviceClass = deviceClass;
-        if (query.GetValueOrDefault("f16") is "0" or "1") _gpuOptions.HalfPrecision = _gpuOptions.Mobile!.HalfPrecision = query["f16"] == "1";
-        if (query.GetValueOrDefault("dynres") == "0") _gpuOptions.DynamicResolution = _gpuOptions.Mobile!.DynamicResolution = null;
-        else if (double.TryParse(query.GetValueOrDefault("dynres"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var target))
-            _gpuOptions.DynamicResolution = _gpuOptions.Mobile!.DynamicResolution = new DynamicResolution { TargetFrameTime = target };
-        // minscale=<n>: the smallest render scale dynamic resolution goes down to (DynamicResolution.MinScale, default 0.5; C25).
-        if (float.TryParse(query.GetValueOrDefault("minscale"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var minScale))
-            foreach (var dynamic in new[] { _gpuOptions.DynamicResolution, _gpuOptions.Mobile?.DynamicResolution })
-                if (dynamic is not null) dynamic.MinScale = minScale;
-        // minratio=<n>: the smallest canvas pixel ratio dynamic resolution reduces the canvas to (DynamicResolution.MinPixelRatio,
-        // C24); a value at or above the canvas's ratio keeps the canvas at its full size.
-        if (float.TryParse(query.GetValueOrDefault("minratio"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var minRatio))
-            foreach (var dynamic in new[] { _gpuOptions.DynamicResolution, _gpuOptions.Mobile?.DynamicResolution })
-                if (dynamic is not null) dynamic.MinPixelRatio = minRatio;
-        if (int.TryParse(query.GetValueOrDefault("shadowsize"), out var shadowSize)) _gpuOptions.ShadowMapSize = _gpuOptions.Mobile!.ShadowMapSize = shadowSize;
-        if (query.GetValueOrDefault("msaa") is { } msaa && int.TryParse(msaa, out var mobileSamples)) _gpuOptions.Mobile!.SampleCount = mobileSamples;
-        // Local shadows (C25): taps=4|16 the spot and point-light filter taps on either class; sshadows=, pshadows=,
-        // sshadowsize= and pshadowsize= also replace the mobile caps, so the value is the budget or size on either class.
-        if (int.TryParse(query.GetValueOrDefault("taps"), out var taps)) _gpuOptions.LocalShadowTaps = _gpuOptions.Mobile!.LocalShadowTaps = taps;
-        if (int.TryParse(query.GetValueOrDefault("sshadows"), out var spotCap)) _gpuOptions.Mobile!.SpotShadows = spotCap;
-        if (int.TryParse(query.GetValueOrDefault("pshadows"), out var pointCap)) _gpuOptions.Mobile!.PointShadows = pointCap;
-        if (int.TryParse(query.GetValueOrDefault("sshadowsize"), out var spotSize)) _gpuOptions.Mobile!.SpotShadowMapSize = spotSize;
-        if (int.TryParse(query.GetValueOrDefault("pshadowsize"), out var pointSize)) _gpuOptions.Mobile!.PointShadowMapSize = pointSize;
-        // Shadow cost with animated casters (C32), on either class: cascadeinterval=<frames> between redraws of the far
-        // cascades, lightstep=<degrees> the sun may turn before the cascades follow, dynshadow=<m> past which animated casters
-        // cast no shadow (0: no limit).
-        if (int.TryParse(query.GetValueOrDefault("cascadeinterval"), out var cascadeInterval))
-            _gpuOptions.ShadowCascadeInterval = _gpuOptions.Mobile!.ShadowCascadeInterval = cascadeInterval;
-        if (float.TryParse(query.GetValueOrDefault("lightstep"), System.Globalization.CultureInfo.InvariantCulture, out var lightStep))
-            _gpuOptions.ShadowLightStep = _gpuOptions.Mobile!.ShadowLightStep = lightStep;
-        if (float.TryParse(query.GetValueOrDefault("dynshadow"), System.Globalization.CultureInfo.InvariantCulture, out var dynamicShadow))
-            _gpuOptions.DynamicShadowDistance = _gpuOptions.Mobile!.DynamicShadowDistance = dynamicShadow;
-        // terrainq=high|medium|low: how much of a layered terrain material is shaded on either class (TerrainQuality, C31).
-        if (Enum.TryParse<TerrainQuality>(query.GetValueOrDefault("terrainq"), true, out var terrainQuality))
-            _gpuOptions.TerrainQuality = _gpuOptions.Mobile!.TerrainQuality = terrainQuality;
-        // skyq=high|medium|low: how finely the procedural sky is evaluated into its environment on either class (SkyQuality, C33).
-        if (Enum.TryParse<SkyQuality>(query.GetValueOrDefault("skyq"), true, out var skyQuality))
-            _gpuOptions.SkyQuality = _gpuOptions.Mobile!.SkyQuality = skyQuality;
-        // maxlights=<n>: the most lights shaded per pixel on either class (0: no limit; MobileQuality.MaxLightsPerPixel and
-        // SceneLighting.MaxLightsPerPixel).
-        if (int.TryParse(query.GetValueOrDefault("maxlights"), out var maxLights)) _gpuOptions.Mobile!.MaxLightsPerPixel = maxLights;
-        if (query.GetValueOrDefault("preset") == "fidelity") (_gpuOptions.Mobile, _gpuOptions.HalfPrecision, _gpuOptions.DynamicResolution) = (null, false, null);
-        // labels=1: GPU object labels and pass debug groups (for validation messages and capture tools).
-        _gpuOptions.Labels = query.GetValueOrDefault("labels") == "1";
-        // budget=<MiB>: report MemoryBudgetExceeded when the GPU memory estimate goes above it.
-        if (long.TryParse(query.GetValueOrDefault("budget"), out var budget)) _gpuOptions.MemoryBudget = budget * 1048576;
-        if (query.GetValueOrDefault("demo") == "night")
+        _session.Query = ViewerOptions.ParseQuery(Navigation.Uri);
+        if (_session.Query.GetValueOrDefault("worker") == "1")
         {
-            _demo = null;
-            _scene = NightDemo.Create();
-            _status = "night";
-            query.TryAdd("envint", "0.03");
-            _query = query;
-            ApplyWeather(_scene, query);
+            _worker = true;
             return;
         }
-        if (query.GetValueOrDefault("demo") == "lights")
-        {
-            _demo = null;
-            _lights = new LightsDemo(int.TryParse(query.GetValueOrDefault("count"), out var lamps) ? lamps : 96);
-            _scene = _lights.Scene;
-            _status = $"lights: {_lights.Lights} lights";
-            query.TryAdd("envint", "0.05");
-            _query = query;
-            ApplyWeather(_scene, query);
-            return;
-        }
-        if (query.GetValueOrDefault("demo") == "meadow")
-        {
-            // demo=meadow&count=<n>: grass clumps culled on the GPU (C29) and trees; culling=cpu|gpu forces where.
-            _demo = null;
-            var clumps = int.TryParse(query.GetValueOrDefault("count"), out var n) ? n : 200_000;
-            var where = Enum.TryParse<InstanceCulling>(query.GetValueOrDefault("culling"), true, out var forced) ? forced : InstanceCulling.Automatic;
-            _scene = MeadowDemo.Create(clumps, where);
-            // grassshadow=<m>: grass clumps farther than this cast no shadow (NodeInstances.ShadowDistance, C32).
-            if (float.TryParse(query.GetValueOrDefault("grassshadow"), System.Globalization.CultureInfo.InvariantCulture, out var grassShadow))
-                _scene.Nodes[0].Instances!.ShadowDistance = grassShadow;
-            _status = $"meadow: {clumps:N0} grass clumps, {_scene.Nodes[1].Instances!.Count:N0} trees";
-            ApplyWeather(_scene, query);
-            return;
-        }
-        if (query.GetValueOrDefault("demo") == "crowd")
-        {
-            // demo=crowd&count=<n>: skinned characters as one SkinnedCrowd (C28); nodes=1 one node hierarchy per character
-            // instead (for comparison); names=1 a name label per character; shadowlod=0 shadows cast by each level's own mesh
-            // instead of the simpler one (SkinnedCrowd.ShadowMesh, C32).
-            _demo = null;
-            _crowd = new CrowdDemo(int.TryParse(query.GetValueOrDefault("count"), out var characters) ? characters : 200,
-                query.GetValueOrDefault("nodes") == "1", query.GetValueOrDefault("names") == "1", query.GetValueOrDefault("shadowlod") != "0");
-            _scene = _crowd.Scene;
-            _status = $"crowd: {_crowd.Count} characters" + (_crowd.Crowd is null ? " as nodes" : "");
-            ApplyWeather(_scene, query);
-            return;
-        }
-        if (query.GetValueOrDefault("demo") == "live")
-        {
-            _demo = null;
-            _live = new LiveDemo();
-            _scene = _live.Scene;
-            _status = "live";
-            return;
-        }
-        if (query.GetValueOrDefault("demo") == "glass")
-        {
-            _demo = null;
-            _scene = GlassDemo.Create();
-            _status = "glass";
-            query.TryAdd("envint", "0.35");
-            _query = query;
-            return;
-        }
-        if (query.GetValueOrDefault("demo") == "lake")
-        {
-            _demo = null;
-            _scene = LakeDemo.Create(query.GetValueOrDefault("calm") == "1");
-            _status = "lake";
-            ApplyWeather(_scene, query);
-            return;
-        }
-        // demo=terrain: layered terrain material (C30); composed=1 bakes the same ground per chunk on the CPU instead.
-        if (query.GetValueOrDefault("demo") == "terrain")
-        {
-            _demo = null;
-            _scene = TerrainDemo.Create(query.GetValueOrDefault("composed") == "1");
-            _status = _scene.Name;
-            ApplyWeather(_scene, query);
-            return;
-        }
-        if (query.GetValueOrDefault("demo") == "forest")
-        {
-            _demo = null;
-            _scene = ForestDemo.Create(int.TryParse(query.GetValueOrDefault("count"), out var trees) ? trees : 2000);
-            _status = $"{_scene.Name}: {_scene.Nodes.Count} trees";
-            ApplyWeather(_scene, query);
-            return;
-        }
-        if (query.TryGetValue("model", out var model) && model.Length > 0)
-        {
-            try
-            {
-                var bytes = await Http.GetByteArrayAsync(model);
-                var baseUri = new Uri(new Uri(Navigation.Uri), model);
-                // External .gltf resources are fetched relative to the model URL before parsing.
-                var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase) { [Path.GetFileName(baseUri.LocalPath)] = bytes };
-                if (model.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase))
-                {
-                    using var doc = System.Text.Json.JsonDocument.Parse(bytes);
-                    foreach (var group in new[] { "buffers", "images" })
-                        if (doc.RootElement.TryGetProperty(group, out var items))
-                            foreach (var item in items.EnumerateArray())
-                                if (item.TryGetProperty("uri", out var uri) && uri.GetString() is { } u && !u.StartsWith("data:"))
-                                    files[Uri.UnescapeDataString(u)] = await Http.GetByteArrayAsync(new Uri(baseUri, u));
-                }
-                Open(Path.GetFileName(baseUri.LocalPath), files, query.GetValueOrDefault("clip"));
-                if (_scene is not null) ApplyWeather(_scene, query);
-                return;
-            }
-            catch (Exception e) { _error = $"Could not load {model}: {e.Message}"; }
-        }
-        ShowDemo();
-    }
-
-    // Weather from the query: wind=<m/s>, winddir=<degrees>, rain=<0..1>, fog=<density>.
-    private static void ApplyWeather(Scene scene, Dictionary<string, string> query)
-    {
-        var culture = System.Globalization.CultureInfo.InvariantCulture;
-        var weather = scene.Weather;
-        if (float.TryParse(query.GetValueOrDefault("wind"), culture, out var wind)) weather.Wind.Speed = wind;
-        if (float.TryParse(query.GetValueOrDefault("winddir"), culture, out var degrees))
-            weather.Wind.Direction = new System.Numerics.Vector3(MathF.Cos(degrees * MathF.PI / 180), 0, MathF.Sin(degrees * MathF.PI / 180));
-        if (float.TryParse(query.GetValueOrDefault("rain"), culture, out var rain)) { weather.Rain = rain; weather.Wetness = Math.Min(1, rain * 1.5f); }
-        if (float.TryParse(query.GetValueOrDefault("fog"), culture, out var fog)) weather.FogDensity = fog;
+        ViewerOptions.Apply(_gpuOptions, _session.Query);
+        await _session.InitializeAsync(Http, Navigation.Uri);
     }
 
     private async Task ReadyGpu(WebGpuRenderer renderer)
     {
-        _gpu = renderer;
+        _session.Renderer = renderer;
         // readback=1: the pixel readback probe of tests/visual/readback.mjs (C34).
-        if (_query.ContainsKey("readback") && OperatingSystem.IsBrowser()) _ = ReadbackProbe.RunAsync(renderer, () => _scene, _gpuOptions, Navigation.BaseUri);
+        if (_query.ContainsKey("readback") && OperatingSystem.IsBrowser()) _ = ReadbackProbe.RunAsync(renderer, _session, _gpuOptions, Navigation.BaseUri);
         // shaders=<url>: WGSL hot reload from <url>/<name>.wgsl (ShaderPoller).
-        if (_query.GetValueOrDefault("shaders") is { Length: > 0 } shaderUrl) _ = ShaderPoller.RunAsync(Http, renderer, shaderUrl, () => !ReferenceEquals(_gpu, renderer));
-        if (_query.GetValueOrDefault("preset") == "fidelity") renderer.Lighting.UseFidelityPreset();
-        renderer.Lighting.ToneMapping = _query.GetValueOrDefault("tonemap") switch
-        {
-            "none" => ToneMapping.None,
-            "agx" => ToneMapping.AgX,
-            "aces" => ToneMapping.Aces,
-            "acesgamma22" => ToneMapping.AcesGamma22,
-            _ => renderer.Lighting.ToneMapping
-        };
-        renderer.Lighting.ShowEnvironment = _query.GetValueOrDefault("skybox") == "1";
-        // sky=noon|morning|sunset|dusk|night|<hours> (lat=, day=, haze=, moonphase=, stars=, adapt=0, skybg=0): the procedural
-        // sky (C27); daycycle=<seconds per day> runs its clock in Frame.
-        renderer.Lighting.Sky = SkyQuery.Parse(key => _query.GetValueOrDefault(key));
-        _dayLength = double.TryParse(_query.GetValueOrDefault("daycycle"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var day) ? day : 0;
-        // bg=r,g,b: background colour in display space (0..1), used by fidelity captures to recover alpha.
-        if (_query.GetValueOrDefault("bg")?.Split(',') is [var red, var green, var blue])
-        {
-            float Channel(string text) => float.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
-            renderer.Lighting.Background = new System.Numerics.Vector3(Channel(red), Channel(green), Channel(blue));
-        }
-        if (float.TryParse(_query.GetValueOrDefault("ao"), System.Globalization.CultureInfo.InvariantCulture, out var occlusion))
-            renderer.Lighting.AmbientOcclusion = occlusion;
-        // aoq=automatic|high|medium|low (AmbientOcclusionQuality).
-        if (Enum.TryParse<AmbientOcclusionQuality>(_query.GetValueOrDefault("aoq"), true, out var occlusionQuality))
-            renderer.Lighting.AmbientOcclusionQuality = occlusionQuality;
-        // Cost experiments: shadows=0, tshadows=0 (transmissive), pshadows=, sshadows=, cascades=, sshadowsize=, pshadowsize=,
-        // shadowcache=0, bloom=.
-        var invariant = System.Globalization.CultureInfo.InvariantCulture;
-        if (_query.GetValueOrDefault("shadows") == "0") renderer.Lighting.Shadows = false;
-        if (_query.GetValueOrDefault("tshadows") == "0") renderer.Lighting.TransmissiveShadows = false;
-        if (int.TryParse(_query.GetValueOrDefault("pshadows"), out var pointShadows)) renderer.Lighting.PointShadows = pointShadows;
-        if (int.TryParse(_query.GetValueOrDefault("sshadows"), out var spotShadows)) renderer.Lighting.SpotShadows = spotShadows;
-        if (int.TryParse(_query.GetValueOrDefault("cascades"), out var cascades)) renderer.Lighting.ShadowCascades = cascades;
-        if (int.TryParse(_query.GetValueOrDefault("sshadowsize"), out var spotMapSize)) renderer.Lighting.SpotShadowMapSize = spotMapSize;
-        if (int.TryParse(_query.GetValueOrDefault("pshadowsize"), out var pointMapSize)) renderer.Lighting.PointShadowMapSize = pointMapSize;
-        if (int.TryParse(_query.GetValueOrDefault("maxlights"), out var lightsPerPixel)) renderer.Lighting.MaxLightsPerPixel = lightsPerPixel;
-        // shadowcache=0: draw every shadow map every frame (SceneLighting.ShadowMapCaching, C25).
-        if (_query.GetValueOrDefault("shadowcache") == "0") renderer.Lighting.ShadowMapCaching = false;
-        if (float.TryParse(_query.GetValueOrDefault("bloom"), invariant, out var bloom)) renderer.Lighting.Bloom = bloom;
-        // debug=<DebugView name>, case-insensitive (basecolor, roughness, shadingnormal, uv0, shadowcascades, lightclusters, ...).
-        if (Enum.TryParse<DebugView>(_query.GetValueOrDefault("debug"), ignoreCase: true, out var debugView)) renderer.Lighting.DebugView = debugView;
-        if (float.TryParse(_query.GetValueOrDefault("envint"), System.Globalization.CultureInfo.InvariantCulture, out var environmentIntensity))
-            renderer.Lighting.EnvironmentIntensity = environmentIntensity;
-        if (float.TryParse(_query.GetValueOrDefault("exposure"), System.Globalization.CultureInfo.InvariantCulture, out var exposure))
-            renderer.Lighting.Exposure = exposure;
-        if (float.TryParse(_query.GetValueOrDefault("envrot"), System.Globalization.CultureInfo.InvariantCulture, out var degrees))
-            renderer.Lighting.EnvironmentRotation = degrees * MathF.PI / 180;
-        // Fidelity-style camera: (0, 0, radius) looking at the origin with a vertical field of view in degrees.
-        if (float.TryParse(_query.GetValueOrDefault("radius"), System.Globalization.CultureInfo.InvariantCulture, out var radius))
-        {
-            var camera = renderer.Camera;
-            float Axis(string key) => float.TryParse(_query.GetValueOrDefault(key), System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : 0;
-            // A zero radius puts the eye on the target (MetalRoughSpheresNoTextures): keep a tiny radius so the view
-            // direction stays defined, and a far plane that still reaches the scene around the eye. 1 mm was 10% of that
-            // millimetre-scale scene's distance and framed it smaller than every other renderer.
-            radius = Math.Max(radius, 1e-6f);
-            (camera.Target, camera.Radius, camera.Alpha, camera.Beta) = (new System.Numerics.Vector3(Axis("tx"), Axis("ty"), Axis("tz")), radius, MathF.PI / 2, MathF.PI / 2);
-            (camera.Near, camera.Far, camera.MinRadius, camera.MaxRadius) = (radius * .01f, Math.Max(radius * 100, 100), radius * .05f, radius * 40);
-            if (float.TryParse(_query.GetValueOrDefault("fov"), System.Globalization.CultureInfo.InvariantCulture, out var fov)) camera.FieldOfView = fov * MathF.PI / 180;
-            // elev: degrees above the horizon; azim: degrees around +Y from +Z.
-            if (float.TryParse(_query.GetValueOrDefault("elev"), System.Globalization.CultureInfo.InvariantCulture, out var elevation)) camera.Beta = MathF.PI / 2 - elevation * MathF.PI / 180;
-            if (float.TryParse(_query.GetValueOrDefault("azim"), System.Globalization.CultureInfo.InvariantCulture, out var azimuth)) camera.Alpha = MathF.PI / 2 - azimuth * MathF.PI / 180;
-        }
-        if (_query.GetValueOrDefault("env") is { Length: > 0 } env)
-        {
-            _environmentPending = true;
-            if (env == "none") renderer.Lighting.Environment = null;
-            else
-            {
-                try
-                {
-                    var map = Sufficit.Graphics.Assets.EnvironmentMap.FromRadianceHdr(await Http.GetByteArrayAsync(env));
-                    if (_query.GetValueOrDefault("envflip") == "1")
-                    {
-                        // Diagnostic: mirror longitudes to compare equirectangular conventions.
-                        var rgb = (float[])map.Rgb.Clone();
-                        for (var y = 0; y < map.Height; y++)
-                            for (var x = 0; x < map.Width; x++)
-                                for (var c = 0; c < 3; c++) rgb[(y * map.Width + x) * 3 + c] = map.Rgb[(y * map.Width + map.Width - 1 - x) * 3 + c];
-                        map = new Sufficit.Graphics.Assets.EnvironmentMap(map.Width, map.Height, rgb);
-                    }
-                    renderer.Lighting.Environment = map;
-                }
-                catch (Exception e) { _error = $"Could not load environment {env}: {e.Message}"; }
-            }
-            _environmentPending = false;
-        }
+        if (_query.GetValueOrDefault("shaders") is { Length: > 0 } shaderUrl) _ = ShaderPoller.RunAsync(Http, renderer, shaderUrl, () => !ReferenceEquals(_session.Renderer, renderer));
+        await _session.ApplyAsync(renderer, Http);
     }
 
     // No fallback renderer: the view explains what is missing and the status line repeats it.
     private void WebGpuUnavailable(WebGpuAvailability availability)
     {
-        _gpu = null;
-        _error = $"{availability.Message} {availability.Hint}";
+        _session.Unavailable(availability);
         StateHasChanged();
     }
 
-    private void ShowDemo()
-    {
-        _demo = new BalanceDemo();
-        _scene = _demo.Scene;
-        _error = null;
-    }
+    private void ShowDemo() => _session.ShowDemo();
 
     private async Task OpenFiles(InputFileChangeEventArgs e)
     {
-        _error = null;
+        var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         try
         {
-            var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             foreach (var file in e.GetMultipleFiles(64))
             {
                 using var stream = file.OpenReadStream(512L * 1024 * 1024);
@@ -458,93 +175,12 @@
                 await stream.CopyToAsync(memory);
                 files[file.Name] = memory.ToArray();
             }
-            var main = files.Keys.FirstOrDefault(k => k.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
-                ?? files.Keys.FirstOrDefault(k => k.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase))
-                ?? files.Keys.FirstOrDefault(k => k.EndsWith(".obj", StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException("Choose a .glb, .gltf or .obj file (plus its .bin, .mtl and textures).");
-            Open(main, files, null);
         }
-        catch (Exception ex) { _error = ex.Message; }
+        catch (Exception ex) { _session.Error = ex.Message; return; }
+        _session.OpenFiles(files);
     }
 
-    private void Open(string name, Dictionary<string, byte[]> files, string? clip)
-    {
-        byte[]? Resolve(string uri) => files.TryGetValue(Uri.UnescapeDataString(uri), out var d) ? d
-            : files.TryGetValue(Path.GetFileName(Uri.UnescapeDataString(uri)), out d) ? d : null;
-        var clock = Stopwatch.StartNew();
-        var scene = name.EndsWith(".obj", StringComparison.OrdinalIgnoreCase)
-            ? ObjReader.Read(new StringReader(System.Text.Encoding.UTF8.GetString(files[name])), new ObjReadOptions { ResolveFile = Resolve })
-            : GltfReader.Read(files[name], new GltfReadOptions { ResolveUri = Resolve }.UseDraco());
-        scene.Name ??= Path.GetFileNameWithoutExtension(name);
-        // variant=<name|index>: a material variant; annotations=1: demo hotspots.
-        if (_query.GetValueOrDefault("variant") is { Length: > 0 } variant && !ConfiguratorDemo.SelectVariant(scene, variant))
-            _error = $"No material variant '{variant}' (the model has {scene.MaterialVariants.Count}).";
-        if (_query.GetValueOrDefault("annotations") == "1") ConfiguratorDemo.Annotate(scene);
-        _demo = null;
-        _scene = scene;
-        _clipIndex = 0;
-        if (scene.Animations.Count > 0)
-        {
-            var index = clip is null ? 0 : Math.Max(0, scene.Animations.FindIndex(a => string.Equals(a.Name, clip, StringComparison.OrdinalIgnoreCase)));
-            _clipIndex = index;
-            // still=1: keep the rest pose, like the Render Fidelity goldens.
-            if (!_query.ContainsKey("still")) _player.Play(scene.Animations[index]);
-        }
-        _status = $"{name}: parsed in C# in {clock.ElapsedMilliseconds} ms · {scene.CountTriangles():N0} triangles · {scene.Animations.Count} clips"
-            + (scene.MaterialVariants.Count > 0 ? $" · {scene.MaterialVariants.Count} variants" : "")
-            + (scene.Annotations.Count > 0 ? $" · {scene.Annotations.Count} annotations" : "");
-    }
-
-    private async Task<(double, string)> GpuStats(WebGpuRenderer gpu)
-    {
-        var s = await gpu.StatsAsync();
-        // "IBL ready": the requested environment (env=) is decoded and in use; captures wait for it.
-        var ready = !_environmentPending && gpu.EnvironmentReady ? " · IBL ready" : "";
-        // "GPU n ms (pass ms, ...)": timestamp queries; tools/bench/gpu-bench.mjs reads both.
-        var gpuTime = s.GpuMs is { } gpuMs ? FormattableString.Invariant($" · GPU {gpuMs:0.00} ms ({string.Join(", ", s.Passes ?? [])})") : "";
-        // "scale n%": dynamic resolution below the canvas resolution; "canvas ratio r": dynamic resolution reduced the canvas
-        // backing store to that pixel ratio (C24); "quality ...": RenderQuality.Summary.
-        var scale = s.RenderScale < 1 ? FormattableString.Invariant($" · scale {s.RenderScale * 100:0}%") : "";
-        if (s.CanvasScale < 1) scale += FormattableString.Invariant($" · canvas ratio {s.PixelRatio:0.##}");
-        var quality = s.Quality is { } q ? $" · quality {q.Summary}" : "";
-        // "shadow maps n drawn, m cached": shadow passes of the last frame, drawn or reused (C25).
-        if (s.ShadowPasses.Total > 0) quality = $" · shadow maps {s.ShadowPasses}" + quality;
-        // "sky n env, x ms, y ms/frame": environments generated from the procedural sky, the C# time of the last one (C27) and
-        // the sky's C# time per frame (C33).
-        if (s.SkyEnvironments > 0) quality = FormattableString.Invariant($" · sky {_gpu?.Lighting.Sky?.TimeOfDay:0.00} h, {s.SkyEnvironments} env, {s.SkyGenerationMs:0.0} ms, {s.SkyFrameMs:0.00} ms/frame") + quality;
-        // "n GPU-culled": instances in sets culled by the compute pass (C29), drawn or not.
-        if (s.GpuCulledInstances > 0) quality = $" · {s.GpuCulledInstances:N0} GPU-culled" + quality;
-        return (s.Fps, $"WebGPU ({s.Adapter}) · {s.Draws} draws · {s.Instances} instances · {s.UpdatedObjects} objects updated · {s.Resident} resident · {s.Released} released · {s.FrameBytes / 1024.0:0.0} KiB/frame · C# {s.CSharpMs:0.0} ms · JS {s.EncodeMs:0.0} ms{gpuTime}{scale}{quality}{ready}");
-    }
-
-    // daycycle=<seconds per day>: the sky's clock runs this fast.
-    private double _dayLength;
-
-    private async ValueTask Frame(double seconds)
-    {
-        if (_live is not null) { _live.Update(seconds); _status = $"live: {_live.Added} shapes added, {_live.Scene.Nodes.Count - 1} alive"; }
-        if (_lights is not null && !_query.ContainsKey("still")) _lights.Update(seconds);
-        if (_dayLength > 0 && _gpu?.Lighting.Sky is { } sky) sky.TimeOfDay = (float)((sky.TimeOfDay + 24 * seconds / _dayLength) % 24);
-        if (_crowd is not null && _gpu is not null && !_query.ContainsKey("still"))
-        {
-            var camera = _gpu.Camera;
-            _crowd.Update(seconds, camera.Position, camera.View * camera.Projection(_gpu.Aspect));
-            if (_crowd.Crowd is { } crowd) _status = $"crowd: {_crowd.Count} characters, {crowd.Evaluated} poses evaluated, {crowd.InView} in view";
-        }
-        if (_demo is not null) _demo.Update(seconds);
-        else if (_scene is { Animations.Count: > 0 }) _player.Update((float)seconds);
-
-        _statusClock += seconds;
-        if (_statusClock > .5 && _gpu is not null)
-        {
-            _statusClock = 0;
-            var (fps, engine) = await GpuStats(_gpu);
-            var prefix = _demo is not null
-                ? $"Balance: {_demo.State} · profile {_demo.Profile.Name} · margin {_demo.Margin * 100:0.0} cm · lean {_demo.Lean.Length() * 57.3:0.0}°"
-                : _status?.Split(" · fps")[0];
-            // "picked ..." stays last: tools/bench/gpu-bench.mjs reads it to the end of the line.
-            _status = $"{prefix} · fps {fps:0} · {engine}{(_diagnostic is null ? "" : " · " + _diagnostic)}{(_picked is null ? "" : " · " + _picked)}";
-            StateHasChanged();
-        }
-    }
+    // Steady frames complete without an async method; a new status line re-renders the page.
+    private ValueTask Frame(double seconds) => ViewerSession.WhenStatus(_session.AdvanceAsync(seconds), _statusChanged ??= StateHasChanged);
+    private Action? _statusChanged;
 }

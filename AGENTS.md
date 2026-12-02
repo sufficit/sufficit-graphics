@@ -145,7 +145,7 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   (without the ANGLE flags the device can be lost). Capture screenshots and check the console for WGSL and
   validation errors.
 - Viewer query options: `demo=live|forest|lake|night|lights|glass|crowd|meadow|terrain` (`count=` trees, lights, characters or grass clumps; crowd: `nodes=1`, `names=1`, `shadowlod=0`; meadow: `culling=cpu|gpu`, `grassshadow=<m>`; terrain: `composed=1` baked on the CPU, `terrainq=high|medium|low`), `sky=noon|morning|sunset|dusk|night|<hours>` (`lat=`, `day=`, `haze=`, `moonphase=`, `stars=`, `adapt=0`, `skybg=0`, `daycycle=<s per day>`, `skyq=high|medium|low`, `skyangle=`, `skyinterval=`, `skybudget=`), `model=<url>`, `clip=`, `preset=fidelity`,
-  `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `variant=<name|index>`, `annotations=1`, `readback=1` (pixel readback probe of `tests/visual/readback.mjs`), `wind=`, `winddir=`, `rain=`, `fog=`,
+  `env=<url.hdr>`, `skybox=1`, `tonemap=`, `exposure=`, `envint=`, `envrot=`, `bg=r,g,b`, `embed=1`, `still=1`, `variant=<name|index>`, `annotations=1`, `readback=1` (pixel readback probe of `tests/visual/readback.mjs`), `worker=1` (render in a dedicated worker: the viewer's own .NET runtime without Blazor on a transferred `OffscreenCanvas`, the page keeps the UI; every other option applies), `wind=`, `winddir=`, `rain=`, `fog=`,
   `debug=<DebugView>` (`basecolor`, `roughness`, `shadingnormal`, `uv0`, `shadowcascades`, `lightclusters`, `wireframe`, `overdraw`, ...), `stats=1|open` (the `<WebGpuDiagnostics>` overlay), `inspector=1` (the `<SceneInspector>` panel), `shaders=<url>` (WGSL hot reload from `<url>/<name>.wgsl`), `gputiming=0` (no timestamp queries), `budget=<MiB>` (memory budget diagnostic), `labels=1` (GPU object labels and pass debug groups), `dpr=<n>` (largest pixel ratio, 0 for the screen's; default 2), cost experiments (`shadows=0`, `tshadows=0`, `pshadows=`, `sshadows=`, `sshadowsize=`, `pshadowsize=`, `taps=4|16`, `maxlights=`, `shadowcache=0`, `cascadeinterval=`, `lightstep=`, `dynshadow=`, `cascades=`, `bloom=`, `ao=`, `aoq=automatic|high|medium|low`, `msaa=1`, `shadowsize=`), quality (`device=desktop|mobile`, `f16=0|1`, `dynres=0|<target ms>`, `minratio=<n>` (smallest canvas pixel ratio dynamic resolution reduces the canvas to; default 1), `minscale=<n>` (smallest render scale; default 0.5); the status line ends with `scale n%` while dynamic resolution renders below the canvas, `canvas ratio r` while it has reduced the canvas, and `quality ...`, `RenderQuality.Summary`), and a fixed camera with `radius=`, `fov=`, `elev=`, `azim=`, `tx=`, `ty=`, `tz=`. The status line shows draws,
   instances, updated objects, shadow maps drawn and cached, resident and released GPU resources, packet size, the C#/JS time per frame and, with
   timestamp queries, `GPU n ms (pass ms, ...)`.
@@ -157,11 +157,16 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
   machine has no DRM render node for the GPU, page screenshots of the canvas are black even though the GPU draws
   correctly: capture with `node tools/bench/gpu-capture.mjs <wwwroot> <out dir>`, which copies the canvas texture on
   the GPU and compares each scenario with its golden.
-- Pixel readback: `node tests/visual/readback.mjs <wwwroot>` checks `ReadPixelsAsync` on the main thread and through the
-  worker host's channel against page screenshots (tests/README.md).
+- Pixel readback: `node tests/visual/readback.mjs <wwwroot>` checks `ReadPixelsAsync` on the main thread, through the
+  worker host's channel and in the viewer's rendering worker (`worker=1`, a real `Worker`) against page screenshots, and
+  that steady frames allocate nothing in either runtime (tests/README.md).
 - Visual regression: `tests/visual/fetch-models.sh <wwwroot>` then `node tests/visual/run.mjs <wwwroot>` (after
-  `npm ci --prefix tests/visual`). The Pages workflow runs it and blocks the deploy on a regression. After an intended
-  visual change, regenerate with `--update` and commit the new goldens with the change.
+  `npm ci --prefix tests/visual`); `--worker` renders every scenario in the rendering worker against the same goldens. The
+  Pages workflow runs both in parallel and blocks the deploy on a regression. After an intended visual change, regenerate
+  with `--update` (main thread only) and commit the new goldens with the change.
+- Frame callbacks on Mono WebAssembly: a completed `async ValueTask` method still allocated (80 bytes per frame AOT, 208
+  interpreted, where CoreCLR allocates nothing). Per-frame callbacks complete synchronously without an async method and go
+  async only when they must await (`ViewerSession.AdvanceAsync`/`WhenStatus`).
 - Fidelity: compare against the Khronos glTF Render Fidelity goldens using their scenario (HDR, camera at
   (0, 0, r), 45° fov, `preset=fidelity`), and report RMS dB against Blender Cycles next to the other engines.
   `tools/fidelity/render.mjs` is our renderer for the Khronos generator (command protocol; black and white captures
