@@ -125,9 +125,10 @@ measurement or a consumer asks for it.
   projected size or per-cascade lists for GPU-culled sets. A waiting far cascade shows casters up to 1, 3 or 7 frames
   late; a fast camera gains nothing; GPU-culled sets ignore `Node.ShadowMesh`; skinned casters count as animated while
   they stand still.
-- Moving sun on mobile (C33): the remaining 2 to 4 fps against a still sun (cascades redrawn for the moving light and
-  the sky's 2 ms of C# per frame). Not done: spreading the prefilter over frames, generating the sky on the GPU,
-  cross-fading two sky maps.
+- Moving sun on mobile (C33): the [A51 follow-up](activities/202612021643-moving-sun-on-a51.md) measured
+  13.8–14.9 ms of GPU prefiltering per environment update. Holding the environment stabilized frame pacing with
+  cascades active. Revisit incremental filtering if a consumer sees the pauses. GPU sky generation and
+  cross-fading remain possible follow-ups.
 - Sky (C27): the IBL and the background lag the analytic sun; the 256 x 128 map softens the sky near the sun; clouds,
   aerial perspective on distant geometry and other altitudes are not modelled; the GPU prefilter runs in one frame.
 - Crowds (C28): palettes are resent whole every frame; no blending between clips in a crowd; animated casters redraw the
@@ -164,6 +165,7 @@ Activities (completed work, with evidence, validations and delivery references):
 | [Sky, crowds, vegetation and terrain](activities/202612011039-sky-crowds-vegetation-terrain.md) | C27 to C31 |
 | [Animated shadows, moving sun, readback and shapes](activities/202612020218-shadows-sun-readback-shapes.md) | C32 to C34 |
 | [Worker hosting](activities/202612021321-worker-hosting.md) | Worker hosting checkpoints 1 to 4 |
+| [Moving sunlight on the A51](activities/202612021643-moving-sun-on-a51.md) | C33 follow-up: sky generation, GGX filtering and cascade controls |
 | [Worker and shadow measurements](activities/202612021454-worker-and-shadow-measurements.md) | Galaxy A51 forest comparison, static shadow cache prototype, worker packet lifetime |
 | [Foliage response](activities/202611292153-foliage-response.md) | `Sufficit.Graphics.Effects.FoliageResponse` |
 
