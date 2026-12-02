@@ -1,0 +1,60 @@
+using Sufficit.Graphics.WebGpu;
+using Sufficit.Graphics.WebGpu.Native;
+using Xunit.Abstractions;
+
+namespace Sufficit.Graphics.Tests;
+
+[Trait(TestCategory.Name, TestCategory.Gpu)]
+[Collection(GpuCollection.Name)]
+public class NativeFogLightTests(ITestOutputHelper output)
+{
+    [SkippableTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DirectionalScatteringMatchesPerStepLighting(bool shadows)
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1, ShadowMapSize = 256 });
+        var scene = TestScenes.Forest(25);
+        scene.Weather.FogDensity = .075f;
+        scene.Weather.Anisotropy = .4f;
+        scene.Add(new Node("key")
+        {
+            Rotation = Quaternion.CreateFromYawPitchRoll(.45f, -.4f, 0),
+            Light = new Light { Kind = LightKind.Directional, Intensity = 4, Color = new(1, .2f, .1f) }
+        });
+        scene.Add(new Node("fill")
+        {
+            Rotation = Quaternion.CreateFromYawPitchRoll(-.6f, -.8f, 0),
+            Light = new Light { Kind = LightKind.Directional, Intensity = 2, Color = new(.2f, .3f, 1) }
+        });
+        scene.Add(new Node("lantern")
+        {
+            Translation = new(0, 2, 3),
+            Light = new Light { Kind = LightKind.Point, Intensity = 25, Range = 10, Color = new(.15f, 1, .15f) }
+        });
+        renderer.Lighting.Shadows = shadows;
+        renderer.Load(scene);
+        (renderer.Camera.Radius, renderer.Camera.Beta) = (14, 1.3f);
+        var grouped = renderer.Render(192, 128);
+
+        // The reference evaluates each directional light at every fog sample, including its visibility and phase.
+        // Both paths use the same fog density, local lights, surface shading and camera.
+        var module = WgslSources.Get("output", 1);
+        const string constantLight = "var scattered = constantLight;";
+        const string shadow = "if (hasShadow) { scattered += sunRadiance * shadow(p, vec3f(0.0)); }";
+        Assert.Contains(constantLight, module, StringComparison.Ordinal);
+        Assert.Contains(shadow, module, StringComparison.Ordinal);
+        var reference = module.Replace(constantLight, "var scattered = ambient * 0.25;", StringComparison.Ordinal)
+            .Replace(shadow, "for (var i = 0u; i < count; i++) { scattered += lightAt(g.lights[i], lightShadow(i, p, vec3f(0.0)), p, view); }",
+                StringComparison.Ordinal);
+        renderer.ReloadShaders(new Dictionary<string, string> { ["output"] = reference });
+        var perStep = renderer.Render(192, 128);
+        var difference = grouped.Compare(perStep, threshold: 2);
+        Assert.True(difference.MeanDifference < .02 && difference.OffShare == 0, difference.ToString());
+
+        // Confirm the fog contributes visibly in both cases, so an empty fog pass cannot satisfy the comparison.
+        scene.Weather.FogDensity = 0;
+        Assert.True(perStep.Compare(renderer.Render(192, 128)).MeanDifference > 1);
+        Assert.Empty(NativeGpu.Problems(renderer));
+    }
+}

@@ -29,12 +29,23 @@ internal static partial class WgslShaders
           var ambient = g.fog.rgb;
           if (g.ibl.z > 0.5) { ambient = ambient * irradianceSH(vec3f(0.0, 1.0, 0.0)) * g.ibl.x; }
           let count = u32(g.params.z);
+          // Directional irradiance and scattering phase are constant along this view ray. Only one directional
+          // light can cast a cascade shadow; its visibility and the clustered local lights still vary per step.
+          var constantLight = ambient * 0.25;
+          var sunRadiance = vec3f(0.0);
+          let shadowIndex = i32(g.params.w);
+          let hasShadow = shadowIndex >= 0 && u32(shadowIndex) < count && g.shadowParams.w >= 0.5;
+          for (var i = 0u; i < count; i++) {
+            let sun = g.lights[i];
+            let radiance = sun.color.rgb * phaseHG(dot(view, sun.direction.xyz), g.fogParams.x);
+            if (hasShadow && i32(i) == shadowIndex) { sunRadiance = radiance; } else { constantLight += radiance; }
+          }
           for (var s = 0; s < steps; s++) {
             let p = origin + view * ((f32(s) + jitter) * dl);
             let sigma = fogDensity(p.y);
             if (sigma <= 1e-6) { continue; }
-            var scattered = ambient * 0.25;
-            for (var i = 0u; i < count; i++) { scattered += lightAt(g.lights[i], lightShadow(i, p, vec3f(0.0)), p, view); }
+            var scattered = constantLight;
+            if (hasShadow) { scattered += sunRadiance * shadow(p, vec3f(0.0)); }
             let range = localRange(p);
             for (var k = 0u; k < range.y; k++) {
               let light = localLight(range, k);
