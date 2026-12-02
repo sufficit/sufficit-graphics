@@ -52,21 +52,21 @@ internal static partial class ReadbackProbe
     }
 
     // What steady frames of a still scene allocate in this runtime, with the status line held (it reads statistics and formats
-    // text twice a second): the bytes over 4 frames and over 16 frames, each window holding one wait; the difference over 12
-    // frames is what the frames themselves allocate. The worker's probe measures the same (WorkerReadbackProbe).
+    // text twice a second): the bytes over 3 frames and over 11 frames, each window holding one wait; the difference over 8
+    // frames is what the frames themselves allocate (few frames: software WebGPU in CI draws about one a second). The worker's probe measures the same (WorkerReadbackProbe).
     internal static async Task<string> AllocationsAsync(ViewerSession session)
     {
         session.StatusPaused = true;
         try
         {
-            await session.WaitFramesAsync(4);
+            await session.WaitFramesAsync(2);
             var start = GC.GetAllocatedBytesForCurrentThread();
-            await session.WaitFramesAsync(4);
+            await session.WaitFramesAsync(3);
             var middle = GC.GetAllocatedBytesForCurrentThread();
-            await session.WaitFramesAsync(16);
+            await session.WaitFramesAsync(11);
             var end = GC.GetAllocatedBytesForCurrentThread();
             var (shortWindow, longWindow) = (middle - start, end - middle);
-            return string.Create(CultureInfo.InvariantCulture, $"{shortWindow} bytes in 4 frames, {longWindow} bytes in 16 frames: {(longWindow - shortWindow) / 12.0:0.#} bytes per frame");
+            return string.Create(CultureInfo.InvariantCulture, $"{shortWindow} bytes in 3 frames, {longWindow} bytes in 11 frames: {(longWindow - shortWindow) / 8.0:0.#} bytes per frame");
         }
         finally { session.StatusPaused = false; }
     }

@@ -103,6 +103,10 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
      54%. The worker frees the page's thread (busy at most 3.3% in every sample) at the same frame rate within the phone's
      thermal noise; the forest's GPU frame read 5 to 10% longer in the worker in both orders, not explained yet (the
      worker's canvas presentation is a candidate).
+   - CI: on `60a7f83` the Pages workflow's worker leg passed (18 of 18) and so did the main-thread regression, but
+     `readback.mjs` timed out on its main page: the runner draws the probe's scene at 0 to 1 fps under SwiftShader and the
+     allocation windows waited for 24 frames. The windows are now 3 and 11 frames (difference over 8), the probe's report
+     may take 15 minutes and the visual jobs 60; locally (AOT) every check passed again, 0 bytes per frame on both paths.
 5. Pending. Ultima consumes the worker host (tracked in its plan); publish, then convert this plan into an activity.
 
 Next action: checkpoint 5 (Ultima's session).

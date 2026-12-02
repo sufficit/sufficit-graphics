@@ -54,7 +54,8 @@ async function probe(worker) {
   const clip = { x: left, y: top, width: Math.ceil(box.x + box.width) - left, height: Math.ceil(box.y + box.height) - top };
   const shot = PNG.sync.read(await page.screenshot({ clip, timeout: 180000 }));
   await page.evaluate(() => { globalThis.__sgProbeGo = true; });
-  await page.waitForFunction(() => globalThis.__sgReadback?.done, null, { timeout: 240000 });
+  // Software WebGPU on CI runners draws this scene at about one frame a second; the probe waits for frames.
+  await page.waitForFunction(() => globalThis.__sgReadback?.done, null, { timeout: 900000 });
   const done = await page.evaluate(() => globalThis.__sgReadback.done);
   const get = (key) => page.evaluate((key) => {
     const r = globalThis.__sgReadback[key];
@@ -133,7 +134,7 @@ for (const [key, value] of Object.entries(raw)) {
   check(`${key} texture updated in place`, !!before && before[0] > 2 * before[1] && after[1] > 2 * after[0], value ?? "missing");
 }
 // Steady frames with the status line held allocate nothing in either runtime: the frame path (FrameExports, on the page and
-// through the worker host) and the viewer's frame callback. Each probe reads the bytes over 4 and over 16 frames (each window
+// through the worker host) and the viewer's frame callback. Each probe reads the bytes over 3 and over 11 frames (each window
 // holds one wait); the difference is per frame. Checked on AOT builds (the published viewer, whose dotnet.native.wasm holds
 // the compiled assemblies); the IL interpreter allocates on its own (about 64 bytes for a call that allocates nothing AOT),
 // so an interpreted build only reports the numbers.
