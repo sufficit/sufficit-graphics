@@ -142,13 +142,16 @@ public class SkyQualityTests(ITestOutputHelper output)
         Run(400);
         var before = lighting.SkyEnvironments;
         var least = long.MaxValue;
-        for (var round = 0; round < 3; round++)
+        // The budget is wall-clock time: a slow or busy machine (the coverage job) makes fewer maps per frame, so the rounds
+        // go on until three maps were made (at most 30 rounds of 200 frames) instead of counting on a fixed number of frames.
+        var rounds = 0;
+        for (; rounds < 30 && (rounds < 3 || lighting.SkyEnvironments - before < 3); rounds++)
         {
             var bytes = GC.GetAllocatedBytesForCurrentThread();
             Run(200);
             least = Math.Min(least, GC.GetAllocatedBytesForCurrentThread() - bytes);
         }
-        output.WriteLine($"{quality}: {lighting.SkyEnvironments - before} environments in 600 frames; {least} bytes in the best run of 200");
+        output.WriteLine($"{quality}: {lighting.SkyEnvironments - before} environments in {rounds * 200} frames; {least} bytes in the best run of 200");
         Assert.True(lighting.SkyEnvironments - before >= 3, "the sun moved past the update angle");
         Assert.Equal(0, least);
     }

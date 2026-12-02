@@ -1669,6 +1669,10 @@ Published as a separate MIT repository so it can be shared publicly.
     and Release (`FrameAllocationTests`, `TestCategoryTests`, `SourceLayoutTests`, `PacketGoldenTests` unchanged); Gpu tier
     67 passed and 8 skipped (samples, Blender, RenderDoc) in Debug and Release on RADV; visual regression 18 of 18 at a mean difference of 0.00
     (Release build without AOT).
+  - CI: the Linux Debug unit job (with coverage) failed twice on C33's `SkyQualityTests.AMovingSunAllocatesNothingOnceThePoolIsFull`
+    (2 sky maps in 600 frames, 3 required): its 0.2 ms generation budget is wall-clock time, and the busier runner made
+    fewer maps. The test now runs its 200-frame rounds until three maps were made (at most 30 rounds); the zero-allocation
+    assertion is unchanged.
   - Not done: the worker host was exercised on the page's runtime, not inside a dedicated `Worker` (the viewer's worker
     mode is checkpoint 4 of [PLAN-WORKER-HOSTING.md](PLAN-WORKER-HOSTING.md)); readback is not recorded in captures (it
     changes nothing); an image that changes size needs a new `Image` (a new texture).
