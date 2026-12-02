@@ -29,6 +29,9 @@ export async function create(canvas, optionsJson, renderer) {
         case "OnWheel": return exports.Wheel(renderer, args[0]);
         case "OnDiagnostic": {
           const [kind, message = "", detail = null, resource = -1, line = 0, column = 0, count = 1] = args;
+          // A diagnostic can arrive while execute() borrows the WASM heap for a frame packet.
+          // Re-enter .NET after that synchronous draw returns: heap growth detaches the JS view.
+          await Promise.resolve();
           return exports.Diagnostic(renderer, kind, message, detail, resource, line, column, count);
         }
         case "OnAnnotations": return exports.Annotations(renderer);

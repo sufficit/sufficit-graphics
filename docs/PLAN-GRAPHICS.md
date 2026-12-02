@@ -116,12 +116,15 @@ this repository only answers what it reports.
 Recorded as "Limitations" or "Not done" in the checkpoint records; none is scheduled. Each one is taken up only when a
 measurement or a consumer asks for it.
 
-- Worker: the forest's GPU frame reads 5 to 10% longer in the worker than on the main thread on the phone, in both
-  orders; not explained (the worker's canvas presentation is a candidate). `inspector=1` is main-thread only (the scene
-  graph stays in the worker); downloads and annotations need a page. ([worker hosting](activities/202612021321-worker-hosting.md))
-- Shadows (C32): no static/dynamic split of the depth maps; no per-cascade caster culling by projected size; no
-  per-cascade lists for GPU-culled sets. A waiting far cascade shows casters up to 1, 3 or 7 frames late; a fast camera
-  gains nothing; GPU-culled sets ignore `Node.ShadowMesh`; skinned casters count as animated while they stand still.
+- Worker: `inspector=1` is main-thread only (the scene graph stays in the worker); downloads and annotations need a
+  page. See [worker hosting](activities/202612021321-worker-hosting.md) and the
+  [Galaxy A51 forest comparison](activities/202612021454-worker-and-shadow-measurements.md).
+- Shadows (C32): a [native static/dynamic prototype](activities/202612021454-worker-and-shadow-measurements.md)
+  reduced GPU time with a fixed camera but cost more with changing projections. Revisit selective caching for a
+  consumer with stable projections and many static casters. Remaining limits: no per-cascade caster culling by
+  projected size or per-cascade lists for GPU-culled sets. A waiting far cascade shows casters up to 1, 3 or 7 frames
+  late; a fast camera gains nothing; GPU-culled sets ignore `Node.ShadowMesh`; skinned casters count as animated while
+  they stand still.
 - Moving sun on mobile (C33): the remaining 2 to 4 fps against a still sun (cascades redrawn for the moving light and
   the sky's 2 ms of C# per frame). Not done: spreading the prefilter over frames, generating the sky on the GPU,
   cross-fading two sky maps.
@@ -161,6 +164,7 @@ Activities (completed work, with evidence, validations and delivery references):
 | [Sky, crowds, vegetation and terrain](activities/202612011039-sky-crowds-vegetation-terrain.md) | C27 to C31 |
 | [Animated shadows, moving sun, readback and shapes](activities/202612020218-shadows-sun-readback-shapes.md) | C32 to C34 |
 | [Worker hosting](activities/202612021321-worker-hosting.md) | Worker hosting checkpoints 1 to 4 |
+| [Worker and shadow measurements](activities/202612021454-worker-and-shadow-measurements.md) | Galaxy A51 forest comparison, static shadow cache prototype, worker packet lifetime |
 | [Foliage response](activities/202611292153-foliage-response.md) | `Sufficit.Graphics.Effects.FoliageResponse` |
 
 Other documents: [docs/README.md](README.md) (documentation index).

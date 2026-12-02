@@ -30,6 +30,7 @@ Scope and evaluation
 Performance
 
 - [Mobile GPU performance](activities/202612010100-mobile-performance.md) (C21 to C26)
+- [Forest rendering on the Galaxy A51 and static shadow redraws](activities/202612021454-worker-and-shadow-measurements.md)
 
 Features driven by Ultima's renderer
 
