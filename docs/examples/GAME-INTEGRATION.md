@@ -71,7 +71,7 @@ falloff is not changed to imitate the linear one.
 ## Rendering in a worker
 
 The viewer's `worker=1` mode (`samples/Sufficit.Graphics.Viewer`, checkpoint 4 of
-[PLAN-WORKER-HOSTING.md](../PLAN-WORKER-HOSTING.md)) is a complete host to copy from:
+[worker hosting](../activities/202612021321-worker-hosting.md)) is a complete host to copy from:
 
 - Boot. A Blazor app's published `_framework/dotnet.js` carries its boot configuration (.NET 10), so a module worker can
   `import("./_framework/dotnet.js")`, call `dotnet.create()` and `getAssemblyExports(...)` without Blazor and without a

@@ -11,9 +11,11 @@ plus the native Dawn executor (`Sufficit.Graphics.WebGpu.Native`) for desktops a
 Related documents:
 
 - [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md): library-level landscape. Updated under M12, and owned
-  by [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md). Not edited here.
+  by the [market evaluation](activities/202611301442-market-evaluation.md). Not edited here.
 - [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md): Render Fidelity scores.
-- [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md): checkpoints. C18 tracks the opportunities in this document.
+- [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md): the active plan. C15
+  ([renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md)) and C18
+  ([telemetry](activities/202611301342-telemetry-configurator-viewer-gaps.md)) tracked the opportunities in this document.
 
 ## Where we stand (2026-11-30)
 
@@ -173,7 +175,7 @@ All of these keep "C# decides, JS executes":
 - Every change to the JS executor is mirrored in `NativeExecutor*.cs`.
 - Steady frames still allocate nothing.
 
-Items that [PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md) already holds are referenced, not repeated:
+Items that the [market evaluation](activities/202611301442-market-evaluation.md) already holds are referenced, not repeated:
 
 - M4: passes as data, the prerequisite for a frame-graph viewer.
 - M9: DamagedHelmet gap and Render Fidelity registration.
@@ -397,10 +399,10 @@ The glTF reader reports these as diagnostics:
 4. T7, T8 and T12.
 5. T9, T10 and T11 as consumers ask.
 
-Status 2026-11-30: T1 to T13 are delivered (checkpoint C18 in [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md)). Wireframe uses the
-barycentric option (meshes uploaded without shared vertices while the view is on); overdraw counts in the HDR target
-rather than a separate `r32float` one; hot reload recreates the executor on the same device instead of re-sending only
-the pipelines.
+Status 2026-11-30: T1 to T13 are delivered (checkpoint C18,
+[telemetry](activities/202611301342-telemetry-configurator-viewer-gaps.md)). Wireframe uses the barycentric option
+(meshes uploaded without shared vertices while the view is on); overdraw counts in the HDR target rather than a separate
+`r32float` one; hot reload recreates the executor on the same device instead of re-sending only the pipelines.
 
 Outside telemetry, the feature gap with the most product value was `KHR_materials_variants` for configurators; C19
 added it with annotations (hotspots) on 2026-11-30.

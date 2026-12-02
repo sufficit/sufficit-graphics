@@ -37,7 +37,8 @@ own. glTF is the asset format.
 
 [Live viewer](https://sufficit.github.io/sufficit-graphics/) ·
 [Plan](docs/PLAN-GRAPHICS.md) ·
-[Market evaluation and scope](docs/PLAN-MARKET-EVALUATION.md) ·
+[Documentation index](docs/README.md) ·
+[Market evaluation and scope](docs/activities/202611301442-market-evaluation.md) ·
 [Similar projects and opportunities](docs/RESEARCH-SIMILAR-PROJECTS.md) ·
 [Renderer comparison](docs/RESEARCH-RENDERER-COMPARISON.md)
 
@@ -245,8 +246,8 @@ runs a plain .NET WebAssembly runtime (no Blazor) and creates the renderer with
 (`ResizeAsync`) and input (`PointerAsync`, `WheelAsync`), receives annotation placements (`SendAnnotations`, page side
 `receiveAnnotations` in `sufficit-graphics-webgpu-annotations.js`) and pixels (`PostPixelsAsync`).
 
-The viewer's `worker=1` is the reference ([PLAN-WORKER-HOSTING.md](docs/PLAN-WORKER-HOSTING.md)): the Blazor page keeps the
-bar, the status line and the labels; `wwwroot/viewer-worker.js` boots the viewer's own published `_framework/dotnet.js` in
+The viewer's `worker=1` is the reference ([worker hosting](docs/activities/202612021321-worker-hosting.md)): the Blazor
+page keeps the bar, the status line and the labels; `wwwroot/viewer-worker.js` boots the viewer's own published `_framework/dotnet.js` in
 a module worker (the files the page already downloaded, so no second download and one AOT compile) and calls
 `ViewerWorker`'s `[JSExport]` entry points, which build the same `ViewerSession` the page builds from the same address.
 Every visual regression scenario renders identically on both paths (`tests/visual/run.mjs --worker`), and
@@ -332,7 +333,7 @@ dotnet run --project samples/Sufficit.Graphics.Viewer
 ```
 
 FBX and USD are converted to glTF offline through Blender (C14), and Draco decoding is pure C# (C17). See the
-[plan](docs/PLAN-GRAPHICS.md). Tests that need third-party samples or Blender skip without them:
+[documentation index](docs/README.md). Tests that need third-party samples or Blender skip without them:
 
 ```bash
 tests/samples/fetch-samples.sh            # Khronos Draco samples, assimp FBX and usd-wg USD files (not committed)

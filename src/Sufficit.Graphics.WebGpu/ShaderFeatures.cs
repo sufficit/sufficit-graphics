@@ -8,8 +8,8 @@ namespace Sufficit.Graphics.WebGpu;
 /// pipeline key) or-ed with the bits the scene needs (<see cref="ShaderFeatureSet.OfScene"/>, header word 41 of the frame packet), and the
 /// code behind a clear bit is removed by the shader compiler. Mobile GPUs size registers for the largest path of a
 /// shader whether it runs or not: on a Mali-G72 the unexecuted local-light loop alone tripled the cost of every pixel
-/// (C21 in docs/PLAN-GRAPHICS.md). A clear bit must only drop code that would have no effect. The WGSL default is
-/// <see cref="All"/>, which the reflection pipelines and the shadow entry points keep.
+/// (C21 in docs/activities/202612010100-mobile-performance.md). A clear bit must only drop code that would have no
+/// effect. The WGSL default is <see cref="All"/>, which the reflection pipelines and the shadow entry points keep.
 /// </summary>
 [Flags]
 internal enum ShaderFeatures : uint

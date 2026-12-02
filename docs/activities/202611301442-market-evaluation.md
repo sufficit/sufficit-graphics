@@ -1,13 +1,17 @@
-# Plan: market evaluation and follow-up work
+# Market evaluation and follow-up work (M1 to M14)
+
+Moved from `docs/PLAN-MARKET-EVALUATION.md` on 2026-12-02 when the plans were consolidated. M1 to M14 are done except
+M9's registration in the Khronos Render Fidelity project, which waits for an external review and is tracked in
+[PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md#pending). The decisions below are also merged into the plan's Decisions.
 
 Evaluation date: 2026-11-29. Subject: the repository at commit `c484c81` (packages 1.0.21 on nuget.org, viewer
 deployed to GitHub Pages, CI green). This document records an independent review of the result, the architecture
 and the engineering, compares the library with the projects that aim at the same goal, and turns the findings
 into checkpoints.
 
-Related documents: [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md) (main plan and evidence),
-[RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) and
-[RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md) (renderer roadmap R1 to R7).
+Related documents: [PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md) (active plan and decisions),
+[RESEARCH-SIMILAR-PROJECTS.md](../RESEARCH-SIMILAR-PROJECTS.md) and
+[RESEARCH-RENDERER-COMPARISON.md](../RESEARCH-RENDERER-COMPARISON.md) (renderer roadmap R1 to R7).
 
 ## Scores
 
@@ -63,7 +67,7 @@ Download counts of the compared packages on the same day:
 | three.js wrappers for Blazor | BlazorThree, Kebechet.Blazor.ThreeJS, Blazor3D | They expose JavaScript objects and keep no model of their own |
 | glTF for .NET | SharpGLTF | Much wider extension coverage than `Formats.Gltf` |
 
-Gaps in [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md): it does not list KNI or Unity, and it
+Gaps in [RESEARCH-SIMILAR-PROJECTS.md](../RESEARCH-SIMILAR-PROJECTS.md): it does not list KNI or Unity, and it
 treats WgpuSharp only as a binding.
 
 Not verified: the current state of web export in Stride and in Godot with C# (the search returned nothing), and
@@ -123,7 +127,7 @@ Sufficit.Graphics is a **Blazor PBR visualisation component**: product viewers, 
   Ultima or in a separate package.
 - Frozen, kept as they are with no further evolution: rain, water, wind and volumetric fog.
 - Out of this repository's queue: ragdoll handoff, capture-point stepping and animation retargeting (P1.3 and P2
-  in [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md)).
+  in [RESEARCH-SIMILAR-PROJECTS.md](../RESEARCH-SIMILAR-PROJECTS.md)).
 - Only if real-GPU measurements (M1) ask for them: levels of detail, clustered lighting, GPU culling and render
   bundles.
 
@@ -199,8 +203,9 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
     Sample Viewer and Filament (-15.14 to -16.26). Root causes: tangents derived from screen derivatives (the reader
     now computes them), SH9 diffuse irradiance (now the roughness-1 prefiltered mip) and the sRGB encode where the
     harness uses ACES with a 2.2 power (`ToneMapping.AcesGamma22`). Suite mean -17.56 to -18.45 dB over 86 scenarios,
-    ahead of every other renderer's mean (Filament -18.22). Details in [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md).
-  - [ ] Registration: Khronos glTF-Render-Fidelity-Generator PR #6 is open, with these goldens.
+    ahead of every other renderer's mean (Filament -18.22). Details in [FIDELITY-RESULTS.md](../FIDELITY-RESULTS.md).
+  - [ ] Registration: Khronos glTF-Render-Fidelity-Generator PR #6 is open, with these goldens. Still pending;
+    tracked in [PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md#pending).
 - [x] M7. Babylon.js backend removed (2026-11-29, `e3d3072`; the maintainer chose removal now). The bar was reach,
   not features: the WebGPU renderer already drew more, and no consumer referenced the package (Ultima does not use
   `Sufficit.Graphics` yet). `Sufficit.Graphics.Babylon`, the viewer fallback and `renderer=babylon` are gone.
@@ -263,7 +268,7 @@ Listed in priority order; identifiers are stable, so they are not sequential. Ea
     per-pass caster loop disabled dynamic PGO there; the attribute stays only where the old code had it.
   - Tests: unit tier Debug and Release, GPU tier on lavapipe Debug and Release (with the DamagedHelmet parity test),
     visual regression 12 of 12 scenarios at mean 0.00 (SwiftShader, goldens unchanged).
-- [x] M12. Research updated (2026-11-29, `2da0eff`): [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md) now
+- [x] M12. Research updated (2026-11-29, `2da0eff`): [RESEARCH-SIMILAR-PROJECTS.md](../RESEARCH-SIMILAR-PROJECTS.md) now
   lists KNI, Unity 6.6 and Godot, records that WgpuSharp presents itself as an engine, settles Stride (no working
   WebAssembly target) and Godot 4 (no C# web export), and marks the opportunities that left the queue. Multithreaded
   WebAssembly in .NET 10 stays unsettled; the renderer does not depend on it.

@@ -26,7 +26,7 @@ physics.
 ## Scope (decided 2026-11-29)
 
 Sufficit.Graphics is a Blazor PBR visualisation component, not a general game engine; see
-[PLAN-MARKET-EVALUATION.md](PLAN-MARKET-EVALUATION.md). Against the table above this means:
+the [market evaluation](activities/202611301442-market-evaluation.md). Against the table above this means:
 
 - JavaScript engines and Unity are not the competition: they win on features, and lose when the requirement is a
   scene that lives in C# inside a Blazor application.
@@ -98,5 +98,5 @@ separate package. Kept here as research.
 ## Validation references
 
 - Khronos sample assets used in tests: `glTF-Sample-Assets` (24 models; see
-  [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md#evidence-2026-11-28)).
+  [foundations and formats](activities/202611301355-foundations-and-formats.md#evidence)).
 - Visual parity was checked against Babylon.js's own glTF loader with the same camera and lights.

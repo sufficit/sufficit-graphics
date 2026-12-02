@@ -7,7 +7,8 @@ namespace Sufficit.Graphics.WebGpu;
 /// decided once at creation (<see cref="WebGpuViewOptions.TerrainQuality"/>, <see cref="MobileQuality.TerrainQuality"/>,
 /// reported by <see cref="RenderQuality.TerrainQuality"/>). Each level removes texture samples and arithmetic from the
 /// terrain pipelines at compile time; base colours, the splat weights and every layer's colour, roughness and metallic
-/// factors are always kept. Measured on a Mali-G72 (C31 in <c>docs/PLAN-GRAPHICS.md</c>).
+/// factors are always kept. Measured on a Mali-G72 (C31 in
+/// <c>docs/activities/202612011039-sky-crowds-vegetation-terrain.md</c>).
 /// </summary>
 public enum TerrainQuality
 {

@@ -6,7 +6,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// <see cref="RenderQuality.SkyQuality"/>). Each level makes a generation cheaper in C# (the sky-view table and the map) and
 /// on the GPU (the environment cube and its prefilter), which matters when the sun moves: the environment is generated and
 /// prefiltered again every <see cref="Sky.EnvironmentUpdateAngle"/>. The discs, stars, key light and exposure are the same at
-/// every level. Measured on a Mali-G72 (C33 in <c>docs/PLAN-GRAPHICS.md</c>).
+/// every level. Measured on a Mali-G72 (C33 in <c>docs/activities/202612020218-shadows-sun-readback-shapes.md</c>).
 /// </summary>
 public enum SkyQuality
 {

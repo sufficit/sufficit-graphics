@@ -6,7 +6,7 @@ using Sufficit.Graphics.WebGpu;
 namespace Sufficit.Graphics.Viewer;
 
 /// <summary>
-/// The viewer's rendering worker (<c>worker=1</c>, checkpoint 4 of docs/PLAN-WORKER-HOSTING.md). <c>wwwroot/viewer-worker.js</c>
+/// The viewer's rendering worker (<c>worker=1</c>, checkpoint 4 of docs/activities/202612021321-worker-hosting.md). <c>wwwroot/viewer-worker.js</c>
 /// boots this assembly's .NET runtime in a dedicated worker without Blazor and calls these exports: <see cref="Start"/> builds
 /// the same <see cref="ViewerSession"/> the main-thread page builds from the same address, creates the renderer on the
 /// transferred <c>OffscreenCanvas</c> through the library's worker host and posts the status line, the bar's controls, the

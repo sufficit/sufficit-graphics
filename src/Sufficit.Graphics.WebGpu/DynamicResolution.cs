@@ -20,7 +20,7 @@ public sealed class DynamicResolution
     /// render targets and the output pass scales the scene up bilinearly, so edges, thin lines and text in textures blur, and
     /// small or thin features shimmer while the camera moves. Fixed costs per frame (shadow maps, the output pass at the
     /// canvas size, C# and JavaScript time) do not shrink. Measure on the target device before lowering it (C25 in
-    /// <c>docs/PLAN-GRAPHICS.md</c>).
+    /// <c>docs/activities/202612010100-mobile-performance.md</c>).
     /// </summary>
     public float MinScale { get; set; } = .5f;
     /// <summary>The largest render scale per axis (default 1, the canvas resolution).</summary>

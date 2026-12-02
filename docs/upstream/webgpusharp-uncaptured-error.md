@@ -2,7 +2,7 @@
 
 Status: filed on 2026-11-30 as <https://github.com/EmilSV/WebGPUSharp/issues/2>, together with the device-lost callback
 (same cause), plus <https://github.com/EmilSV/WebGPUSharp/issues/3> for the mapped-range units (C13c8 in
-[PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md)). This file is the original draft. When a release fixes it, `NativeRenderer` can
+[foundations and formats](../activities/202611301355-foundations-and-formats.md); open items in [PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md#pending)). This file is the original draft. When a release fixes it, `NativeRenderer` can
 report uncaptured errors through the callback and keep error scopes only where it wants to attribute errors to a step.
 
 ---

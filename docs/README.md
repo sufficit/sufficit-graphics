@@ -1,0 +1,65 @@
+# Documentation
+
+Index of the Sufficit.Graphics documents. Start with the [README](../README.md) for usage and
+[AGENTS.md](../AGENTS.md) for the rules of the repository.
+
+## Plan
+
+- [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md): goal and scope, packages, architecture summary, every decision, and what is
+  pending (the Khronos listing, Ultima's adoption, the backlog of known limitations, upstream issues).
+
+## Activities
+
+Completed work, with its evidence, validations and delivery references (commits, CI runs, NuGet versions).
+
+Foundations and formats
+
+- [Foundations, formats and the native executor](activities/202611301355-foundations-and-formats.md) (C1 to C14, C16,
+  C17)
+
+Renderer and fidelity
+
+- [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) (C15a to C15l, R1 to R7)
+- [Telemetry, configurator, viewer gaps](activities/202611301342-telemetry-configurator-viewer-gaps.md) (C18 to C20)
+
+Scope and evaluation
+
+- [Market evaluation and follow-up work](activities/202611301442-market-evaluation.md) (M1 to M14, scores, findings,
+  scope decision, real-GPU measurements)
+
+Performance
+
+- [Mobile GPU performance](activities/202612010100-mobile-performance.md) (C21 to C26)
+
+Features driven by Ultima's renderer
+
+- [Sky, crowds, vegetation and terrain](activities/202612011039-sky-crowds-vegetation-terrain.md) (C27 to C31)
+- [Animated shadows, moving sun, readback and shapes](activities/202612020218-shadows-sun-readback-shapes.md) (C32 to
+  C34)
+- [Worker hosting](activities/202612021321-worker-hosting.md) (checkpoints 1 to 4)
+- [Foliage response](activities/202611292153-foliage-response.md) (`Sufficit.Graphics.Effects.FoliageResponse`)
+
+## Research
+
+- [RESEARCH-SIMILAR-PROJECTS.md](RESEARCH-SIMILAR-PROJECTS.md): .NET and web 3D libraries that overlap with this one.
+- [RESEARCH-RENDERER-COMPARISON.md](RESEARCH-RENDERER-COMPARISON.md): renderer comparison, roadmap R1 to R7 and the
+  telemetry opportunities T1 to T13.
+
+## Results
+
+- [FIDELITY-RESULTS.md](FIDELITY-RESULTS.md): Khronos glTF Render Fidelity scores against Blender Cycles.
+
+## Examples
+
+- [examples/GAME-INTEGRATION.md](examples/GAME-INTEGRATION.md): notes for games built on the library (raw textures,
+  readback, shapes, bump maps, light units, rendering in a worker).
+- [examples/TELEMETRY-AND-DEBUGGING.md](examples/TELEMETRY-AND-DEBUGGING.md): statistics, diagnostics, debug views and
+  captures.
+
+## Upstream notes
+
+- [upstream/webgpusharp-uncaptured-error.md](upstream/webgpusharp-uncaptured-error.md): WebGPUSharp issues #2 and #3.
+
+## Tests
+
+- [tests/README.md](../tests/README.md): test tiers, environment variables, coverage and how to add a test.

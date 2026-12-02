@@ -33,7 +33,7 @@ jobs:
           path: publish/wwwroot
           retention-days: 3
   # The visual regression blocks the deploy. The main-thread page and the rendering worker (worker=1, checkpoint 4 of
-  # docs/PLAN-WORKER-HOSTING.md) are compared with the same goldens in parallel; the readback test runs both paths too.
+  # docs/activities/202612021321-worker-hosting.md) are compared with the same goldens in parallel; the readback test runs both paths too.
   visual:
     needs: publish
     runs-on: ubuntu-latest

@@ -7,7 +7,8 @@ renderer for Blazor. First consumer:
 ## Scope
 
 A Blazor PBR visualisation component (product viewers, configurators, digital twins, 3D dashboards), not a game
-engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MARKET-EVALUATION.md).
+engine. Decided on 2026-11-29; see the [market evaluation](docs/activities/202611301442-market-evaluation.md) and the
+scope in [docs/PLAN-GRAPHICS.md](docs/PLAN-GRAPHICS.md) (revised 2026-11-30: Ultima draws the game with this renderer).
 
 - A feature enters this repository only if a visualiser would also use it. Game-only needs (ragdolls, stepping,
   retargeting) live in Ultima or in a separate package. Ultima is the test bed, not the scope.
@@ -200,7 +201,8 @@ engine. Decided on 2026-11-29; see [docs/PLAN-MARKET-EVALUATION.md](docs/PLAN-MA
 
 ## Where things are
 
-- `docs/PLAN-GRAPHICS.md` holds the plan, checkpoints and evidence.
+- `docs/PLAN-GRAPHICS.md` holds the active plan: scope, packages, architecture summary, decisions and what is pending.
+  Completed checkpoints and their evidence are in `docs/activities/`; `docs/README.md` indexes every document.
 - `docs/RESEARCH-SIMILAR-PROJECTS.md` and `docs/RESEARCH-RENDERER-COMPARISON.md` hold the research and the renderer
   roadmap (R1 to R7).
 - `src/Sufficit.Graphics.WebGpu/FrameBuilder.cs` builds the frame packet with the types listed under the architecture

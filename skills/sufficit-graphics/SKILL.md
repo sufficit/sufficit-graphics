@@ -3,14 +3,16 @@ name: sufficit-graphics
 description: "Use, measure and debug the Sufficit.Graphics library from inside its repository: show a scene with WebGpuView, read renderer telemetry (WebGpuStats, GPU memory estimates, the WebGpuDiagnostics overlay, the viewer status line, GPU benchmarks, packet sizes), and diagnose blank or wrong frames (WebGPU availability, structured diagnostics for WGSL and validation errors, debug views, packet layout, environment loading, visual and fidelity regressions, the native executor). Use when working on code in sufficit-graphics or an app that references Sufficit.Graphics and something renders wrong, slow or not at all."
 metadata:
   author: "Sufficit"
-  version: "1.11.0"
+  version: "1.12.0"
 ---
 
 # Sufficit.Graphics: usage, telemetry and debugging
 
 Repository-local skill. For the full consumer API (animation, picking, live scene edits, asset preparation) read the
 shared skill `sufficit-ai-skills/skills/sufficit/sufficit-graphics`. For the rules of this repository read
-[AGENTS.md](../../AGENTS.md) first; it wins over this text.
+[AGENTS.md](../../AGENTS.md) first; it wins over this text. The active plan (scope, decisions, pending work) is
+[docs/PLAN-GRAPHICS.md](../../docs/PLAN-GRAPHICS.md); [docs/README.md](../../docs/README.md) indexes the completed
+activities, research and examples.
 
 The public API changes between builds. Check the members in `src/` before relying on a name below.
 
@@ -197,8 +199,8 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   moves them as `WebGpuView` does (the overlay must share the canvas's offset parent; style `.sg-annotation` for the
   default labels). Labels are HTML on purpose: crisp text in any script, CSS, accessibility, clicks, and no font or
   glyph atlas in the GPU path or the native executor.
-- **Rendering in a worker (PLAN-WORKER-HOSTING, checkpoint 4).** The viewer's `worker=1` is the reference host: the
-  Blazor page transfers its canvas (`transferControlToOffscreen`) to a module worker (`wwwroot/viewer-worker.js`) that
+- **Rendering in a worker (worker hosting, checkpoint 4; `docs/activities/202612021321-worker-hosting.md`).** The
+  viewer's `worker=1` is the reference host: the Blazor page transfers its canvas (`transferControlToOffscreen`) to a module worker (`wwwroot/viewer-worker.js`) that
   imports the app's own `_framework/dotnet.js` (boot config inlined since .NET 10, so `dotnet.create()` works in a worker
   without Blazor, on the files the page already cached and the same AOT build), then calls `[JSExport]` entry points
   (`ViewerWorker`): `Start` builds the same `ViewerSession` as the page from the same address and creates the renderer
@@ -274,7 +276,7 @@ Runnable examples: [docs/examples/TELEMETRY-AND-DEBUGGING.md](../../docs/example
   The same scenes run at about 1 fps on SwiftShader, so never judge performance on SwiftShader.
 - **Throughput on a discrete NVIDIA RTX 3050, 1280×720 (AOT, `a6c2ed0`).** Every scenario holds 60 fps; without the
   frame limit: forest 163, night 164, 260 lights 499, DamagedHelmet 289. The forest is bound by C# (5.9 ms), not the
-  GPU. Details in `docs/PLAN-MARKET-EVALUATION.md`.
+  GPU. Details in `docs/activities/202611301442-market-evaluation.md`.
 - **Throughput on a phone (Galaxy A51, Mali-G72 MP3, Chrome 158, full-screen canvas at the default pixel ratio cap of 2,
   822x1300, a warm phone).** DamagedHelmet 13 fps (GPU 71 ms: opaque 36, ambient occlusion 14 at half resolution,
   output 9), forest of 20 trees 15 fps, the 8-light demo 9 fps (opaque 78). Before C21 the opaque pass alone took 1 to
@@ -400,8 +402,8 @@ Work from the outside in.
    that never runs counts: Mali sizes registers for the largest path, so remove a path (`for (...; k < 0u; ...)`) rather
    than trusting a runtime branch, and check that every optional path sits behind a `ShaderFeatures` bit. A `discard`
    anywhere in a pipeline turns off early depth testing there. `dpr=` caps the pixel ratio (`MaxPixelRatio`, default 2).
-   C21 in `docs/PLAN-GRAPHICS.md` has the measured table. Ambient occlusion has its own pass (`ambient occlusion` in
-   the timings): `aoq=` picks `AmbientOcclusionQuality` (`Automatic` halves it on mobile adapters, recognised from the
+   C21 in `docs/activities/202612010100-mobile-performance.md` has the measured table. Ambient occlusion has its own
+   pass (`ambient occlusion` in the timings): `aoq=` picks `AmbientOcclusionQuality` (`Automatic` halves it on mobile adapters, recognised from the
    adapter description by `OcclusionSettings.IsMobileAdapter`). A hitch when a light or a debug view turns on is a
    pipeline compile: `PipelineCompilations` (overlay row "Pipelines") says how long and whether it ran in the background.
    Shader edits through `shaders=` change the WGSL, so Chrome's pipeline cache misses: use a unique comment in the

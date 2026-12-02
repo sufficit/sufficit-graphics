@@ -1,11 +1,15 @@
-# Worker hosting
+# Worker hosting (checkpoints 1 to 4)
+
+Moved from `docs/PLAN-WORKER-HOSTING.md` on 2026-12-02. Checkpoints 1 to 4 are done (last: 2026-12-02, `74f163c`).
+Checkpoint 5, Ultima consuming the worker host, belongs to Ultima's session and is tracked in
+[PLAN-GRAPHICS.md](../PLAN-GRAPHICS.md#pending).
 
 Objective: let the WebGPU renderer run in a dedicated worker on an `OffscreenCanvas`, driven by a .NET runtime that
 is not Blazor, while the current Blazor path keeps working unchanged. A visualiser gains a UI thread free of frame
 work; Ultima needs it to draw the game in its rendering worker (decided by the maintainer on 2026-11-30, see
 [Ultima's renderer plan](https://github.com/sufficit/sufficit-game-ultima/blob/main/docs/PLAN-GRAPHICS-RENDERER.md)).
 
-## Today
+## Starting point (before checkpoint 1)
 
 - `WebGpuRenderer.CreateAsync(IJSRuntime, ElementReference, …)` imports the executor module through `IJSRuntime`,
   creates it on a DOM canvas and keeps an `IJSObjectReference` handle.
@@ -107,7 +111,15 @@ work; Ultima needs it to draw the game in its rendering worker (decided by the m
      `readback.mjs` timed out on its main page: the runner draws the probe's scene at 0 to 1 fps under SwiftShader and the
      allocation windows waited for 24 frames. The windows are now 3 and 11 frames (difference over 8), the probe's report
      may take 15 minutes and the visual jobs 60; locally (AOT) every check passed again, 0 bytes per frame on both paths.
-5. Pending. Ultima consumes the worker host (tracked in its plan); publish, then convert this plan into an activity.
 
-Next action: checkpoint 5 (Ultima's session).
+## Delivery
 
+- Checkpoint 1 (2026-11-30): `789ad52`, [CI #95](https://github.com/sufficit/sufficit-graphics/actions/runs/46508619354)
+  (`1.0.95`; macOS jobs cancelled, not gating).
+- Checkpoint 2: `8ba1226`, [CI #96](https://github.com/sufficit/sufficit-graphics/actions/runs/46509615905), `1.0.96`.
+- Checkpoint 3: `c18feaa`, [CI #97](https://github.com/sufficit/sufficit-graphics/actions/runs/46510259621), `1.0.97` (macOS GPU job cancelled, not gating);
+  the first worker run recorded in `6629e30` [skip ci].
+- Checkpoint 4: `60a7f83`, [CI #120](https://github.com/sufficit/sufficit-graphics/actions/runs/46921219026) (`1.0.120`; the Pages workflow's readback probe timed out, see
+  above), record `f51b34b` [skip ci], fix `74f163c`, [CI #121](https://github.com/sufficit/sufficit-graphics/actions/runs/46924763876) (`1.0.121`; macOS jobs cancelled, not
+  gating) and [Pages #117](https://github.com/sufficit/sufficit-graphics/actions/runs/46924763895) (main-thread and worker regressions and the readback probe passed, viewer
+  deployed).

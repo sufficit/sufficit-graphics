@@ -3,8 +3,8 @@ namespace Sufficit.Graphics.WebGpu;
 /// <summary>
 /// The quality a renderer uses on a mobile, tile-based GPU (<see cref="DeviceClass.Mobile"/>), in place of the matching
 /// options of <see cref="WebGpuViewOptions"/>. The defaults come from measurements on a Galaxy A51 (Mali-G72 MP3, C23 in
-/// <c>docs/PLAN-GRAPHICS.md</c>); change a property to override one choice, or set <see cref="WebGpuViewOptions.Mobile"/>
-/// to null to use the desktop options everywhere. <see cref="WebGpuRenderer.Quality"/> reports what was chosen.
+/// <c>docs/activities/202612010100-mobile-performance.md</c>); change a property to override one choice, or set
+/// <see cref="WebGpuViewOptions.Mobile"/> to null to use the desktop options everywhere. <see cref="WebGpuRenderer.Quality"/> reports what was chosen.
 /// </summary>
 public sealed class MobileQuality
 {
@@ -53,27 +53,28 @@ public sealed class MobileQuality
     /// The most point and spot lights shaded per pixel, the most significant kept (see <see cref="SceneLighting.MaxLightsPerPixel"/>;
     /// 0: no limit). Default 8: it bounds the cost where many lights overlap without visible seams in the lights demo (0.01% of
     /// the pixels changed on a Galaxy A51). 4 saved another 3.5 ms of the demo's 16 ms opaque pass at 411x650 but left visible
-    /// cluster edges on surfaces lit by more than four comparable lights (C25 in <c>docs/PLAN-GRAPHICS.md</c>).
+    /// cluster edges on surfaces lit by more than four comparable lights (C25 in
+    /// <c>docs/activities/202612010100-mobile-performance.md</c>).
     /// </summary>
     public int MaxLightsPerPixel { get; set; } = 8;
     /// <summary>
     /// How much of a layered terrain material is shaded (see <see cref="WebGpuViewOptions.TerrainQuality"/>). Default
     /// <see cref="Sufficit.Graphics.WebGpu.TerrainQuality.Medium"/>: on a Mali-G72 the four layer normal maps cost a full-screen terrain about
     /// 3.5 ms of a 27 ms frame at 411x650, and without them the layered ground runs at the cost of one texture composed on
-    /// the CPU (C31 in <c>docs/PLAN-GRAPHICS.md</c>).
+    /// the CPU (C31 in <c>docs/activities/202612011039-sky-crowds-vegetation-terrain.md</c>).
     /// </summary>
     public TerrainQuality TerrainQuality { get; set; } = TerrainQuality.Medium;
     /// <summary>
     /// How finely the procedural sky is evaluated into its environment (see <see cref="WebGpuViewOptions.SkyQuality"/>).
     /// Default <see cref="Sufficit.Graphics.WebGpu.SkyQuality.Medium"/>: on a Mali-G72 every new environment of a moving sun
     /// cost 85 to 135 ms of GPU prefilter in one frame and about 2.4 ms of C# in every frame at <c>High</c>
-    /// (C33 in <c>docs/PLAN-GRAPHICS.md</c>).
+    /// (C33 in <c>docs/activities/202612020218-shadows-sun-readback-shapes.md</c>).
     /// </summary>
     public SkyQuality SkyQuality { get; set; } = SkyQuality.Medium;
     /// <summary>
     /// Frames between redraws of the far shadow cascade while its casters keep changing (see
     /// <see cref="WebGpuViewOptions.ShadowCascadeInterval"/>). Default 2: with the two mobile cascades, the far one is redrawn
-    /// every other frame (C32 in <c>docs/PLAN-GRAPHICS.md</c>).
+    /// every other frame (C32 in <c>docs/activities/202612020218-shadows-sun-readback-shapes.md</c>).
     /// </summary>
     public int ShadowCascadeInterval { get; set; } = 2;
     /// <summary>
