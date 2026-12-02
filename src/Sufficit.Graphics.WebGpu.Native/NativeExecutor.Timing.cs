@@ -13,6 +13,7 @@ internal sealed partial class NativeExecutor
     private TimingReadback[] _readbacks = [];
     private TimingReadback? _timing;
     private readonly object _timingGate = new();
+    private bool _timingDisposed;
     private readonly double[] _lastTiming = new double[GpuTimings.QueryCapacity];
     private int _lastTimingLength;
 
@@ -122,31 +123,53 @@ internal sealed partial class NativeExecutor
         _timing = null;
         if (timing is not { Count: > 0 }) return;
         timing.Busy = true;
-        timing.Buffer.Map(MapMode.Read, 0, (nuint)(timing.Count * 16), timing.Callback);
+        try { timing.Buffer.Map(MapMode.Read, 0, (nuint)(timing.Count * 16), timing.Callback); }
+        catch
+        {
+            timing.Busy = false;
+            throw;
+        }
     }
 
-    // WebGPUSharp completes maps on its own event thread; the span of the callback is the status message, not the data.
+    // WebGPUSharp completes maps on its own event thread. The binding releases its map state-change lock just before
+    // entering this callback. Dispose leaves busy buffers to the callback instead of waiting for a map notification.
     private void Read(TimingReadback timing, MapAsyncStatus status)
     {
-        if (status == MapAsyncStatus.Success)
+        lock (_timingGate)
         {
-            // The range is counted in elements of the span type, here 64-bit ticks.
-            timing.Buffer.GetConstMappedRange<ulong, TimingReadback>(0, (nuint)(timing.Count * 2), static (ticks, t) => t.Owner.Store(t, ticks), timing);
-            timing.Buffer.Unmap();
+            try
+            {
+                if (_timingDisposed) { timing.Buffer.Destroy(); return; }
+                if (status != MapAsyncStatus.Success) return;
+                // The range is counted in 64-bit ticks. Unmap only after the binding has released the range's read lock.
+                try
+                {
+                    timing.Buffer.GetConstMappedRange<ulong, TimingReadback>(0, (nuint)(timing.Count * 2),
+                        static (ticks, t) => t.Owner.Store(t, ticks), timing);
+                }
+                finally { timing.Buffer.Unmap(); }
+            }
+            finally { timing.Busy = false; }
         }
-        timing.Busy = false;
     }
 
     private void Store(TimingReadback timing, ReadOnlySpan<ulong> ticks)
     {
+        for (var i = 0; i < timing.Count; i++)
+        {
+            _lastTiming[i * 2] = timing.Kinds[i];
+            _lastTiming[i * 2 + 1] = ticks[i * 2 + 1] > ticks[i * 2] ? ticks[i * 2 + 1] - ticks[i * 2] : 0;
+        }
+        _lastTimingLength = timing.Count * 2;
+    }
+
+    private void ReleaseTimingReadbacks()
+    {
         lock (_timingGate)
         {
-            for (var i = 0; i < timing.Count; i++)
-            {
-                _lastTiming[i * 2] = timing.Kinds[i];
-                _lastTiming[i * 2 + 1] = ticks[i * 2 + 1] > ticks[i * 2] ? ticks[i * 2 + 1] - ticks[i * 2] : 0;
-            }
-            _lastTimingLength = timing.Count * 2;
+            _timingDisposed = true;
+            foreach (var timing in _readbacks)
+                if (!timing.Busy) timing.Buffer.Destroy();
         }
     }
 

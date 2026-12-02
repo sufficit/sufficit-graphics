@@ -202,7 +202,7 @@ internal sealed partial class NativeExecutor : IDisposable
         foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals,
             _localLightBuffer, _clusterBuffer, _tintBuffer, _resolveBuffer })
             buffer?.Destroy();
-        foreach (var readback in _readbacks) readback.Buffer.Destroy();
+        ReleaseTimingReadbacks();
         _querySet?.Destroy();
     }
 }
