@@ -35,3 +35,19 @@ changes across frames. Run the experiment against the application build with mat
 
 The [Galaxy A51 experiment](../../../docs/activities/202612022323-froxel-fog-on-a51.md) records the
 timing protocol, beam masks and image comparisons for 64 and 128 slices.
+
+For a shadow ablation, install with `shadowStudy: true`. This adds a 256-step full-resolution
+reference and a `-unshadowed` mode for each path (for example `256-unshadowed` and
+`grid-unshadowed`). The latter force visibility to one when local lights scatter in the fog.
+Surface shadows, directional visibility, light attenuation and cone falloff remain in both conditions.
+Compare each candidate against the 256-step reference with the same shadow setting.
+Each `-nobeam` control suppresses local-light scattering to identify the beam's footprint and
+measure residual image instability with only directional and ambient fog light.
+
+The `gridSubsteps` option accepts 1 (default), 4, 8 or 16. It sets the number of evenly spaced
+midpoint samples integrated within each radial slice. All settings write one cumulative value
+per slice boundary and use the same texture dimensions and trilinear lookup. Reinstall the probe
+between settings after disposing the previous instance.
+
+The [camera-orbit A/B results](../../../docs/activities/202612031145-fog-shadow-isolation.md) include
+condition-matched references, per-transition counts and the comparison of radial sampling densities.

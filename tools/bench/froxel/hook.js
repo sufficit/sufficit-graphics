@@ -1,8 +1,9 @@
 // Purpose: run a generated fog benchmark in the live browser or worker executor.
 // Usage: evaluate the generated script, then await installFogGrid(globalThis.__sufficitGraphicsWebGpu).
-// Last modified: 2026-12-02
+// Last modified: 2026-12-03
 globalThis.installFogGrid = async function installFogGrid(executor, options = {}) {
-  const { densityMultiplier = 1, tile = 8, slices = 64, far = 150 } = options;
+  const { densityMultiplier = 1, tile = 8, slices = 64, far = 150, shadowStudy = false, gridSubsteps = 1 } = options;
+  if (![1, 4, 8, 16].includes(gridSubsteps)) throw new Error("Expected 1, 4, 8 or 16 radial samples per grid slice.");
   if (!Number.isInteger(tile) || tile < 1 || !Number.isInteger(slices) || slices < 1 ||
       !Number.isFinite(far) || far <= 0 || !Number.isFinite(densityMultiplier) || densityMultiplier <= 0) {
     throw new Error("Expected positive fog grid dimensions, range and density multiplier.");
@@ -18,20 +19,29 @@ globalThis.installFogGrid = async function installFogGrid(executor, options = {}
     const errors = (await module.getCompilationInfo()).messages.filter(message => message.type === "error");
     if (errors.length) throw new Error(name + ": " + errors.map(message => message.lineNum + ": " + message.message).join("\n"));
 
-    const constants = name === "grid" ? { densityMultiplier, gridFar: far } : { densityMultiplier };
-    const createOutput = scaled => device.createRenderPipelineAsync({
-      layout: "auto",
-      vertex: { module, entryPoint: scaled ? "vsOutputScaled" : "vsOutput" },
-      fragment: { module, entryPoint: scaled ? "fsOutputScaled" : "fsOutput", constants, targets: [{ format: executor.format }] }
-    });
-    const [normal, scaled] = await Promise.all([createOutput(false), createOutput(true)]);
-    const compute = name === "grid" ? await device.createComputePipelineAsync({
-      layout: "auto", compute: { module, entryPoint: "buildVolume", constants }
-    }) : null;
-    modes.set(name, { normal, scaled, compute });
+    await buildMode(name);
+    if (shadowStudy) {
+      await buildMode(name + "-unshadowed", false);
+      await buildMode(name + "-nobeam", true, 0);
+    }
+
+    async function buildMode(modeName, fogLocalShadows = true, fogLocalIntensity = 1) {
+      const constants = { densityMultiplier, fogLocalIntensity, fogLocalShadows: Number(fogLocalShadows) };
+      if (name === "grid") constants.gridFar = far;
+      const createOutput = scaled => device.createRenderPipelineAsync({
+        layout: "auto",
+        vertex: { module, entryPoint: scaled ? "vsOutputScaled" : "vsOutput" },
+        fragment: { module, entryPoint: scaled ? "fsOutputScaled" : "fsOutput", constants, targets: [{ format: executor.format }] }
+      });
+      const [normal, scaled] = await Promise.all([createOutput(false), createOutput(true)]);
+      const compute = name === "grid" ? await device.createComputePipelineAsync({
+        layout: "auto", compute: { module, entryPoint: "buildVolume", constants: { ...constants, gridSubsteps } }
+      }) : null;
+      modes.set(modeName, { normal, scaled, compute });
+    }
   }
 
-  await Promise.all(Object.entries(sources).map(([name, code]) => build(name, code)));
+  await Promise.all(Object.entries(sources).filter(([name]) => shadowStudy || name !== "256").map(([name, code]) => build(name, code)));
   let current = "32", volume = null, volumeView = null, cached = null;
   function bind(pipeline, index, bindings) {
     const entries = bindings.map(([binding, resource]) => ({ binding, resource }));
@@ -40,8 +50,8 @@ globalThis.installFogGrid = async function installFogGrid(executor, options = {}
 
   executor.outputPass = function outputPass(encoder, hdrView) {
     const width = executor.hdr.width, height = executor.hdr.height;
-    const grid = current === "grid";
     const mode = modes.get(current);
+    const grid = mode.compute !== null;
     const scaled = width !== executor.canvas.width || height !== executor.canvas.height;
     const pipeline = scaled ? mode.scaled : mode.normal;
     const columns = Math.ceil(width / tile), rows = Math.ceil(height / tile);

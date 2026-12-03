@@ -1,6 +1,6 @@
 // Purpose: generate a self-contained browser probe for comparing ray marching with a cumulative fog volume.
 // Usage: dotnet run --project tools/bench/froxel -- <output-script.js>
-// Last modified: 2026-12-02
+// Last modified: 2026-12-03
 using System.Text.Json;
 using Sufficit.Graphics.WebGpu;
 
@@ -14,10 +14,14 @@ foreach (var samples in new[] { 1, 4 })
     foreach (var steps in new[] { 16, 32 })
     {
         var source = WgslSources.Get("output", samples, false, 16, steps);
-        variants[steps.ToString()] = "override densityMultiplier: f32 = 1.0;\n"
+        source = ReplaceToken(source, "localShadow(light, p, vec3f(0.0), false)",
+            "select(1.0, localShadow(light, p, vec3f(0.0), false), fogLocalShadows)");
+        source = ReplaceToken(source, "scattered += lightAt(light,", "scattered += fogLocalIntensity * lightAt(light,");
+        variants[steps.ToString()] = "override fogLocalIntensity: f32 = 1.0;\noverride fogLocalShadows: bool = true;\noverride densityMultiplier: f32 = 1.0;\n"
             + ReplaceToken(source, "return g.fog.w * exp(", "return densityMultiplier * g.fog.w * exp(");
     }
     var baseline = variants["32"];
+    variants["256"] = ReplaceToken(baseline, "let steps = 32;", "let steps = 256;");
     var rayLighting = Between(baseline, "var ambient = g.fog.rgb;", "for (var s = 0;");
     var cellLighting = Between(baseline, "var scattered = constantLight;", "let stepTransmittance");
     var volume = VolumeShader().Replace("$RAY$", rayLighting).Replace("$LIGHT$", cellLighting);
@@ -49,6 +53,7 @@ static string VolumeShader() => """
         @group(1) @binding(5) var volumeOut: texture_storage_3d<rgba16float, write>;
         @group(1) @binding(4) var fogGrid: texture_3d<f32>;
         override gridFar: f32 = 150.0;
+        override gridSubsteps: u32 = 1u;
         @compute @workgroup_size(8, 8)
         fn buildVolume(@builtin(global_invocation_id) id: vec3u) {
           let sz = textureDimensions(volumeOut);
@@ -66,14 +71,17 @@ static string VolumeShader() => """
           for (var z = 1u; z <= slices; z++) {
             let fraction = f32(z) / f32(slices);
             let end = gridFar * fraction * fraction;
-            let dl = end - start;
-            let p = origin + view * ((start + end) * 0.5);
-            let sigma = fogDensity(p.y);
-            if (sigma > 1e-6) {
-              $LIGHT$
-              let stepTransmittance = exp(-sigma * dl);
-              light += transmittance * scattered * (1.0 - stepTransmittance);
-              transmittance *= stepTransmittance;
+            let dl = (end - start) / f32(gridSubsteps);
+            for (var sub = 0u; sub < gridSubsteps; sub++) {
+              let midpoint = select(start + (f32(sub) + 0.5) * dl, (start + end) * 0.5, gridSubsteps == 1u);
+              let p = origin + view * midpoint;
+              let sigma = fogDensity(p.y);
+              if (sigma > 1e-6) {
+                $LIGHT$
+                let stepTransmittance = exp(-sigma * dl);
+                light += transmittance * scattered * (1.0 - stepTransmittance);
+                transmittance *= stepTransmittance;
+              }
             }
             textureStore(volumeOut, vec3u(id.xy, z), vec4f(light, transmittance));
             start = end;
