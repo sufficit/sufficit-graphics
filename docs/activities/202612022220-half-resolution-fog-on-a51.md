@@ -103,3 +103,57 @@ interactive frame rates. This follow-up used the same production code as the pre
 The follow-up validation on 5507208 passed 1,329 unit and 76 GPU tests in each of Debug and Release,
 166 focused checks, 42 sample tests, and all 18 visual scenarios in each browser host. The optional
 RenderDoc capture was skipped. The device stay-on setting returned to zero and the CDP forward was removed.
+
+## Recomputing the full ray at depth discontinuities
+
+On the [deployed game revision used for this comparison](https://github.com/sufficit/sufficit-game-ultima/commit/577747db455042e90073bf3fe3c6940e9d6ac725),
+the experimental compositor checked each half-resolution neighbor with positive bilinear weight against the
+full-resolution center depth. If any absolute view-depth difference exceeded `max(0.025 × centerDepth, 0.001)`,
+the compositor evaluated the original 32-step ray at the full-resolution pixel, including its jitter.
+Otherwise it returned the same depth-weighted interpolation as the earlier prototype.
+
+For quality measurements, the A51 produced three outputs from identical inputs on each frame: the full reference,
+the half-resolution baseline, and the selective recomputation. The two candidates shared a single half-resolution
+fog texture. Consecutive frame indices and dimensions were checked. The camera paths and stable-pixel threshold
+followed the preceding experiment. The comparison is paired within this run; it does not depend on matching pixels
+or camera poses to a previous deployment.
+
+Performance was measured separately with a fixed camera, in full/half/selective/selective/half/full order for
+each density. Each block had a three-second settling period, discarded two further timing samples, and retained
+eight GPU-timed frames. Output timing includes the prepass and composition where applicable.
+
+| Density | Mode | Output, two block medians (ms) | Total GPU, two block medians (ms) |
+|---|---|---:|---:|
+| 1× | Reference | 746.55, 746.82 | 861.31, 839.65 |
+| 1× | Half | 224.30, 224.03 | 317.92, 317.62 |
+| 1× | Edge | 273.71, 272.56 | 367.76, 365.92 |
+| 4× | Reference | 665.29, 744.62 | 741.24, 837.19 |
+| 4× | Half | 221.90, 221.51 | 314.83, 315.56 |
+| 4× | Edge | 244.51, 244.61 | 337.71, 337.84 |
+
+| Density | Drag (CSS px/frame) | Stable transitions | Jumps >8, half → selective | Worst stable change, half → selective | Worst spatial error, half → selective |
+|---|---:|---:|---:|---:|---:|
+| 1× | 0 | 19,033,713 | 0 → 0 | 7 → 8 | 13 → 9 |
+| 1× | 2 | 9,567,337 | 1 → 1 | 9 → 9 | 14 → 9 |
+| 1× | 7 | 3,291,356 | 0 → 0 | 5 → 4 | 28 → 28 |
+| 4× | 0 | 19,049,293 | 49 → 369 | 12 → 14 | 24 → 15 |
+| 4× | 2 | 7,526,386 | 178 → 774 | 25 → 18 | 25 → 18 |
+| 4× | 7 | 3,583,917 | 142 → 2 | 15 → 11 | 75 → 75 |
+
+Across the three dense-fog sequences, selective recomputation changed the total number of extra jumps
+from 369 to 1,145. During the faster drag it reduced them from 142 to 2, but with the camera still or
+turning slowly the extra jumps increased. The worst same-frame error of 75 in dense fog remained present
+in the faster drag. At normal density the aggregate was 1 with interpolation and 1 with selective
+recomputation. Each condition has 48 frames and 45 consecutive-frame transitions. Camera content varies along
+the path, so these data do not isolate speed from scene composition.
+
+**Decision:** retain the existing full-resolution production fog. A hard depth threshold increased GPU time
+relative to simple interpolation and failed to reduce temporal errors consistently. Switching between
+the jittered full ray and an interpolated sample is a plausible cause. The capture did not track the branch
+taken at each pixel. The measurements do not establish subjective flicker at interactive frame rates.
+
+The production base at d3e3f2a passed 1,329 unit tests and 76 required GPU tests in both Debug and Release,
+166 focused checks, 42 sample tests and 18 visual scenarios in each of the main and worker hosts. The optional
+RenderDoc capture was skipped. Chrome on SwiftShader compiled the four prototype modules for standard and
+scaled outputs with single-sampled and multisampled depth. On-device image comparisons used matched HDR
+and canvas dimensions. This experiment changed one browser tab and documentation.
