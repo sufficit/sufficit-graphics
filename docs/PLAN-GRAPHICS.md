@@ -167,6 +167,7 @@ Activities (completed work, with evidence, validations and delivery references):
 | [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) | C15a to C15l (R1 to R7): IBL and HDR, culling and instancing, delta packets and AOT, KHR materials, shadows, image quality, visual regression, Render Fidelity |
 | [Market evaluation](activities/202611301442-market-evaluation.md) | M1 to M14: scores, market, findings, scope decision, real-GPU numbers, live scenes, picking, synchronous frames, compressed assets, Babylon removal, pass graph, frame builder split |
 | [Telemetry, configurator, viewer gaps](activities/202611301342-telemetry-configurator-viewer-gaps.md) | C18 to C20: diagnostics, GPU timing, captures, inspector, hot reload, variants and annotations, GPU instancing, diffuse transmission |
+| [Culling timestamp readback](activities/202612022315-culling-timestamp-readback.md) | Native GPU test synchronizes with the asynchronous timing result |
 | [Applied render scale events](activities/202612022259-applied-render-scale-events.md) | Effective scene and output dimensions on the page, worker and native renderer |
 | [Full-resolution fog sampling](activities/202612022244-full-resolution-fog-steps.md) | Quality options, mobile GPU measurements, consecutive frames and shadowed beam test |
 | [Half-resolution fog on the Galaxy A51](activities/202612022220-half-resolution-fog-on-a51.md) | Fixed and moving camera, full GPU timing and same-frame image comparisons |
