@@ -21,6 +21,7 @@ Renderer and fidelity
 
 - [Khronos generator refresh for contributor review](activities/202612022018-khronos-generator-refresh.md)
 - [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) (C15a to C15l, R1 to R7)
+- [Froxel fog prototype on the Galaxy A51](activities/202612022323-froxel-fog-on-a51.md)
 - [Applied render scale events](activities/202612022259-applied-render-scale-events.md)
 - [Telemetry, configurator, viewer gaps](activities/202611301342-telemetry-configurator-viewer-gaps.md) (C18 to C20)
 

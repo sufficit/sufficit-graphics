@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Sufficit.Graphics.WebGpu/Sufficit.Graphics.WebGpu.csproj" />
+    <None Update="hook.js" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
