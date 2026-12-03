@@ -30,6 +30,7 @@ Scope and evaluation
 
 Performance
 
+- [Half-resolution fog on the Galaxy A51](activities/202612022220-half-resolution-fog-on-a51.md)
 - [Ultima output pass on the Galaxy A51](activities/202612022012-ultima-output-on-galaxy-a51.md)
 - [Mobile GPU performance](activities/202612010100-mobile-performance.md) (C21 to C26)
 - [Moving sunlight in the A51 forest](activities/202612021643-moving-sun-on-a51.md)
