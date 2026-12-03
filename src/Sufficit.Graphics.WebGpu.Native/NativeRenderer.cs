@@ -233,6 +233,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
         // An offscreen frame is exactly the one asked for: a pipeline variant that is not ready compiles before drawing.
         _executor.ExactPipelines = !AsyncPipelines;
         Frame(width, height, seconds, () => pixels = _executor.ReadOutput(), exact: true);
+        _executor.ReportRenderScale(_appliedRenderScale);
         return new RenderedImage(Math.Max(1, width), Math.Max(1, height), pixels);
     }
 

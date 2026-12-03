@@ -34,6 +34,8 @@ public class NativeQualityTests(ITestOutputHelper output)
     {
         using var renderer = NativeGpu.Create(output);
         renderer.Load(TestScenes.Everything());
+        var changes = new List<RenderScaleChangedEventArgs>();
+        renderer.RenderScaleChanged += changes.Add;
         var exact = renderer.Render(160, 120);
         renderer.RenderScale = .5f;
         var scaled = renderer.Render(160, 120);
@@ -45,6 +47,15 @@ public class NativeQualityTests(ITestOutputHelper output)
         // Back at full resolution the frame is exact again.
         renderer.RenderScale = 1;
         Assert.Equal(exact.Rgba, renderer.Render(160, 120).Rgba);
+        renderer.Render(160, 120);
+        renderer.Render(100, 80);
+        Assert.Equal(new RenderScaleChangedEventArgs[]
+        {
+            new(160, 120, 160, 120, 1, RenderScaleChangeReason.Initial),
+            new(80, 60, 160, 120, 1, RenderScaleChangeReason.DynamicResolution),
+            new(160, 120, 160, 120, 1, RenderScaleChangeReason.DynamicResolution),
+            new(100, 80, 100, 80, 1, RenderScaleChangeReason.Resize),
+        }, changes);
         Assert.Empty(renderer.Diagnostics);
     }
 

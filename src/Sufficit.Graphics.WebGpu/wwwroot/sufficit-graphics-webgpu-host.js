@@ -24,6 +24,7 @@ export async function create(canvas, optionsJson, renderer) {
           const view = exports.AsyncPacket(renderer);
           try { return view.slice(); } finally { view.dispose(); }
         }
+        case "OnRenderScaleChanged": return exports.RenderScaleChanged(renderer, ...args);
         case "OnDrag": return exports.Drag(renderer, args[0], args[1]);
         case "OnClick": return exports.Click(renderer, args[0], args[1], args[2] ?? 0);
         case "OnWheel": return exports.Wheel(renderer, args[0]);

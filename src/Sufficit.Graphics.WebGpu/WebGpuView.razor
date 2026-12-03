@@ -32,6 +32,7 @@ else
 @code {
     private ElementReference _canvas;
     private WebGpuRenderer? _renderer;
+    private bool _observingRenderScale;
     private Scene? _loaded;
     private WebGpuAvailability? _unavailable;
 
@@ -45,6 +46,8 @@ else
     [Parameter] public Func<double, ValueTask>? OnFrame { get; set; }
     /// <summary>Raised once the renderer exists.</summary>
     [Parameter] public EventCallback<WebGpuRenderer> OnReady { get; set; }
+    /// <summary>Reports the first applied resolution and subsequent changes in scene size, canvas size or pixel ratio.</summary>
+    [Parameter] public EventCallback<RenderScaleChangedEventArgs> OnRenderScaleChanged { get; set; }
     /// <summary>Raised when the user clicks the canvas, with the node, primitive and point that were hit (if any).</summary>
     [Parameter] public EventCallback<PointerPick> OnPick { get; set; }
     /// <summary>Raised when WebGPU cannot start (unsupported browser or adapter), with the message shown to the user.</summary>
@@ -117,8 +120,10 @@ else
                 // Shader messages can arrive while the renderer is being created: hand over what is already there.
                 foreach (var early in _renderer.Diagnostics) await OnDiagnostic.InvokeAsync(early);
             }
+            ObserveRenderScale();
             await OnReady.InvokeAsync(_renderer);
         }
+        else ObserveRenderScale();
         if (_renderer is not null && Scene is not null && !ReferenceEquals(Scene, _loaded))
         {
             _loaded = Scene;
@@ -126,9 +131,22 @@ else
         }
     }
 
+    private void ObserveRenderScale()
+    {
+        if (_renderer is null || _observingRenderScale == OnRenderScaleChanged.HasDelegate) return;
+        _observingRenderScale = OnRenderScaleChanged.HasDelegate;
+        if (_observingRenderScale) _renderer.RenderScaleChanged += HandleRenderScaleChanged;
+        else _renderer.RenderScaleChanged -= HandleRenderScaleChanged;
+    }
+
+    private void HandleRenderScaleChanged(RenderScaleChangedEventArgs change) =>
+        _ = InvokeAsync(() => OnRenderScaleChanged.InvokeAsync(change));
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
-        if (_renderer is not null) await _renderer.DisposeAsync();
+        if (_renderer is null) return;
+        if (_observingRenderScale) _renderer.RenderScaleChanged -= HandleRenderScaleChanged;
+        await _renderer.DisposeAsync();
     }
 }

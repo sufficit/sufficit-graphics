@@ -16,6 +16,14 @@ internal sealed partial class NativeExecutor
     /// </summary>
     internal void Resize(int width, int height) => _outputSize = ((uint)Math.Max(1, width), (uint)Math.Max(1, height));
 
+    internal void ReportRenderScale(AppliedRenderScaleTracker tracker)
+    {
+        if (_target is not { } target) return;
+        var resized = tracker.Current is { } last &&
+            (last.CanvasWidth != target.OutputWidth || last.CanvasHeight != target.OutputHeight);
+        tracker.Report((int)target.Width, (int)target.Height, (int)target.OutputWidth, (int)target.OutputHeight, 1, resized);
+    }
+
     // Allocates the targets for a scene rendered at w x h into the output size (no-op when neither changed).
     private void RenderTargets(uint w, uint h)
     {

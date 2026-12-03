@@ -29,6 +29,10 @@ internal static partial class WorkerExports
     internal static ArraySegment<byte> AsyncPacket(int renderer) => Packets.GetValueOrDefault(renderer) ?? [];
 
     [JSExport]
+    internal static void RenderScaleChanged(int renderer, int sceneWidth, int sceneHeight, int canvasWidth, int canvasHeight, double pixelRatio, bool hostChanged) =>
+        WebGpuRenderer.Find(renderer)?.FrameCallbacks.OnRenderScaleChanged(sceneWidth, sceneHeight, canvasWidth, canvasHeight, pixelRatio, hostChanged);
+
+    [JSExport]
     internal static void Drag(int renderer, double dx, double dy) => WebGpuRenderer.Find(renderer)?.FrameCallbacks.OnDrag(dx, dy);
 
     [JSExport]

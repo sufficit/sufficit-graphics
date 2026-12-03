@@ -46,6 +46,14 @@ public sealed partial class WebGpuRenderer
             return Owner?.BuildFrame(seconds, width, height, full, canvasScale) ?? [];
         }
 
+        /// <summary>Effective dimensions of the submitted frame, reported after releasing any borrowed packet.</summary>
+        [JSInvokable]
+        public void OnRenderScaleChanged(int sceneWidth, int sceneHeight, int canvasWidth, int canvasHeight, double pixelRatio, bool hostChanged)
+        {
+            if (Owner is { _disposed: false } owner)
+                owner._appliedScale.Report(sceneWidth, sceneHeight, canvasWidth, canvasHeight, pixelRatio, hostChanged);
+        }
+
         /// <summary>Pointer drag in pixels.</summary>
         [JSInvokable]
         public void OnDrag(double dx, double dy) => Owner?.Camera.Rotate((float)dx, (float)dy);

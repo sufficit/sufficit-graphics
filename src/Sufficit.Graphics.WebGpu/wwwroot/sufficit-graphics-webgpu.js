@@ -295,6 +295,7 @@ class Executor {
     // OffscreenCanvas keeps the size it was created with (clientWidth is undefined there, and NaN failed every frame).
     const host = this.hostSize ?? (this.canvas.clientWidth === undefined ? { width: this.canvas.width, height: this.canvas.height, ratio: 1 }
       : { width: this.canvas.clientWidth, height: this.canvas.clientHeight, ratio: globalThis.devicePixelRatio || 1 });
+    this.appliedHostSize = host;
     // C# caps the pixel ratio (WebGpuViewOptions.MaxPixelRatio): phones report 2.5 or more.
     const full = Math.min(host.ratio, this.options.maxPixelRatio > 0 ? this.options.maxPixelRatio : Infinity);
     // Dynamic resolution may ask for a smaller backing store (header word 45, a fraction of the full ratio), never below
@@ -331,6 +332,19 @@ class Executor {
     this.bindGroup0 = null;
   }
 
+  // After submission, send the actual texture and canvas dimensions. Reuse the stored fields on steady frames.
+  reportRenderScale() {
+    const host = this.appliedHostSize, state = this.lastRenderScale;
+    const hostChanged = !!state && (state.host.width !== host.width || state.host.height !== host.height || state.host.ratio !== host.ratio);
+    if (state) state.host = host;
+    const sw = this.hdr.width, sh = this.hdr.height, cw = this.canvas.width, ch = this.canvas.height, ratio = this.stats.pixelRatio;
+    if (state && state.sw === sw && state.sh === sh && state.cw === cw && state.ch === ch && state.ratio === ratio) return;
+    this.lastRenderScale = { host, sw, sh, cw, ch, ratio };
+    // The frame was already submitted. A subscriber failure must not trigger a full packet resend.
+    return this.callbacks.invokeMethodAsync("OnRenderScaleChanged", sw, sh, cw, ch, ratio, hostChanged)
+      .catch((error) => { if (!this.disposed) console.error("Sufficit.Graphics: render scale callback failed.", error); });
+  }
+
   loop() {
     let last = performance.now(), frames = 0, clock = last, busy = false, pending = 0;
     const tick = async (now) => {
@@ -349,8 +363,9 @@ class Executor {
         // Object slots are sent as deltas: after a dropped packet or a new buffer, ask C# for every slot.
         const full = this.needFull === true;
         // Frames per second counts drawn frames, not animation ticks (ticks keep arriving while C# builds a packet).
+        let drawn = false;
         const draw = (packet) => {
-          if (generation === this.generation) { this.execute(packet); frames++; if (full) this.needFull = false; }
+          if (!this.disposed && generation === this.generation) { this.execute(packet); drawn = true; frames++; if (full) this.needFull = false; }
           else this.needFull = true;
         };
         // On WebAssembly a frame is two direct calls and the packet is read in place, without a copy. C# answers -1 when
@@ -368,6 +383,9 @@ class Executor {
           received = performance.now();
           if (packet && packet.byteLength) draw(bytes(packet));
         }
+        // A callback can enter .NET and grow the WASM heap. Release the packet view above before notifying.
+        const scaleChange = drawn && this.reportRenderScale();
+        if (scaleChange) await scaleChange;
         // Annotation overlay: placements for this frame's camera, asked for only while the view has annotation elements.
         const layer = annotationLayer(this.canvas);
         if (layer && generation === this.generation) {
@@ -1182,7 +1200,7 @@ export async function create(canvas, options, callbacks) {
       previous.abandon();
       executor = await start(canvas, options, callbacks);
       executor.frames = previous.frames;
-      Object.assign(executor, { hostSize, annotationTarget });
+      Object.assign(executor, { hostSize, annotationTarget, lastRenderScale: previous.lastRenderScale });
       // Pending readbacks move to the new executor (a new context configuration, so the canvas is made readable again).
       if (previous.pixelRequests) { executor.pixelRequests = previous.pixelRequests; if (executor.pixelRequests.some((r) => !r.linear)) executor.readableCanvas(); }
     },
@@ -1194,7 +1212,7 @@ export async function create(canvas, options, callbacks) {
       previous.clear();
       options.shaders = shaders;
       executor = new Executor(previous.device, previous.adapterInfo, canvas, previous.context, previous.format, options, callbacks);
-      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter, hostSize, annotationTarget,
+      Object.assign(executor, { frames: previous.frames, gpuAdapter: previous.gpuAdapter, hostSize, annotationTarget, lastRenderScale: previous.lastRenderScale,
         pixelRequests: previous.pixelRequests, canvasReadable: previous.canvasReadable });
       previous.device.sgExecutor = executor;
       globalThis.__sufficitGraphicsWebGpu = executor;

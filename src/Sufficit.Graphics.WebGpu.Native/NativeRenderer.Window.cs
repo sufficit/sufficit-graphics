@@ -65,6 +65,7 @@ public sealed partial class NativeRenderer
         Frame(width, height, seconds, () => _executor.Present(texture.CreateView(), _surfaceFormat));
         surface.Present();
         if (current.Status == SurfaceGetCurrentTextureStatus.SuccessSuboptimal) _configured = default;
+        _executor.ReportRenderScale(_appliedRenderScale);
         return true;
     }
 

@@ -47,6 +47,35 @@ Chrome (SwiftShader WebGPU) and the console on an AMD RDNA 2 GPU (RADV).
 - Load-time notes (ignored extensions, derived tangents) arrive through the same `OnDiagnostic` as `AssetInfo` or
   `UnsupportedExtension`.
 
+## Applied render scale
+
+Subscribe on an existing view to update an overlay when a submitted frame changes resolution.
+
+```razor
+<WebGpuView Scene="_scene" OnRenderScaleChanged="ScaleChanged" />
+<p>@resolution</p>
+
+@code {
+    private string resolution = "Waiting for the first frame";
+
+    private void ScaleChanged(RenderScaleChangedEventArgs change)
+    {
+        resolution = $"Scene {change.SceneWidth}×{change.SceneHeight}, output {change.CanvasWidth}×{change.CanvasHeight}";
+    }
+}
+```
+
+Scene dimensions describe the color target before upscaling. Canvas dimensions are the final output in
+physical pixels. `PixelRatio` is the effective canvas density after quality limits and dynamic scaling.
+The first notification has reason `Initial`. A host size or density change that affects the reported state
+produces `Resize`. An adjustment by the resolution controller produces `DynamicResolution`.
+Identical dimensions and density produce no further notifications.
+
+Browser and native renderers expose `RenderScaleChanged` and a nullable `AppliedRenderScale` snapshot.
+Late subscribers immediately receive the current dimensions with reason `Initial`. In a rendering worker,
+subscribe inside the worker's .NET runtime and forward events if the page needs them. The worker host
+supplies its CSS dimensions and device pixel ratio on resize. Native surfaces use a pixel ratio of one.
+
 ## Native console with OpenTelemetry
 
 ```csharp

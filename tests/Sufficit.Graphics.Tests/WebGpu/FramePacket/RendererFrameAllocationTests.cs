@@ -32,7 +32,11 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
     public async Task SteadyRendererFramesAllocateNothing()
     {
         var renderer = WebGpuRenderer.Create(new FakeExecutorChannel(), onFrame: _ => ValueTask.CompletedTask);
+        var changes = 0;
+        renderer.RenderScaleChanged += _ => changes++;
+        renderer.FrameCallbacks.OnRenderScaleChanged(640, 440, 640, 440, 1, true);
         var bytes = await BytesPerFrame(renderer, GlassDemo.Create());
+        Assert.Equal(1, changes);
         output.WriteLine($"glass demo: {bytes} bytes allocated per frame");
         Assert.Equal(0, bytes);
     }
