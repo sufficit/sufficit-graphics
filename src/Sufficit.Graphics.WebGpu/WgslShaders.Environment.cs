@@ -91,9 +91,10 @@ internal static partial class WgslShaders
     /// (upsampled when it ran at a reduced resolution), exposure, tone mapping and the exact sRGB transfer function from
     /// the HDR target.
     /// </summary>
-    internal static string Output(bool multisampled) => Common + (multisampled
+    internal static string Output(bool multisampled, int fogSteps = 32) => Common + (multisampled
         ? "@group(1) @binding(1) var sceneDepth: texture_depth_multisampled_2d;\n"
-        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics + DepthWorld + OcclusionUpsample
+        : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics.Replace("$FOG_STEPS$",
+            ValidateFogSteps(fogSteps).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) + DepthWorld + OcclusionUpsample
         // No newline in the placeholder: a Windows checkout gives raw strings CRLF line endings, and "$FRAGMENTS$\n" never
         // matched there, leaving a "$" in the WGSL ("invalid character found" on every Windows CI run of 4f2341b).
         + OutputBody.Replace("$FRAGMENTS$", OutputFragments, StringComparison.Ordinal);

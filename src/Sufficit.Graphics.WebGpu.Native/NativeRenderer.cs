@@ -17,6 +17,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     private Device _device;
     private NativeExecutor _executor;
     private readonly NativeRendererOptions _options;
+    private readonly int _fogSteps;
     private readonly DiagnosticLog _log = new();
     private FrameBuilder? _frame;
     private GpuResources? _resources;
@@ -31,6 +32,7 @@ public sealed partial class NativeRenderer : IDisposable, IRendererGauges
     private NativeRenderer(Instance instance, Adapter adapter, NativeRendererOptions options, Surface? surface)
     {
         (_instance, _adapter, _options, _surface) = (instance, adapter, options, surface);
+        _fogSteps = options.FogSteps;
         if (surface is not null) _surfaceFormat = SurfaceFormat(surface, adapter);
         var info = adapter.GetInfo();
         Adapter = string.Join(" | ", new[] { info.Vendor, info.Architecture, info.Device, info.Description, info.BackendType.ToString() }

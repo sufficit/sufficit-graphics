@@ -24,17 +24,19 @@ internal sealed class FrameRecorder
     /// <param name="adapter">The adapter name.</param>
     /// <param name="localShadowTaps">The local-shadow filter taps of its scene module (16 or 4).</param>
     /// <param name="halfPrecision">It compiled the half-precision scene module.</param>
-    internal FrameRecorder(int frames, int sampleCount, int shadowMapSize, string source, string adapter, int localShadowTaps = 16, bool halfPrecision = false)
+    /// <param name="fogSteps">Fog integration steps per ray in the output module.</param>
+    internal FrameRecorder(int frames, int sampleCount, int shadowMapSize, string source, string adapter, int localShadowTaps = 16, bool halfPrecision = false, int fogSteps = 32)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(frames, 1);
         _remaining = frames;
         _writer = new BinaryWriter(_stream, Encoding.UTF8, leaveOpen: true);
         _writer.Write(FrameCapture.Magic);
-        _writer.Write(FrameCapture.FormatVersion);
+        _writer.Write(fogSteps == 32 ? 3 : FrameCapture.FormatVersion);
         _writer.Write(sampleCount);
         _writer.Write(shadowMapSize);
         _writer.Write(WgslShaders.LocalShadowTaps(localShadowTaps));
         _writer.Write((byte)(halfPrecision ? 1 : 0));
+        if (fogSteps != 32) _writer.Write((byte)WgslShaders.ValidateFogSteps(fogSteps));
         _writer.Write(source);
         _writer.Write(adapter);
     }

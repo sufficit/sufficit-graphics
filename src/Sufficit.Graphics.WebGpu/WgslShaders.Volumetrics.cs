@@ -2,6 +2,9 @@ namespace Sufficit.Graphics.WebGpu;
 
 internal static partial class WgslShaders
 {
+    internal static int ValidateFogSteps(int steps) => steps is 8 or 16 or 32 ? steps
+        : throw new ArgumentOutOfRangeException(nameof(steps), steps, "Fog steps must be 8, 16 or 32.");
+
     // Height fog with single scattering from the directional lights and the clustered local lights: Henyey-Greenstein phase, inverse-square and cone falloff,
     // shadow-map visibility for the shadow light and the point lights with cube shadows. Returns in-scattered radiance (rgb) and transmittance (a).
     private const string Volumetrics = """
@@ -18,7 +21,7 @@ internal static partial class WgslShaders
         }
 
         fn volumetrics(origin: vec3f, rayEnd: vec3f, pixel: vec2f) -> vec4f {
-          let steps = 32;
+          let steps = $FOG_STEPS$;
           let total = distance(origin, rayEnd);
           let view = (rayEnd - origin) / max(total, 1e-4);
           let dl = total / f32(steps);

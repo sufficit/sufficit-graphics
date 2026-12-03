@@ -21,7 +21,7 @@ public sealed partial class WebGpuRenderer
         try { _adapter = (await _executor.StatsAsync()).Adapter; }
         catch (JSException) { }
         var recorder = new FrameRecorder(frames, _options.SampleCount, _options.ShadowMapSize, "browser", _adapter,
-            _options.LocalShadowTaps, _options.HalfPrecision);
+            _options.LocalShadowTaps, _options.HalfPrecision, _options.FogSteps);
         recorder.Snapshot(_resources, _uploaded.Textures, _uploaded.Materials, _uploaded.Meshes, _uploaded.Pipelines,
             _uploadedEnvironment is { } environment ? EnvironmentUpload.Prepare(environment) : null, _maxTextureDimension);
         _recorder = recorder;

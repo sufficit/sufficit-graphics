@@ -117,6 +117,7 @@ Both consumer projects subsequently shipped 1.0.123 ([deployed module verificati
 Recorded as "Limitations" or "Not done" in the checkpoint records; none is scheduled. Each one is taken up only when a
 measurement or a consumer asks for it.
 
+- [Full-resolution fog sampling](activities/202612022244-full-resolution-fog-steps.md) defaults to 32 steps. The renderer and mobile profile support explicit 16- and 8-step settings.
 - Output on mobile: the [A51 game measurement](activities/202612022012-ultima-output-on-galaxy-a51.md) isolated the fog cost. Directional scattering is evaluated once per ray. A [half-resolution fog experiment](activities/202612022220-half-resolution-fog-on-a51.md) reduced total GPU time on Mali, with localized temporal errors at higher fog density. [Selective full-resolution rays at depth edges](activities/202612022220-half-resolution-fog-on-a51.md#recomputing-the-full-ray-at-depth-discontinuities) cost more and increased the aggregate dense-fog jump count.
 - Worker: `inspector=1` is main-thread only (the scene graph stays in the worker); downloads and annotations need a
   page. See [worker hosting](activities/202612021321-worker-hosting.md) and the
@@ -166,6 +167,7 @@ Activities (completed work, with evidence, validations and delivery references):
 | [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) | C15a to C15l (R1 to R7): IBL and HDR, culling and instancing, delta packets and AOT, KHR materials, shadows, image quality, visual regression, Render Fidelity |
 | [Market evaluation](activities/202611301442-market-evaluation.md) | M1 to M14: scores, market, findings, scope decision, real-GPU numbers, live scenes, picking, synchronous frames, compressed assets, Babylon removal, pass graph, frame builder split |
 | [Telemetry, configurator, viewer gaps](activities/202611301342-telemetry-configurator-viewer-gaps.md) | C18 to C20: diagnostics, GPU timing, captures, inspector, hot reload, variants and annotations, GPU instancing, diffuse transmission |
+| [Full-resolution fog sampling](activities/202612022244-full-resolution-fog-steps.md) | Quality options, mobile GPU measurements, consecutive frames and shadowed beam test |
 | [Half-resolution fog on the Galaxy A51](activities/202612022220-half-resolution-fog-on-a51.md) | Fixed and moving camera, full GPU timing and same-frame image comparisons |
 | [Ultima output on the Galaxy A51](activities/202612022012-ultima-output-on-galaxy-a51.md) | Published game telemetry and the cost of the final pass |
 | [Mobile GPU performance](activities/202612010100-mobile-performance.md) | C21 to C26: shader specialisation, ambient occlusion, mobile profile, dynamic resolution, half precision, local lights and shadow caching |

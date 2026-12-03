@@ -2,7 +2,7 @@ namespace Sufficit.Graphics.WebGpu.Native;
 
 public sealed partial class NativeRenderer
 {
-    // The WGSL overrides in use (every module by name), or null for the built-in sources.
+    // Explicit overrides only, so recovery and replay can select the other built-in modules for their own options.
     private IReadOnlyDictionary<string, string>? _shaders;
 
     /// <summary>The scene shader shades colour and BRDF terms in half precision (<see cref="NativeRendererOptions.HalfPrecision"/> and the device has <c>shader-f16</c>).</summary>
@@ -13,7 +13,7 @@ public sealed partial class NativeRenderer
 
     /// <summary>The quality in use: device class, MSAA, shadow map size and what automatic ambient occlusion means (see <see cref="RenderQuality"/>).</summary>
     public RenderQuality Quality => RenderQualityDecision.Native(Adapter, _options.SampleCount, _options.ShadowMapSize, HalfPrecision, GpuCulling)
-        with { LocalShadowTaps = WgslShaders.LocalShadowTaps(_options.LocalShadowTaps), TerrainQuality = _options.TerrainQuality, SkyQuality = _options.SkyQuality,
+        with { FogSteps = _fogSteps, LocalShadowTaps = WgslShaders.LocalShadowTaps(_options.LocalShadowTaps), TerrainQuality = _options.TerrainQuality, SkyQuality = _options.SkyQuality,
             ShadowCascadeInterval = Math.Clamp(_options.ShadowCascadeInterval, 1, CascadeShadows.MaxInterval),
             ShadowLightStep = Math.Max(0, _options.ShadowLightStep), DynamicShadowDistance = Math.Max(0, _options.DynamicShadowDistance) };
 
@@ -28,10 +28,11 @@ public sealed partial class NativeRenderer
     /// <exception cref="ArgumentException">A name that is not a module.</exception>
     public void ReloadShaders(IReadOnlyDictionary<string, string>? sources = null)
     {
-        _shaders = sources is null || sources.Count == 0 ? null : WgslSources.Resolve(sources, _options.SampleCount, HalfPrecision, _options.LocalShadowTaps);
+        var shaders = WgslSources.Resolve(sources, _options.SampleCount, HalfPrecision, _options.LocalShadowTaps, _fogSteps);
+        _shaders = sources is { Count: > 0 } ? new Dictionary<string, string>(sources, StringComparer.Ordinal) : null;
         var transcoder = _executor.Ktx2Transcoder;
         _executor.Dispose();
-        _executor = CreateExecutor(transcoder);
+        _executor = CreateExecutor(transcoder, shaders);
         // Everything again: resources from the first id, the environment and every object slot on the next frame.
         (_configured, _uploaded, _uploadedEnvironment, _environmentUploaded) = (default, default, null, false);
         if (_resources is { } resources) Scoped(() => UploadPending(resources));

@@ -12,7 +12,7 @@ internal static class CaptureFiles
     /// <summary>A version 3 file rewritten as version 2 (C18 to C25): the same records without the shader module variant.</summary>
     internal static byte[] ToVersion2(byte[] version3)
     {
-        Assert.Equal(FrameCapture.FormatVersion, BinaryPrimitives.ReadInt32LittleEndian(version3.AsSpan(8)));
+        Assert.Equal(3, BinaryPrimitives.ReadInt32LittleEndian(version3.AsSpan(8)));
         var old = new byte[version3.Length - VariantLength];
         version3.AsSpan(0, Variant).CopyTo(old);
         version3.AsSpan(Variant + VariantLength).CopyTo(old.AsSpan(Variant));

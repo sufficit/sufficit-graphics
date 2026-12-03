@@ -86,10 +86,10 @@ public sealed partial class NativeRenderer
         return created;
     }
 
-    private NativeExecutor CreateExecutor(IKtx2Transcoder? transcoder)
+    private NativeExecutor CreateExecutor(IKtx2Transcoder? transcoder, IReadOnlyDictionary<string, string>? shaders = null)
     {
         NativeExecutor? executor = null;
-        Scoped(() => executor = new NativeExecutor(_device, _options.SampleCount, _options.ShadowMapSize, _log, _shaders ?? WgslSources.Resolve(null, _options.SampleCount, HalfPrecision, _options.LocalShadowTaps)) { Compilations = _compilations });
+        Scoped(() => executor = new NativeExecutor(_device, _options.SampleCount, _options.ShadowMapSize, _log, shaders ?? WgslSources.Resolve(_shaders, _options.SampleCount, HalfPrecision, _options.LocalShadowTaps, _fogSteps)) { Compilations = _compilations });
         executor!.Ktx2Transcoder = transcoder;
         _maxTextureDimension = (int)WebGPUMarshal.GetHandle(_device).GetLimits().MaxTextureDimension2D;
         executor.Labels = _options.Labels;

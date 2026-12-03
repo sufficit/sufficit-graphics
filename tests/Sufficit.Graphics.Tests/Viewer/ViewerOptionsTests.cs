@@ -25,7 +25,7 @@ public sealed class ViewerOptionsTests
     {
         var options = new WebGpuViewOptions();
         ViewerOptions.Apply(options, ViewerOptions.ParseQuery(
-            "http://x/?dynres=0&dpr=1&skyq=low&terrainq=medium&device=mobile&msaa=1&labels=1&budget=64&gputiming=0&cascadeinterval=3&taps=4"));
+            "http://x/?dynres=0&dpr=1&skyq=low&terrainq=medium&device=mobile&msaa=1&labels=1&budget=64&gputiming=0&cascadeinterval=3&taps=4&fogsteps=16"));
         Assert.Null(options.DynamicResolution);
         Assert.Null(options.Mobile!.DynamicResolution);
         Assert.Equal(1, options.MaxPixelRatio);
@@ -38,6 +38,7 @@ public sealed class ViewerOptionsTests
         Assert.Equal(1, options.Mobile.SampleCount);
         Assert.Equal(3, options.Mobile.ShadowCascadeInterval);
         Assert.Equal(4, options.Mobile.LocalShadowTaps);
+        Assert.Equal(16, RenderQualityDecision.Decide(options, "arm | bifrost", []).FogSteps);
         Assert.True(options.Labels);
         Assert.False(options.GpuTiming);
         Assert.Equal(64L * 1048576, options.MemoryBudget);
@@ -56,7 +57,7 @@ public sealed class ViewerOptionsTests
 
     [Theory]
     [InlineData("demo=forest&count=100")]
-    [InlineData("dynres=24&minscale=0.4&minratio=1.5&skyq=medium")]
+    [InlineData("dynres=24&minscale=0.4&minratio=1.5&skyq=medium&fogsteps=8")]
     [InlineData("preset=fidelity")]
     [InlineData("shadowsize=1024&sshadows=1&pshadows=0&maxlights=4&dynshadow=20&lightstep=0.2")]
     public void ThePageAndTheWorkerDecideTheSameQuality(string query)

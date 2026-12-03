@@ -11,9 +11,9 @@ namespace Sufficit.Graphics.WebGpu;
 /// desktop, and replay it headless with <c>NativeRenderer.Replay</c> or <c>sufficit-graphics replay file.sgcap out.png</c>.
 /// </summary>
 /// <remarks>
-/// <para>Format version 3, little-endian. Header: the 8 bytes <c>SGCAP\0\r\n</c>, int32 version, int32 sample count,
+/// <para>Format versions 3 and 4, little-endian. Header: the 8 bytes <c>SGCAP\0\r\n</c>, int32 version, int32 sample count,
 /// int32 shadow map size, int32 local-shadow filter taps (16 or 4) and a byte for the half-precision scene module (1) or
-/// not (0) (both new in version 3: the shader module variant the recording renderer decided at creation), then the source (<c>browser</c> or <c>native</c>) and the adapter as length-prefixed UTF-8
+/// not (0) (both new in version 3: the shader module variant the recording renderer decided at creation), then a byte for fog integration steps in version 4 only, then the source (<c>browser</c> or <c>native</c>) and the adapter as length-prefixed UTF-8
 /// strings (.NET <c>BinaryWriter</c>: a 7-bit encoded length). Records follow, each a command byte and its fields in
 /// the order of the executor call: 1 texture (id, data, MIME, sRGB, wrap S, wrap T, nearest, decode width and height), 2
 /// material (id, uniform, texture ids), 3 mesh (id, stream count and streams, indices, index count), 4 morph deltas, 5
@@ -22,6 +22,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// LUT), 9 clear environment, 10 frame (width, height, full, packet), 11 texture update (id, texels, MIME, width, height;
 /// C34: a raw image edited in place; a raw texture's MIME names its GPU format, see <c>RawTexels</c>), and 0 ends the file. Byte arrays and arrays of
 /// int32 or float are an int32 count followed by the items.</para>
+/// <para>Captures using 32 fog steps keep the version 3 layout. Versions 2 and 3 always replay with 32 fog steps.</para>
 /// <para>Version 2 files (C18 to C25) are still read: they have no taps or precision fields and mean the modules every
 /// version-2 recorder used unless it ran the mobile profile or half precision, 16 taps and full precision.</para>
 /// <para>The packet keeps its own self-describing layout (<c>FrameBuilder.Build</c>), so a capture replays on the executor
@@ -29,8 +30,8 @@ namespace Sufficit.Graphics.WebGpu;
 /// </remarks>
 public sealed partial class FrameCapture
 {
-    /// <summary>The format version this library writes and reads.</summary>
-    public const int FormatVersion = 3;
+    /// <summary>The latest supported format version. Default 32-step fog captures remain readable by version 3 readers.</summary>
+    public const int FormatVersion = 4;
 
     /// <summary>The oldest format version this library still reads (2: no shader module variant; 16 taps, full precision).</summary>
     public const int MinFormatVersion = 2;
@@ -43,11 +44,11 @@ public sealed partial class FrameCapture
     private readonly byte[] _data;
     private readonly int _records;
 
-    private FrameCapture(byte[] data, int records, int version, int sampleCount, int shadowMapSize, int localShadowTaps, bool halfPrecision,
+    private FrameCapture(byte[] data, int records, int version, int sampleCount, int shadowMapSize, int localShadowTaps, bool halfPrecision, int fogSteps,
         string source, string adapter)
     {
         (_data, _records, Version, SampleCount, ShadowMapSize, Source, Adapter) = (data, records, version, sampleCount, shadowMapSize, source, adapter);
-        (LocalShadowTaps, HalfPrecision) = (localShadowTaps, halfPrecision);
+        (LocalShadowTaps, HalfPrecision, FogSteps) = (localShadowTaps, halfPrecision, fogSteps);
     }
 
     /// <summary>The format version of the file (<see cref="MinFormatVersion"/> to <see cref="FormatVersion"/>).</summary>
@@ -64,6 +65,9 @@ public sealed partial class FrameCapture
     /// mobile local-shadow profile); a replay compiles the same module. 16 for version 2 files.
     /// </summary>
     public int LocalShadowTaps { get; }
+
+    /// <summary>Full-resolution volumetric fog integration steps per ray. Versions 2 and 3 used 32 steps.</summary>
+    public int FogSteps { get; }
 
     /// <summary>
     /// The recording renderer used the half-precision scene module (<c>shader-f16</c>); a replay compiles it too when its
@@ -102,8 +106,10 @@ public sealed partial class FrameCapture
             // Version 2 recorded no module variant: its recorders' default modules, 16 taps in full precision.
             var (taps, half) = version >= 3 ? (reader.ReadInt32(), reader.ReadByte() switch { 0 => false, 1 => true, var b => throw new InvalidDataException($"Bad half-precision flag {b}.") }) : (16, false);
             if (taps is not (4 or 16)) throw new InvalidDataException($"Bad local-shadow tap count {taps}.");
+            var fogSteps = version >= 4 ? reader.ReadByte() : 32;
+            if (fogSteps is not (8 or 16 or 32)) throw new InvalidDataException($"Bad fog step count {fogSteps}.");
             var (source, adapter) = (reader.ReadString(), reader.ReadString());
-            var capture = new FrameCapture(data, (int)reader.BaseStream.Position, version, sampleCount, shadowMapSize, taps, half, source, adapter);
+            var capture = new FrameCapture(data, (int)reader.BaseStream.Position, version, sampleCount, shadowMapSize, taps, half, fogSteps, source, adapter);
             capture.Check();
             return capture;
         }
@@ -121,5 +127,5 @@ public sealed partial class FrameCapture
 
     /// <inheritdoc />
     public override string ToString() => FormattableString.Invariant(
-        $"{Frames} frame{(Frames == 1 ? "" : "s")} at {LastFrameSize.Width}×{LastFrameSize.Height} from {Source} ({Adapter}), {Length / 1024.0:0} KiB, MSAA {SampleCount}, PCF {LocalShadowTaps}, {(HalfPrecision ? "f16" : "f32")}{(Version < FormatVersion ? $", version {Version}" : "")}");
+        $"{Frames} frame{(Frames == 1 ? "" : "s")} at {LastFrameSize.Width}×{LastFrameSize.Height} from {Source} ({Adapter}), {Length / 1024.0:0} KiB, MSAA {SampleCount}, PCF {LocalShadowTaps}, {(HalfPrecision ? "f16" : "f32")}{(FogSteps != 32 ? $", fog {FogSteps} steps" : "")}{(Version < FormatVersion ? $", version {Version}" : "")}");
 }

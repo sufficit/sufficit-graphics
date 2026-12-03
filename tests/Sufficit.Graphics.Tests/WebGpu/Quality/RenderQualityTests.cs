@@ -148,4 +148,28 @@ public class RenderQualityTests
         Assert.Equal(["indirect-first-instance"], asked.RootElement.GetProperty("features").EnumerateArray().Select(e => e.GetString()));
         Assert.Contains("@compute", asked.RootElement.GetProperty("shaders").GetProperty("cull").GetString(), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(1, 32, null, 32)]
+    [InlineData(1, 16, null, 16)]
+    [InlineData(4, 32, 8, 8)]
+    public void FogStepsReachTheWorkerOutputModule(int samples, int steps, int? mobileSteps, int expected)
+    {
+        var options = new WebGpuViewOptions { FogSteps = steps, Mobile = new MobileQuality { SampleCount = samples, FogSteps = mobileSteps } };
+        var quality = RenderQualityDecision.Decide(options, "arm bifrost", null);
+        Assert.Equal(expected, quality.FogSteps);
+        using var json = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(RenderQualityDecision.Apply(options, quality), 1));
+        var source = json.RootElement.GetProperty("shaders").GetProperty("output").GetString();
+        var reference = WgslSources.Get("output", samples).Replace("let steps = 32;", $"let steps = {expected};", StringComparison.Ordinal);
+        Assert.Equal(reference, source);
+        Assert.Contains($"let steps = {expected};", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FogStepCountIsValidatedOnAssignment()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WebGpuViewOptions { FogSteps = 0 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MobileQuality { FogSteps = 12 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Sufficit.Graphics.WebGpu.Native.NativeRendererOptions { FogSteps = 24 });
+    }
 }

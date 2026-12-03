@@ -79,6 +79,7 @@ public class FrameCaptureTests
         var capture = FrameCapture.Read(bytes);
         Assert.Equal((3, 4, 1024, 4, true, "browser", "arm bifrost", 1), (capture.Version, capture.SampleCount, capture.ShadowMapSize,
             capture.LocalShadowTaps, capture.HalfPrecision, capture.Source, capture.Adapter, capture.Frames));
+        Assert.Equal(32, capture.FogSteps);
         Assert.Contains("PCF 4, f16", capture.ToString(), StringComparison.Ordinal);
 
         // The defaults: 16 taps, full precision; any other tap count is written as one of the two filters.
@@ -109,6 +110,7 @@ public class FrameCaptureTests
         // Version 2 recorded no module variant: 16 taps in full precision, what its recorders compiled by default.
         Assert.Equal((2, 4, 1024, 16, false, "browser", "arm bifrost"), (capture.Version, capture.SampleCount, capture.ShadowMapSize,
             capture.LocalShadowTaps, capture.HalfPrecision, capture.Source, capture.Adapter));
+        Assert.Equal(32, capture.FogSteps);
         Assert.Contains("version 2", capture.ToString(), StringComparison.Ordinal);
         var target = new RecordingCaptureTarget();
         capture.Replay(target);
@@ -118,7 +120,7 @@ public class FrameCaptureTests
         // Older versions are rejected.
         var older = (byte[])old.Clone();
         older[8] = 1;
-        Assert.Contains("versions 2 to 3", Assert.Throws<InvalidDataException>(() => FrameCapture.Read(older)).Message);
+        Assert.Contains("versions 2 to 4", Assert.Throws<InvalidDataException>(() => FrameCapture.Read(older)).Message);
     }
 
     [Fact]

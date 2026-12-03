@@ -57,4 +57,31 @@ public class NativeFogLightTests(ITestOutputHelper output)
         Assert.True(perStep.Compare(renderer.Render(192, 128)).MeanDifference > 1);
         Assert.Empty(NativeGpu.Problems(renderer));
     }
+
+    [SkippableTheory]
+    [InlineData(8, 1)]
+    [InlineData(16, 4)]
+    public async Task LowerFogStepCaptureReplaysItsOwnOutputShader(int steps, int samples)
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions { FogSteps = steps, SampleCount = samples, ShadowMapSize = 256 });
+        var scene = TestScenes.Forest(16);
+        scene.Weather.FogDensity = .08f;
+        renderer.Load(scene);
+        (renderer.Camera.Radius, renderer.Camera.Beta) = (14, 1.3f);
+        var recording = renderer.CaptureAsync();
+        var reference = renderer.Render(96, 96);
+        var capture = await recording;
+        Assert.Equal(steps, capture.FogSteps);
+        Assert.Equal(4, capture.Version);
+
+        using var replay = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
+        replay.ReloadShaders(new Dictionary<string, string> { ["bloom"] = WgslSources.Get("bloom") });
+        Assert.Equal(reference.Rgba, replay.Replay(capture).Rgba);
+
+        // Same packet, camera and lights with the original full-resolution 32-step integration.
+        replay.ReloadShaders(new Dictionary<string, string> { ["output"] = WgslSources.Get("output", samples) });
+        Assert.NotEqual(reference.Rgba, replay.Replay(capture).Rgba);
+        Assert.Empty(NativeGpu.Problems(renderer));
+        Assert.Empty(NativeGpu.Problems(replay));
+    }
 }

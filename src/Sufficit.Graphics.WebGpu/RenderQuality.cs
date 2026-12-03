@@ -31,6 +31,9 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
     /// <summary>Percentage-closer filter taps of spot and point-light shadow lookups: 16 (desktop) or 4.</summary>
     public int LocalShadowTaps { get; init; } = 16;
 
+    /// <summary>Full-resolution volumetric fog integration steps per ray in the output module.</summary>
+    public int FogSteps { get; init; } = 32;
+
     /// <summary>
     /// The most point and spot lights shaded per pixel (per light cluster), the most significant kept, whatever
     /// <see cref="SceneLighting.MaxLightsPerPixel"/> asks (0: no limit, the desktop).
@@ -87,6 +90,7 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
         + (LimitsLocalShadows ? $", local shadows {MaxSpotShadows} spot{Size(MaxSpotShadowMapSize)} {MaxPointShadows} point{Size(MaxPointShadowMapSize)} PCF {LocalShadowTaps}" : "")
         + (MaxLightsPerPixel > 0 ? $", {MaxLightsPerPixel} lights per pixel" : "")
         + (GpuCulling ? ", GPU culling" : "")
+        + (FogSteps != 32 ? $", fog {FogSteps} steps" : "")
         + (ShadowCascadeInterval > 1 ? $", far cascades every {ShadowCascadeInterval} frames" : "")
         + (DynamicShadowDistance > 0 ? FormattableString.Invariant($", animated casters within {DynamicShadowDistance:0.#} m") : "")
         + (TerrainQuality != TerrainQuality.High ? $", terrain {TerrainQuality.ToString().ToLowerInvariant()}" : "")

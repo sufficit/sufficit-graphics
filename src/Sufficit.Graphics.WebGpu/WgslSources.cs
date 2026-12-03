@@ -34,11 +34,15 @@ public static class WgslSources
     /// take <paramref name="localShadowTaps"/> filter taps (16 or 4; see <see cref="MobileQuality.LocalShadowTaps"/>).
     /// </summary>
     /// <exception cref="ArgumentException">Not one of <see cref="Names"/>.</exception>
-    public static string Get(string name, int sampleCount, bool halfPrecision, int localShadowTaps) => name switch
+    public static string Get(string name, int sampleCount, bool halfPrecision, int localShadowTaps) =>
+        Get(name, sampleCount, halfPrecision, localShadowTaps, 32);
+
+    /// <summary>The built-in module with the selected sample count, scene precision, local-shadow filter and fog ray step count.</summary>
+    public static string Get(string name, int sampleCount, bool halfPrecision, int localShadowTaps, int fogSteps) => name switch
     {
         "scene" => WgslShaders.SceneWith(localShadowTaps, halfPrecision),
         "mipmap" => WgslShaders.Mipmap,
-        "output" => WgslShaders.Output(sampleCount > 1),
+        "output" => WgslShaders.Output(sampleCount > 1, fogSteps),
         "equirect" => WgslShaders.Equirect,
         "prefilter" => WgslShaders.Prefilter,
         "water" => WgslShaders.Water(sampleCount > 1),
@@ -81,13 +85,13 @@ public static class WgslSources
 
     /// <summary>Every module: the overrides where given, the built-in source otherwise.</summary>
     internal static Dictionary<string, string> Resolve(IReadOnlyDictionary<string, string>? overrides, int sampleCount, bool halfPrecision = false,
-        int localShadowTaps = 16)
+        int localShadowTaps = 16, int fogSteps = 32)
     {
         if (overrides is not null)
             foreach (var name in overrides.Keys)
                 if (!Names.Contains(name)) throw new ArgumentException($"Unknown WGSL module '{name}'; the names are {string.Join(", ", Names)}.", nameof(overrides));
         var sources = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var name in Names) sources[name] = overrides?.GetValueOrDefault(name) ?? Get(name, sampleCount, halfPrecision, localShadowTaps);
+        foreach (var name in Names) sources[name] = overrides?.GetValueOrDefault(name) ?? Get(name, sampleCount, halfPrecision, localShadowTaps, fogSteps);
         return sources;
     }
 }

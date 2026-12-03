@@ -42,6 +42,10 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   elsewhere), `Background`. Transmissive materials cast coloured shadows
   (`TransmissiveShadows`, `TransmissiveShadowMapSize`). `MaxLightsPerPixel` caps the point and spot lights shaded per pixel
   (each light cluster keeps the most significant, ranked in C# by `LightClusters.Significance`; 0, the default, is no limit).
+- **Fog sampling.** At renderer creation, set `WebGpuViewOptions.FogSteps` or `NativeRendererOptions.FogSteps`
+  to 32 (default), 16 or 8. To opt in only on mobile, set `options.Mobile!.FogSteps = 16`. The viewer accepts
+  `fogsteps=16` on both hosts. Fewer samples preserve the output resolution but can miss thin light shafts and
+  shadow detail. Compare against 32 steps in the target scene and check the effective `RenderQuality.FogSteps`.
 - **Shadow map caching (C25).** A shadow layer (cascade, spot slot, point face) is drawn again only when its light projection
   or one of its casters changed (object entry, visibility, mesh or material, skinned or morphed pose, wind); a structure or
   material change, a full packet and a reallocated array redraw everything. A still scene draws its maps once. Read
@@ -370,7 +374,8 @@ Work from the outside in.
    file.sgcap out.png [--compare golden.png]`, so the frame becomes a GPU test on lavapipe. Format version 3 (C26) also
    records the shader module variant decided at creation (`FrameCapture.LocalShadowTaps`, `HalfPrecision`, besides
    `SampleCount`), and the replay compiles the same modules (f16 only on a device with `shader-f16`, else a warning);
-   version 2 files still load as 16 taps, f32. A new creation-time WGSL choice must be added to the header too. A renderer only holds a
+   version 2 files still load as 16 taps, f32. Files with 8 or 16 fog steps use version 4 and record
+   `FrameCapture.FogSteps`. The default still writes version 3, and versions 2 and 3 replay with 32 fog steps. A new creation-time WGSL choice must be added to the header too. A renderer only holds a
    recorder while a capture is pending. A capture belongs to one library version (the packet layout is not frozen).
 7. **Iterate on WGSL without restarting.** `WgslSources` names the modules (`scene`, `mipmap`, `output`, `equirect`,
    `prefilter`, `water`, `rain`, `bloom`), `Get`s the built-in source, `Export`s them as `<name>.wgsl` files and `Read`s a

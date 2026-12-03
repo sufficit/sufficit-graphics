@@ -90,7 +90,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             // And the shadow map formats: 16-bit cascades, 32-bit float for spot and point lights, rgba8 transmissive tint.
             ShadowFormats = new { Cascade = FrameBuilder.CascadeShadowFormat, Local = FrameBuilder.LocalShadowFormat, Tint = FrameBuilder.TintShadowFormat },
             // Every WGSL module by name (scene, mipmap, output, equirect, prefilter, water, rain, bloom); ReloadShadersAsync replaces them.
-            Shaders = WgslSources.Resolve(null, options.SampleCount, options.HalfPrecision, options.LocalShadowTaps)
+            Shaders = WgslSources.Resolve(null, options.SampleCount, options.HalfPrecision, options.LocalShadowTaps, options.FogSteps)
         }, callbacks);
         var executor = new BlazorExecutorChannel(module, handle);
         return new WebGpuRenderer(executor, callbacks, options, id, quality) { _maxTextureDimension = await executor.MaxTextureDimensionAsync() };

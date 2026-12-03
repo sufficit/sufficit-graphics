@@ -5,6 +5,8 @@ public sealed class NativeRendererOptions
 {
     /// <summary>MSAA sample count (1 or 4).</summary>
     public int SampleCount { get; set; } = 4;
+    /// <summary>Full-resolution volumetric fog integration steps per ray. Choose 8, 16 or 32 (default). Fixed at renderer creation.</summary>
+    public int FogSteps { get; set => field = WgslShaders.ValidateFogSteps(value); } = 32;
     /// <summary>Add a ground plane under the content.</summary>
     public bool Ground { get; set; } = true;
     /// <summary>Shadow map resolution in texels (fixed for the renderer's lifetime).</summary>
