@@ -2,11 +2,16 @@
 // Usage: evaluate the generated script, then await installFogGrid(globalThis.__sufficitGraphicsWebGpu).
 // Last modified: 2026-12-03
 globalThis.installFogGrid = async function installFogGrid(executor, options = {}) {
-  const { densityMultiplier = 1, tile = 8, slices = 64, far = 150, shadowStudy = false, gridSubsteps = 1 } = options;
+  const { densityMultiplier = 1, tile = 8, slices = 64, far = 150, shadowStudy = false, gridSubsteps = 1, radialBand } = options;
   if (![1, 4, 8, 16].includes(gridSubsteps)) throw new Error("Expected 1, 4, 8 or 16 radial samples per grid slice.");
   if (!Number.isInteger(tile) || tile < 1 || !Number.isInteger(slices) || slices < 1 ||
       !Number.isFinite(far) || far <= 0 || !Number.isFinite(densityMultiplier) || densityMultiplier <= 0) {
     throw new Error("Expected positive fog grid dimensions, range and density multiplier.");
+  }
+
+  if (radialBand !== undefined && (!Array.isArray(radialBand) || radialBand.length !== 2 ||
+      !radialBand.every(Number.isFinite) || !(0 < radialBand[0] && radialBand[0] < radialBand[1] && radialBand[1] < far))) {
+    throw new Error("Expected radialBand to contain two increasing distances between zero and far.");
   }
 
   const device = executor.device;
@@ -27,7 +32,10 @@ globalThis.installFogGrid = async function installFogGrid(executor, options = {}
 
     async function buildMode(modeName, fogLocalShadows = true, fogLocalIntensity = 1) {
       const constants = { densityMultiplier, fogLocalIntensity, fogLocalShadows: Number(fogLocalShadows) };
-      if (name === "grid") constants.gridFar = far;
+      if (name === "grid") {
+        constants.gridFar = far;
+        if (radialBand) [constants.gridBandNear, constants.gridBandFar] = radialBand;
+      }
       const createOutput = scaled => device.createRenderPipelineAsync({
         layout: "auto",
         vertex: { module, entryPoint: scaled ? "vsOutputScaled" : "vsOutput" },

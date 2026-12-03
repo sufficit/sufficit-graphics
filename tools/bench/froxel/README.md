@@ -23,7 +23,7 @@ The probe switches output paths synchronously, preserving the scene, frame packe
 camera and postprocessing. The two reference modes march the current output shader's rays.
 Grid mode computes one ray per screen tile, integrates front to back and stores cumulative RGB
 in-scattering and transmittance in an RGBA16F 3D texture. The first plane is clear air at the camera;
-the remaining planes sit at quadratic radial distances up to `far` metres. The output samples that
+the remaining planes use quadratic radial spacing by default, up to `far` metres. The output samples that
 volume with trilinear filtering at the visible surface depth. Geometry beyond the volume uses the
 32-step reference. Sky rays end at 150 metres in the renderer. Each frame rebuilds the grid; there
 is no history. The compute and composite passes both contribute to the existing output timing category.
@@ -51,3 +51,15 @@ between settings after disposing the previous instance.
 
 The [camera-orbit A/B results](../../../docs/activities/202612031145-fog-shadow-isolation.md) include
 condition-matched references, per-transition counts and the comparison of radial sampling densities.
+
+
+Set `radialBand: [6, 16]` to investigate a dense band at those distances from the camera along
+each view ray. The mapping is piecewise linear: the first eighth of the depth coordinate spans
+the distance to the band, the next five eighths span the band, and the last quarter reaches `far`.
+At 128 slices and `far: 150`, this gives 16 intervals of 0.375 metres, 80 of 0.125 metres and
+32 of 4.1875 metres. The interval count, texture allocation and number of lighting evaluations
+per column stay constant. Composition applies the inverse mapping before sampling the volume.
+These distances are fixed relative to the camera. Moving a light or changing the camera's
+distance to it can put the beam outside the dense band.
+
+See the [radial spacing experiment](../../../docs/activities/202612031214-fog-radial-spacing.md) for the tested band and camera path.
