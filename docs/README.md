@@ -21,6 +21,7 @@ Renderer and fidelity
 
 - [Khronos generator refresh for contributor review](activities/202612022018-khronos-generator-refresh.md)
 - [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) (C15a to C15l, R1 to R7)
+- [Selective full-resolution fog for narrow spotlights](activities/202612031236-hybrid-spot-fog.md)
 - [Concentrating fog depth slices around a spotlight](activities/202612031214-fog-radial-spacing.md)
 - [Isolating brightness jumps during a camera orbit](activities/202612031145-fog-shadow-isolation.md)
 - [Froxel fog prototype on the Galaxy A51](activities/202612022323-froxel-fog-on-a51.md)

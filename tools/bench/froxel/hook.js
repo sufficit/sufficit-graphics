@@ -2,7 +2,7 @@
 // Usage: evaluate the generated script, then await installFogGrid(globalThis.__sufficitGraphicsWebGpu).
 // Last modified: 2026-12-03
 globalThis.installFogGrid = async function installFogGrid(executor, options = {}) {
-  const { densityMultiplier = 1, tile = 8, slices = 64, far = 150, shadowStudy = false, gridSubsteps = 1, radialBand } = options;
+  const { densityMultiplier = 1, tile = 8, slices = 64, far = 150, shadowStudy = false, hybridStudy = false, gridSubsteps = 1, radialBand } = options;
   if (![1, 4, 8, 16].includes(gridSubsteps)) throw new Error("Expected 1, 4, 8 or 16 radial samples per grid slice.");
   if (!Number.isInteger(tile) || tile < 1 || !Number.isInteger(slices) || slices < 1 ||
       !Number.isFinite(far) || far <= 0 || !Number.isFinite(densityMultiplier) || densityMultiplier <= 0) {
@@ -25,6 +25,12 @@ globalThis.installFogGrid = async function installFogGrid(executor, options = {}
     if (errors.length) throw new Error(name + ": " + errors.map(message => message.lineNum + ": " + message.message).join("\n"));
 
     await buildMode(name);
+    if (name === "grid" && hybridStudy) {
+      await buildMode("hybrid");
+      await buildMode("hybrid-mask");
+      await buildMode("hybrid-guard");
+      await buildMode("hybrid-guard-mask");
+    }
     if (shadowStudy) {
       await buildMode(name + "-unshadowed", false);
       await buildMode(name + "-nobeam", true, 0);
@@ -36,10 +42,14 @@ globalThis.installFogGrid = async function installFogGrid(executor, options = {}
         constants.gridFar = far;
         if (radialBand) [constants.gridBandNear, constants.gridBandFar] = radialBand;
       }
+      const fragmentConstants = name === "grid" ? {
+        ...constants, hybridSpots: Number(modeName.startsWith("hybrid")),
+        hybridGuard: Number(modeName.startsWith("hybrid-guard")), hybridMask: Number(modeName.endsWith("-mask"))
+      } : constants;
       const createOutput = scaled => device.createRenderPipelineAsync({
         layout: "auto",
         vertex: { module, entryPoint: scaled ? "vsOutputScaled" : "vsOutput" },
-        fragment: { module, entryPoint: scaled ? "fsOutputScaled" : "fsOutput", constants, targets: [{ format: executor.format }] }
+        fragment: { module, entryPoint: scaled ? "fsOutputScaled" : "fsOutput", constants: fragmentConstants, targets: [{ format: executor.format }] }
       });
       const [normal, scaled] = await Promise.all([createOutput(false), createOutput(true)]);
       const compute = name === "grid" ? await device.createComputePipelineAsync({

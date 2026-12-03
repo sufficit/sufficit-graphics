@@ -168,6 +168,7 @@ Activities (completed work, with evidence, validations and delivery references):
 | [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) | C15a to C15l (R1 to R7): IBL and HDR, culling and instancing, delta packets and AOT, KHR materials, shadows, image quality, visual regression, Render Fidelity |
 | [Market evaluation](activities/202611301442-market-evaluation.md) | M1 to M14: scores, market, findings, scope decision, real-GPU numbers, live scenes, picking, synchronous frames, compressed assets, Babylon removal, pass graph, frame builder split |
 | [Telemetry, configurator, viewer gaps](activities/202611301342-telemetry-configurator-viewer-gaps.md) | C18 to C20: diagnostics, GPU timing, captures, inspector, hot reload, variants and annotations, GPU instancing, diffuse transmission |
+| [Selective fog sampling for spotlights](activities/202612031236-hybrid-spot-fog.md) | Full-resolution beam sampling over a coarse fog volume |
 | [Radial spacing around a spotlight](activities/202612031214-fog-radial-spacing.md) | Depth plane placement and camera-orbit quality |
 | [Isolating fog shadow instability](activities/202612031145-fog-shadow-isolation.md) | Controlled desktop orbit with shadow visibility, radial integration and tile-size comparisons |
 | [Froxel fog on the Galaxy A51](activities/202612022323-froxel-fog-on-a51.md) | Mobile GPU timing and shadowed-beam quality of a benchmark-only fog volume |

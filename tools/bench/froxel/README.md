@@ -63,3 +63,25 @@ These distances are fixed relative to the camera. Moving a light or changing the
 distance to it can put the beam outside the dense band.
 
 See the [radial spacing experiment](../../../docs/activities/202612031214-fog-radial-spacing.md) for the tested band and camera path.
+
+Set `hybridStudy: true` to add `hybrid` and `hybrid-mask`. The hybrid builds the same
+grid as `grid`. For each fogged pixel, it scans the frame's packed local lights and switches
+to the shadowed 32-step integrator if the visible ray segment intersects a spotlight with an
+outer half-angle of at most 20 degrees. The test uses the spotlight's position, world-space
+axis and cone cosine. It clips a finite light at its range along the axis. This conservatively
+includes a small region beyond the light's spherical attenuation cutoff at the cone rim.
+Unbounded spots use the forward cone. Both modes also select the 32-step integrator for
+geometry beyond the grid. On a foggy frame, `hybrid-mask` emits white for these selected
+pixels and black for grid samples. Capture it separately from GPU timing runs.
+
+The `hybrid-guard` variant also selects rays near the cone, where trilinear filtering
+can pick up light from an adjacent column. It measures the angular footprint of a tile
+from the frame's projection and volume dimensions and expands the cone by that footprint
+at the farthest relevant distance. For bounded lights this distance is capped by the
+camera-to-light distance plus the length from the cone tip to its outer rim. This
+conservative world-space bound may select more pixels than a one-tile dilation of the
+projected silhouette. Use `hybrid-guard-mask` to measure the actual fallback coverage.
+
+The [selective spotlight experiment](../../../docs/activities/202612031236-hybrid-spot-fog.md)
+compares both selection masks against independent pixel captures and measures the guarded
+variant on the Galaxy A51 with and without a visible beam.
