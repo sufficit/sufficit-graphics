@@ -62,3 +62,44 @@ tab. It did not alter the game, its deployment or the Graphics packages.
 On production code at 91acffd, Debug and Release each passed 1,329 unit tests and 76 required GPU tests.
 The 166 focused packet, allocation and category checks, 42 sample checks and all 18 visual scenarios in each
 browser host passed. The optional RenderDoc capture was skipped. The A51 exercised the prototype separately.
+
+
+## Consecutive-frame follow-up
+
+The same Galaxy A51, deployed game revision and world instant were used for six sequences.
+Each sequence compared the full- and half-resolution outputs of 16 consecutive rendered frames.
+The harness verified the output frame indices and the dimensions of every pair. The prepared camera
+conditions used zero, two or seven horizontal CSS pixels of drag input per rendered frame.
+The second run multiplied the fog extinction coefficient by four in both shaders, keeping the lighting,
+depth and full-resolution output shared within each pair. This is a shader stress test, not a weather preset.
+
+A stable reference pixel changed by at most one level in every RGB channel between adjacent frames.
+An extra jump is a stable reference pixel whose half-resolution result changed by more than eight levels
+in any RGB channel. Counts are pixel transitions, so one location can contribute in multiple frames.
+The spatial p99 column reports the largest same-frame 99th percentile among the 16 pairs.
+
+| Density | Drag (CSS px/frame) | Stable pixel transitions | Extra jumps (>8) | Largest change on a stable pixel | Spatial p99 |
+|---|---:|---:|---:|---:|---:|
+| 1× | 0 | 18,488,420 | 0 | 7 | 5 |
+| 1× | 2 | 9,567,457 | 1 | 9 | 5 |
+| 1× | 7 | 3,281,212 | 0 | 5 | 1 |
+| 4× | 0 | 19,041,458 | 55 | 14 | 12 |
+| 4× | 2 | 7,526,387 | 180 | 25 | 14 |
+| 4× | 7 | 3,585,731 | 144 | 15 | 3 |
+
+At normal density there was one extra jump across the three sequences. At fourfold density, 237 of the 379
+extra jumps occurred on reference edges (at least 12 levels of contrast to the adjacent pixel on the left
+or above). In the denser slow pan, a reference-stable pixel changed by up to 25 levels. In the faster pan,
+the largest same-frame difference reached 75 levels. Most pixels followed the reference closely, with localized
+deviations concentrated along high-contrast edges. The camera orientations and visible content progressed through each run, so the
+table does not isolate drag speed as the cause of the differences.
+
+Keep this implementation experimental. A focused next comparison would retain half-resolution fog on smooth
+surfaces and evaluate the original ray at pixels where the half-resolution neighbors cannot represent the
+full-resolution depth. Compare edge jumps, worst spatial error, and the extra GPU time on these same camera paths.
+Six short instrumented sequences on one phone quantify image changes; they do not measure perceived flicker at
+interactive frame rates. This follow-up used the same production code as the previous checkpoint.
+
+The follow-up validation on 5507208 passed 1,329 unit and 76 GPU tests in each of Debug and Release,
+166 focused checks, 42 sample tests, and all 18 visual scenarios in each browser host. The optional
+RenderDoc capture was skipped. The device stay-on setting returned to zero and the CDP forward was removed.

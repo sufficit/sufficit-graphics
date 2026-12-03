@@ -117,7 +117,7 @@ Both consumer projects subsequently shipped 1.0.123 ([deployed module verificati
 Recorded as "Limitations" or "Not done" in the checkpoint records; none is scheduled. Each one is taken up only when a
 measurement or a consumer asks for it.
 
-- Output on mobile: the [A51 game measurement](activities/202612022012-ultima-output-on-galaxy-a51.md) isolated the fog cost. Directional scattering is evaluated once per ray. A [half-resolution fog experiment](activities/202612022220-half-resolution-fog-on-a51.md) measured the speed and image-quality trade-off on Mali.
+- Output on mobile: the [A51 game measurement](activities/202612022012-ultima-output-on-galaxy-a51.md) isolated the fog cost. Directional scattering is evaluated once per ray. A [half-resolution fog experiment](activities/202612022220-half-resolution-fog-on-a51.md) reduced total GPU time on Mali, with localized temporal errors at higher fog density ([consecutive-frame measurements](activities/202612022220-half-resolution-fog-on-a51.md#consecutive-frame-follow-up)).
 - Worker: `inspector=1` is main-thread only (the scene graph stays in the worker); downloads and annotations need a
   page. See [worker hosting](activities/202612021321-worker-hosting.md) and the
   [Galaxy A51 forest comparison](activities/202612021454-worker-and-shadow-measurements.md).
