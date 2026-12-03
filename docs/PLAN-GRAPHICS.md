@@ -92,17 +92,12 @@ The rules are enforced in [AGENTS.md](../AGENTS.md); this is the summary.
 
 ## Pending
 
-### Release verification
-
-[CI 124](https://github.com/sufficit/sufficit-graphics/actions/runs/46995876140) submitted all packages successfully.
-Confirm public indexing of 1.0.124 after NuGet's publishing incident. The [viewer deployment and mobile validation](activities/202612022012-ultima-output-on-galaxy-a51.md) are complete.
-
 ### (a) Khronos Render Fidelity listing (external wait)
 
 The last open part of C15 (R7) and M9. On the 2026-11-30 generator revision, the suite mean was −18.45 dB over 86 scenarios.
 The renderer columns cover different scenario sets ([FIDELITY-RESULTS.md](FIDELITY-RESULTS.md)). Registration depends on
 [KhronosGroup/glTF-Render-Fidelity-Generator#6](https://github.com/KhronosGroup/glTF-Render-Fidelity-Generator/pull/6)
-(open, CLA signed). The branch conflicts with the WebP generator update. A [validated refresh for contributor review](activities/202612022018-khronos-generator-refresh.md) is ready. Submit it after that review. Once the PR merges, add the renderer to the website's `engines.json`.
+(open, CLA check passed). The [WebP refresh](activities/202612022018-khronos-generator-refresh.md) is on the PR branch, and GitHub reports it can merge. Once Khronos merges the PR, add the renderer to the website's `engines.json`.
 
 ### (b) Ultima consumes the library (Ultima's session)
 
@@ -167,7 +162,7 @@ Activities (completed work, with evidence, validations and delivery references):
 | Activity | Contents |
 |---|---|
 | [Foundations, formats and the native executor](activities/202611301355-foundations-and-formats.md) | C1 to C14, C16, C17: repository, scene model, readers, physics, CI and NuGet, first WebGPU renderer, desktop executor, FBX/USD, Draco, nature effects; the first evidence (2026-11-28 onwards) |
-| [Khronos generator refresh](activities/202612022018-khronos-generator-refresh.md) | WebP migration and validated review archive for PR 6 |
+| [Khronos generator refresh](activities/202612022018-khronos-generator-refresh.md) | WebP migration, PR 6 update and public LFS verification |
 | [Renderer roadmap and fidelity](activities/202611301301-renderer-roadmap-and-fidelity.md) | C15a to C15l (R1 to R7): IBL and HDR, culling and instancing, delta packets and AOT, KHR materials, shadows, image quality, visual regression, Render Fidelity |
 | [Market evaluation](activities/202611301442-market-evaluation.md) | M1 to M14: scores, market, findings, scope decision, real-GPU numbers, live scenes, picking, synchronous frames, compressed assets, Babylon removal, pass graph, frame builder split |
 | [Telemetry, configurator, viewer gaps](activities/202611301342-telemetry-configurator-viewer-gaps.md) | C18 to C20: diagnostics, GPU timing, captures, inspector, hot reload, variants and annotations, GPU instancing, diffuse transmission |

@@ -119,3 +119,7 @@ tests on Linux, macOS and Windows. NuGet accepted all ten packages at version 1.
 1.0.123 during the 2026-12-02 publishing incident. The [release artifact](https://github.com/sufficit/sufficit-graphics/actions/runs/46995876140/artifacts/15668375925)
 contains the submitted packages. The package smoke test restored the artifact in a separate consumer and verified the
 updated output shader for sample counts one and four.
+
+At 01:03 UTC on 2026-12-03, the public NuGet version index listed 1.0.124 for all ten packages. Each package
+downloaded successfully from nuget.org. Every ZIP entry passed its CRC check, and every nuspec declared the expected
+package ID and version. [NuGet release](https://www.nuget.org/packages/Sufficit.Graphics/1.0.124)
