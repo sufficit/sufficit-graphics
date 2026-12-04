@@ -82,6 +82,23 @@ public class NativeRawTextureTests(ITestOutputHelper output)
     }
 
     [SkippableFact]
+    public void AddingAndRemovingACoreMapChangesThePipelineOfALiveMaterial()
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
+        var texture = Reference(Image.FromPixels(16, 16, Noise(16, 17)));
+        var expected = Draw(renderer, new Material { BaseColorTexture = texture });
+        var material = new Material();
+        var untextured = Draw(renderer, material);
+        Assert.NotEqual(expected, untextured);
+
+        material.BaseColorTexture = texture;
+        Assert.Equal(expected, renderer.Render(Size, Size).Rgba);
+        material.BaseColorTexture = null;
+        Assert.Equal(untextured, renderer.Render(Size, Size).Rgba);
+        Assert.Empty(NativeGpu.Problems(renderer));
+    }
+
+    [SkippableFact]
     public void CapturesReplayTheUpdates()
     {
         using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });

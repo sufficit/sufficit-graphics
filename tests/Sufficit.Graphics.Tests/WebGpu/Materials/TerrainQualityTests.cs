@@ -34,7 +34,8 @@ public class TerrainQualityTests(ITestOutputHelper output)
         Assert.Equal(ShaderFeatures.Terrain | ShaderFeatures.TerrainHeight, ShaderFeatureSet.Of(Terrain(normals: false), TerrainQuality.High));
         // The level touches terrain materials only.
         var coated = new Material { ClearcoatFactor = 1, ClearcoatTexture = Ref("coat") };
-        Assert.Equal(ShaderFeatures.Clearcoat | ShaderFeatures.ExtensionTextures, ShaderFeatureSet.Of(coated, TerrainQuality.Low));
+        Assert.Equal(ShaderFeatures.CoreMapSpecialization | ShaderFeatures.Clearcoat | ShaderFeatures.ExtensionTextures,
+            ShaderFeatureSet.Of(coated, TerrainQuality.Low));
     }
 
     [Fact]
@@ -45,7 +46,7 @@ public class TerrainQualityTests(ITestOutputHelper output)
             Assert.Contains("const F_TERRAIN_NORMALS = 1024u;", module);
             Assert.Contains("const F_TERRAIN_HEIGHT = 2048u;", module);
             // The normal maps: core slot 4 and the extension slots of layers 1 to 3; the splat; the blends.
-            Assert.Contains("if (!feature(F_TERRAIN) || feature(F_TERRAIN_NORMALS)) { emTexel = textureSample(emisTex, samp, slotUv(4u, in.uv)); }", module);
+            Assert.Contains("if ((!feature(F_TERRAIN) || feature(F_TERRAIN_NORMALS)) && (allCoreMaps || feature(F_EMISSIVE_MAP)))", module);
             foreach (var slot in new[] { 5, 6, 9 }) Assert.Contains($"extSampleTerrainNormal({slot}u, in.uv)", module);
             Assert.Contains("extSampleTerrainSplat(12u, in.uv)", module);
             Assert.Contains("if (!feature(F_EXTENSION_TEXTURES) && !feature(F_TERRAIN_NORMALS)) { return vec4f(1.0); }", module);

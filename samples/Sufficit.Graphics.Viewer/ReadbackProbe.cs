@@ -97,14 +97,15 @@ internal static partial class ReadbackProbe
         (d.Target, d.Radius, d.Alpha, d.Beta, d.FieldOfView, d.Near, d.Far) = (c.Target, c.Radius, c.Alpha, c.Beta, c.FieldOfView, c.Near, c.Far);
     }
 
-    // A raw red texture seen from above, then its pixels replaced with green in place: the centre pixel before and after.
+    // Edit a raw map in place, then detach and reattach it on the same material.
     internal static async Task<string> RawTextureAsync(WebGpuRenderer renderer)
     {
         var texels = new byte[16 * 16 * 4];
         for (var i = 0; i < texels.Length; i += 4) (texels[i], texels[i + 3]) = (230, 255);
         var image = Image.FromPixels(16, 16, texels);
         var raw = new Scene();
-        var material = new Material { BaseColorTexture = new TextureReference { Texture = new Texture { Image = image } } };
+        var map = new TextureReference { Texture = new Texture { Image = image } };
+        var material = new Material { BaseColorTexture = map, Unlit = true };
         raw.Add(new Node("raw") { Mesh = MeshBuilder.ToMesh("raw", MeshBuilder.Plane(40, 40, material)) });
         renderer.Lighting.Sky = null;
         await renderer.LoadAsync(raw, frameCamera: false);
@@ -115,7 +116,13 @@ internal static partial class ReadbackProbe
         image.SetPixels(texels);
         await Task.Delay(500);
         var after = await Centre(renderer);
-        return string.Create(CultureInfo.InvariantCulture, $"{before.X:0.000},{before.Y:0.000},{before.Z:0.000};{after.X:0.000},{after.Y:0.000},{after.Z:0.000}");
+        material.BaseColorTexture = null;
+        await Task.Delay(500);
+        var detached = await Centre(renderer);
+        material.BaseColorTexture = map;
+        await Task.Delay(500);
+        var reattached = await Centre(renderer);
+        return string.Create(CultureInfo.InvariantCulture, $"{before.X:0.000},{before.Y:0.000},{before.Z:0.000};{after.X:0.000},{after.Y:0.000},{after.Z:0.000};{detached.X:0.000},{detached.Y:0.000},{detached.Z:0.000};{reattached.X:0.000},{reattached.Y:0.000},{reattached.Z:0.000}");
     }
 
     private static async Task<Vector4> Centre(WebGpuRenderer renderer)

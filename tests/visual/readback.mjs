@@ -130,8 +130,11 @@ if (main && inWorker.main) {
 }
 const raw = { mainRaw: done.mainRaw, hostRaw: done.hostRaw, "worker: workerRaw": inWorker.done.workerRaw };
 for (const [key, value] of Object.entries(raw)) {
-  const [before, after] = (value ?? "").split(";").map((t) => t.split(",").map(Number));
+  const [before, after, detached, reattached] = (value ?? "").split(";").map((t) => t.split(",").map(Number));
   check(`${key} texture updated in place`, !!before && before[0] > 2 * before[1] && after[1] > 2 * after[0], value ?? "missing");
+  check(key + " texture detached and reattached", !!detached && !!reattached && detached[0] > .25
+    && Math.max(...detached) - Math.min(...detached) < .02
+    && reattached.every((channel, index) => Math.abs(channel - after[index]) < .02), value ?? "missing");
 }
 // Steady frames with the status line held allocate nothing in either runtime: the frame path (FrameExports, on the page and
 // through the worker host) and the viewer's frame callback. Each probe reads the bytes over 3 and over 11 frames (each window

@@ -119,7 +119,7 @@ internal static partial class MaterialBlock
         data[row + 7] = unit;
     }
 
-    private static float Has(TextureReference? reference) => reference is null || reference.Texture.Image.Data.IsEmpty ? 0 : 1;
+    internal static float Has(TextureReference? reference) => reference is null || reference.Texture.Image.Data.IsEmpty ? 0 : 1;
 
     // Plain stores: the browser runtime miscompiled the tuple form inside the per-frame refresh (stackalloc callers).
     private static void Set(Span<float> data, int offset, Vector4 v)

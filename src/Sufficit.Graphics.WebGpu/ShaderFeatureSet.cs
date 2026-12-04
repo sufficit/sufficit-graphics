@@ -11,14 +11,14 @@ internal static class ShaderFeatureSet
         | ShaderFeatures.DebugViews;
 
     /// <summary>
-    /// The features material <paramref name="material"/> needs (the default material needs none). A terrain material never
+    /// The features material <paramref name="material"/> needs. A terrain material never
     /// takes <see cref="ShaderFeatures.ExtensionTextures"/>: its splat and normal maps are read behind the terrain bits, so
     /// its pipelines compile no lookup for the extension slots it cannot use (C31), and <paramref name="terrain"/> decides
     /// which of the terrain bits it gets.
     /// </summary>
     internal static ShaderFeatures Of(Material? material, TerrainQuality terrain = TerrainQuality.High)
     {
-        if (material is null) return ShaderFeatures.None;
+        if (material is null) return ShaderFeatures.CoreMapSpecialization;
         var features = ShaderFeatures.None;
         if (material.AlphaMode == AlphaMode.Mask) features |= ShaderFeatures.Mask;
         if (material.Terrain is { } layers)
@@ -27,7 +27,11 @@ internal static class ShaderFeatureSet
             if (terrain == TerrainQuality.High && HasNormalMap(layers)) features |= ShaderFeatures.TerrainNormals;
             if (terrain != TerrainQuality.Low) features |= ShaderFeatures.TerrainHeight;
         }
-        else if (HasExtensionTexture(material)) features |= ShaderFeatures.ExtensionTextures;
+        else
+        {
+            features |= CoreMaps(material);
+            if (HasExtensionTexture(material)) features |= ShaderFeatures.ExtensionTextures;
+        }
         if (material.TransmissionFactor != 0) features |= ShaderFeatures.Transmission;
         if (material.DiffuseTransmissionFactor > 0) features |= ShaderFeatures.DiffuseTransmission;
         if (material.ClearcoatFactor != 0) features |= ShaderFeatures.Clearcoat;
@@ -63,6 +67,17 @@ internal static class ShaderFeatureSet
             features |= ShaderFeatures.LocalLights;
             if ((kind == LightKind.Spot ? budget.Spots : budget.Points) > 0) return features | ShaderFeatures.LocalShadows;
         }
+        return features;
+    }
+
+    private static ShaderFeatures CoreMaps(Material material)
+    {
+        var features = ShaderFeatures.CoreMapSpecialization;
+        if (MaterialBlock.Has(material.BaseColorTexture) != 0) features |= ShaderFeatures.BaseColorMap;
+        if (MaterialBlock.Has(material.MetallicRoughnessTexture) != 0) features |= ShaderFeatures.MetallicRoughnessMap;
+        if (MaterialBlock.Has(material.NormalTexture) != 0) features |= ShaderFeatures.NormalMap;
+        if (MaterialBlock.Has(material.OcclusionTexture) != 0) features |= ShaderFeatures.OcclusionMap;
+        if (MaterialBlock.Has(material.EmissiveTexture) != 0) features |= ShaderFeatures.EmissiveMap;
         return features;
     }
 

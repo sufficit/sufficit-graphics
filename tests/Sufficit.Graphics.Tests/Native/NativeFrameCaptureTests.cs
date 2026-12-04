@@ -1,3 +1,4 @@
+using Sufficit.Graphics.Assets;
 using Sufficit.Graphics.WebGpu;
 using Sufficit.Graphics.WebGpu.Native;
 using Xunit.Abstractions;
@@ -34,6 +35,41 @@ public class NativeFrameCaptureTests(ITestOutputHelper output)
         Assert.Equal(0, difference.MeanDifference, 2);
         Assert.Empty(replayer.Diagnostics);
         Assert.Empty(renderer.Diagnostics);
+    }
+
+    [SkippableFact]
+    public async Task APreSpecializationPipelineKeyStillDrawsItsTexture()
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1, Ground = false });
+        var scene = TestScenes.Box();
+        var material = scene.Nodes[0].Mesh!.Primitives[0].Material!;
+        material.Unlit = true;
+        material.BaseColorTexture = new TextureReference
+        {
+            Texture = new Texture { Image = Image.FromPixels(1, 1, new byte[] { 48, 200, 255, 255 }) },
+        };
+        var resources = new GpuResources(scene, scene.Water);
+        var frame = new FrameBuilder(scene, resources, scene);
+        frame.Sync();
+        var camera = new OrbitCamera { Radius = 4, Beta = 1.15f };
+        var lighting = new SceneLighting();
+        var packet = frame.BuildPacket(camera, 1, lighting, true).ToArray();
+        Assert.Equal(ShaderFeatures.CoreMapSpecialization | ShaderFeatures.BaseColorMap, Assert.Single(resources.Pipelines).Features);
+
+        async Task<FrameCapture> Record(uint features)
+        {
+            var recorder = new FrameRecorder(1, 1, 1024, "native", "test adapter");
+            recorder.Snapshot(resources, resources.Textures.Count, resources.Materials.Count, resources.Meshes.Count, 0, null, 8192);
+            var key = resources.Pipelines[0];
+            recorder.Pipeline(0, key.Blend, key.Cull, key.Topology, key.Mask, false, features);
+            recorder.Frame(64, 64, true, packet);
+            return await recorder.Completion;
+        }
+
+        var current = renderer.Replay(await Record((uint)resources.Pipelines[0].Features));
+        var legacy = renderer.Replay(await Record(0));
+        Assert.Equal(current.Rgba, legacy.Rgba);
+        Assert.Empty(NativeGpu.Problems(renderer));
     }
 
     [SkippableFact]

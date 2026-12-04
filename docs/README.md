@@ -5,6 +5,7 @@ Index of the Sufficit.Graphics documents. Start with the [README](../README.md) 
 
 ## Plan
 
+- [Material core map specialization](PLAN-CORE-MAP-SPECIALIZATION.md)
 - [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md): goal and scope, packages, architecture summary, every decision, and what is
   pending (the Khronos listing, remaining Ultima integrations, the backlog of known limitations, upstream issues).
 

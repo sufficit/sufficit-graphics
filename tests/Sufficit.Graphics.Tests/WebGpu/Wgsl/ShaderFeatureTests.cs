@@ -8,27 +8,42 @@ namespace Sufficit.Graphics.Tests;
 // C21: the scene shader is specialised per pipeline (material bits in the pipeline key, scene bits in header word 41).
 public class ShaderFeatureTests
 {
+    private const ShaderFeatures Core = ShaderFeatures.CoreMapSpecialization;
+
     [Fact]
-    public void APlainMaterialNeedsNoFeature()
+    public void APlainMaterialOmitsAllCoreReads()
     {
-        Assert.Equal(ShaderFeatures.None, ShaderFeatureSet.Of(null));
-        Assert.Equal(ShaderFeatures.None, ShaderFeatureSet.Of(new Material { BaseColorFactor = new(.5f, .5f, .5f, 1), RoughnessFactor = .4f }));
+        Assert.Equal(Core, ShaderFeatureSet.Of(null));
+        Assert.Equal(Core, ShaderFeatureSet.Of(new Material { BaseColorFactor = new(.5f, .5f, .5f, 1), RoughnessFactor = .4f }));
     }
 
     [Fact]
     public void EachExtensionTurnsOnItsBit()
     {
-        Assert.Equal(ShaderFeatures.Mask, ShaderFeatureSet.Of(new Material { AlphaMode = AlphaMode.Mask }));
-        Assert.Equal(ShaderFeatures.None, ShaderFeatureSet.Of(new Material { AlphaMode = AlphaMode.Blend }));
-        Assert.Equal(ShaderFeatures.Transmission, ShaderFeatureSet.Of(new Material { TransmissionFactor = 1 }));
-        Assert.Equal(ShaderFeatures.DiffuseTransmission, ShaderFeatureSet.Of(new Material { DiffuseTransmissionFactor = .5f }));
-        Assert.Equal(ShaderFeatures.Clearcoat, ShaderFeatureSet.Of(new Material { ClearcoatFactor = 1 }));
-        Assert.Equal(ShaderFeatures.Sheen, ShaderFeatureSet.Of(new Material { SheenColorFactor = new(1, 0, 0) }));
-        Assert.Equal(ShaderFeatures.Iridescence, ShaderFeatureSet.Of(new Material { IridescenceFactor = 1 }));
-        Assert.Equal(ShaderFeatures.Anisotropy, ShaderFeatureSet.Of(new Material { AnisotropyStrength = .5f }));
+        Assert.Equal(Core | ShaderFeatures.Mask, ShaderFeatureSet.Of(new Material { AlphaMode = AlphaMode.Mask }));
+        Assert.Equal(Core, ShaderFeatureSet.Of(new Material { AlphaMode = AlphaMode.Blend }));
+        Assert.Equal(Core | ShaderFeatures.Transmission, ShaderFeatureSet.Of(new Material { TransmissionFactor = 1 }));
+        Assert.Equal(Core | ShaderFeatures.DiffuseTransmission, ShaderFeatureSet.Of(new Material { DiffuseTransmissionFactor = .5f }));
+        Assert.Equal(Core | ShaderFeatures.Clearcoat, ShaderFeatureSet.Of(new Material { ClearcoatFactor = 1 }));
+        Assert.Equal(Core | ShaderFeatures.Sheen, ShaderFeatureSet.Of(new Material { SheenColorFactor = new(1, 0, 0) }));
+        Assert.Equal(Core | ShaderFeatures.Iridescence, ShaderFeatureSet.Of(new Material { IridescenceFactor = 1 }));
+        Assert.Equal(Core | ShaderFeatures.Anisotropy, ShaderFeatureSet.Of(new Material { AnisotropyStrength = .5f }));
         var image = new Image { Data = new byte[] { 1, 2, 3 }, MimeType = "image/png" };
         var coated = new Material { ClearcoatFactor = 1, ClearcoatTexture = new TextureReference { Texture = new Texture { Image = image } } };
-        Assert.Equal(ShaderFeatures.Clearcoat | ShaderFeatures.ExtensionTextures, ShaderFeatureSet.Of(coated));
+        Assert.Equal(Core | ShaderFeatures.Clearcoat | ShaderFeatures.ExtensionTextures, ShaderFeatureSet.Of(coated));
+    }
+
+    [Fact]
+    public void PopulatedCoreMapsAddTheirBits()
+    {
+        var map = new TextureReference { Texture = new Texture { Image = Image.FromPixels(1, 1, new byte[] { 255, 255, 255, 255 }) } };
+        var empty = new TextureReference { Texture = new Texture { Image = new Image() } };
+        Assert.Equal(Core, ShaderFeatureSet.Of(new Material { BaseColorTexture = empty }));
+        Assert.Equal(Core | ShaderFeatures.BaseColorMap, ShaderFeatureSet.Of(new Material { BaseColorTexture = map }));
+        Assert.Equal(Core | ShaderFeatures.MetallicRoughnessMap, ShaderFeatureSet.Of(new Material { MetallicRoughnessTexture = map }));
+        Assert.Equal(Core | ShaderFeatures.NormalMap, ShaderFeatureSet.Of(new Material { NormalTexture = map }));
+        Assert.Equal(Core | ShaderFeatures.OcclusionMap, ShaderFeatureSet.Of(new Material { OcclusionTexture = map }));
+        Assert.Equal(Core | ShaderFeatures.EmissiveMap, ShaderFeatureSet.Of(new Material { EmissiveTexture = map }));
     }
 
     [Fact]
@@ -41,8 +56,8 @@ public class ShaderFeatureTests
         scene.Add(new Node("b") { Mesh = MeshBuilder.ToMesh("b", MeshBuilder.Box(Vector3.One, coat)) });
         var resources = new GpuResources(scene);
         Assert.Equal(2, resources.Pipelines.Count);
-        Assert.Contains(resources.Pipelines, p => p.Features == ShaderFeatures.None);
-        Assert.Contains(resources.Pipelines, p => p.Features == ShaderFeatures.Clearcoat);
+        Assert.Contains(resources.Pipelines, p => p.Features == Core);
+        Assert.Contains(resources.Pipelines, p => p.Features == (Core | ShaderFeatures.Clearcoat));
     }
 
     [Fact]

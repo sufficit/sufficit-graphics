@@ -56,19 +56,24 @@ internal static partial class WgslShaders
         }
 
         @fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
-          // Each slot has its own UV set and transform. Sample everything before any branch: derivatives need uniform
-          // control flow.
+          // Keep UV derivatives before the discard paths. The core map guards use pipeline constants and a material uniform.
           let uvNormal = slotUv(2u, in.uv);
-          // A terrain material (C30) reads the whole texels of slots 0 to 6, 9 and 12 (MaterialBlock.TerrainSlot); its normal
-          // maps (slots 4, 5, 6 and 9) only with F_TERRAIN_NORMALS, and none of the other extension slots (C31).
-          let baseSample = textureSample(baseTex, samp, slotUv(0u, in.uv));
-          let mrSample = textureSample(mrTex, samp, slotUv(1u, in.uv));
-          let normalTexel = textureSample(normalTex, samp, uvNormal);
+          // Layered terrain repurposes the core map slots (MaterialBlock.TerrainSlot). Legacy capture keys also keep the reads.
+          let allCoreMaps = !feature(F_CORE_MAP_SPECIALIZATION) || (feature(F_TERRAIN) && m.terrain[0].x > 0.5);
+          var baseSample = vec4f(1.0);
+          if (allCoreMaps || feature(F_BASE_COLOR_MAP)) { baseSample = textureSample(baseTex, samp, slotUv(0u, in.uv)); }
+          var mrSample = vec4f(1.0);
+          if (allCoreMaps || feature(F_METALLIC_ROUGHNESS_MAP)) { mrSample = textureSample(mrTex, samp, slotUv(1u, in.uv)); }
+          var normalTexel = vec4f(0.5, 0.5, 1.0, 1.0);
+          if (allCoreMaps || feature(F_NORMAL_MAP)) { normalTexel = textureSample(normalTex, samp, uvNormal); }
           let nSample = normalTexel.xyz * 2.0 - 1.0;
-          let occTexel = textureSample(occTex, samp, slotUv(3u, in.uv));
+          var occTexel = vec4f(1.0);
+          if (allCoreMaps || feature(F_OCCLUSION_MAP)) { occTexel = textureSample(occTex, samp, slotUv(3u, in.uv)); }
           let occSample = occTexel.r;
           var emTexel = vec4f(1.0);
-          if (!feature(F_TERRAIN) || feature(F_TERRAIN_NORMALS)) { emTexel = textureSample(emisTex, samp, slotUv(4u, in.uv)); }
+          if ((!feature(F_TERRAIN) || feature(F_TERRAIN_NORMALS)) && (allCoreMaps || feature(F_EMISSIVE_MAP))) {
+            emTexel = textureSample(emisTex, samp, slotUv(4u, in.uv));
+          }
           let emSample = emTexel.rgb;
           let transmissionTexel = extSampleTerrainNormal(5u, in.uv);
           let transmissionSample = transmissionTexel.r;

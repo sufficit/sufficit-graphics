@@ -51,6 +51,18 @@ internal enum ShaderFeatures : uint
     ShadowTint = 1 << 18,
     /// <summary>Scene: a <see cref="DebugView"/> other than none.</summary>
     DebugViews = 1 << 19,
+    /// <summary>Use the core map bits. Older capture pipeline keys omit this bit and keep all core reads.</summary>
+    CoreMapSpecialization = 1 << 20,
+    /// <summary>A base color map is bound.</summary>
+    BaseColorMap = 1 << 21,
+    /// <summary>A metallic-roughness map is bound.</summary>
+    MetallicRoughnessMap = 1 << 22,
+    /// <summary>A tangent-space normal map is bound.</summary>
+    NormalMap = 1 << 23,
+    /// <summary>An occlusion map is bound.</summary>
+    OcclusionMap = 1 << 24,
+    /// <summary>An emissive map is bound.</summary>
+    EmissiveMap = 1 << 25,
     /// <summary>Everything (the WGSL default).</summary>
     All = 0xFFFFFFFF,
 }

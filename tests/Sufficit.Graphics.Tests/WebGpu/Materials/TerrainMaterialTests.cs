@@ -108,7 +108,8 @@ public class TerrainMaterialTests(ITestOutputHelper output)
         // A terrain reads its splat and normal maps behind its own bits, never the extension slots' lookup (C31).
         Assert.Equal(ShaderFeatures.Terrain | ShaderFeatures.TerrainNormals | ShaderFeatures.TerrainHeight, ShaderFeatureSet.Of(Terrain(4)));
         Assert.Equal(ShaderFeatures.Terrain | ShaderFeatures.TerrainHeight, ShaderFeatureSet.Of(Terrain(1, normals: false, splat: false)));
-        Assert.Equal(ShaderFeatures.None, ShaderFeatureSet.Of(new Material { BaseColorTexture = Ref("plain") }));
+        Assert.Equal(ShaderFeatures.CoreMapSpecialization | ShaderFeatures.BaseColorMap,
+            ShaderFeatureSet.Of(new Material { BaseColorTexture = Ref("plain") }));
         Assert.Contains("const F_TERRAIN = 512u;", WgslShaders.Scene);
         Assert.Contains("if (feature(F_TERRAIN) && m.terrain[0].x > 0.5)", WgslShaders.Scene);
         Assert.Contains("terrain: array<vec4f, 9>", WgslShaders.Scene);
