@@ -5,7 +5,6 @@ Index of the Sufficit.Graphics documents. Start with the [README](../README.md) 
 
 ## Plan
 
-- [Material core map specialization](PLAN-CORE-MAP-SPECIALIZATION.md)
 - [PLAN-GRAPHICS.md](PLAN-GRAPHICS.md): goal and scope, packages, architecture summary, every decision, and what is
   pending (the Khronos listing, remaining Ultima integrations, the backlog of known limitations, upstream issues).
 
@@ -35,6 +34,8 @@ Scope and evaluation
   scope decision, real-GPU measurements)
 
 Performance
+
+- [Material core map specialization](activities/202612041328-core-map-specialization.md)
 
 - [Full-resolution fog sampling on the Galaxy A51](activities/202612022244-full-resolution-fog-steps.md)
 - [Half-resolution fog on the Galaxy A51](activities/202612022220-half-resolution-fog-on-a51.md)

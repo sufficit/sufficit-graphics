@@ -1,16 +1,5 @@
 # Material core map specialization
 
-Integrate the measured Ultima optimization into the shared C# material
-pipeline key. Preserve layered terrain, reflection behavior, and live
-texture edits. Validate the published renderer in the browser and native
-executors before reporting delivery.
-
-1. Done. Implement core map feature bits and shader guards.
-2. Done. Verify live material edits, terrain and renderer parity.
-3. In progress. Push main, verify the package release, and archive the work.
-
-Next action: push the validated change and verify the CI package release.
-
 ## Investigation
 
 The [Ultima profile](https://github.com/sufficit/sufficit-game-ultima/blob/3b8885b/docs/activities/202612041301-inactive-texture-profile.md)
@@ -39,3 +28,15 @@ and shares its pipeline feature bits across both executors.
 - Local Release solution packing passed. Chrome 158 on this host
   returned no adapter with default GPU flags, on both Wayland
   and X11. The visual acceptance used SwiftShader.
+- 14 targeted tests also passed with the lavapipe software adapter.
+  The Ultima AOT worker built against the locally packed library,
+  created the Graphics scene on AMD WebGPU and processed 1.37 m
+  of player movement using the normal game input path. The local
+  dependency override was removed after the smoke test.
+- The [implementation commit](https://github.com/sufficit/sufficit-graphics/commit/4965bbc966a50347729c8ee679241e8fbad3deaa)
+  passed the [CI publication job](https://github.com/sufficit/sufficit-graphics/actions/runs/47373130723).
+  The publicly downloadable [WebGPU package](https://www.nuget.org/packages/Sufficit.Graphics.WebGpu/1.0.132)
+  and the Native, core, glTF and Physics packages all contain
+  version 1.0.132 and the same source commit in their manifests.
+  Both Ultima entry projects restored the published packages
+  using an isolated dependency override and a fresh HTTP cache.
