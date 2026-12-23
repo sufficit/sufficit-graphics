@@ -59,6 +59,39 @@ public class NativeFogLightTests(ITestOutputHelper output)
     }
 
     [SkippableTheory]
+    [InlineData(1000, false)]
+    [InlineData(4, false)]
+    [InlineData(1000, true)]
+    public void ClosedFormFogMatchesTheMarch(float falloff, bool lantern)
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1, ShadowMapSize = 256 });
+        var scene = TestScenes.Forest(25);
+        (scene.Weather.FogDensity, scene.Weather.FogHeightFalloff) = (.03f, falloff);
+        if (lantern)
+            scene.Add(new Node("lantern")
+            {
+                Translation = new(0, 2, 3),
+                Light = new Light { Kind = LightKind.Point, Intensity = 25, Range = 4, Color = new(.15f, 1, .15f) }
+            });
+        renderer.Lighting.Shadows = false;
+        renderer.Load(scene);
+        (renderer.Camera.Radius, renderer.Camera.Beta) = (14, 1.3f);
+        var direct = renderer.Render(192, 128);
+
+        var module = WgslSources.Get("output", 1);
+        const string shortcut = "if (!hasShadow && !rayMeetsLocalLight(origin, view, total)) {";
+        Assert.Contains(shortcut, module, StringComparison.Ordinal);
+        renderer.ReloadShaders(new Dictionary<string, string> { ["output"] = module.Replace(shortcut, "if (false) {", StringComparison.Ordinal) });
+        var marched = renderer.Render(192, 128);
+        var difference = direct.Compare(marched, threshold: 3);
+        Assert.True(difference.MeanDifference < .5 && difference.OffShare < .01, difference.ToString());
+
+        scene.Weather.FogDensity = 0;
+        Assert.True(marched.Compare(renderer.Render(192, 128)).MeanDifference > 1);
+        Assert.Empty(NativeGpu.Problems(renderer));
+    }
+
+    [SkippableTheory]
     [InlineData(8, 1)]
     [InlineData(16, 4)]
     public async Task LowerFogStepCaptureReplaysItsOwnOutputShader(int steps, int samples)

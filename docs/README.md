@@ -35,6 +35,7 @@ Scope and evaluation
 
 Performance
 
+- [Closed-form fog where the lighting is constant](activities/202612232352-closed-form-fog.md)
 - [Dynamic resolution for output-bound frames](activities/202612232327-output-bound-dynamic-resolution.md)
 - [Material core map specialization](activities/202612041328-core-map-specialization.md)
 
