@@ -29,6 +29,7 @@ public sealed partial class WebGpuRenderer
             _pendingCallback = callback.AsTask();
             return -1;
         }
+        if (_replacingDevice) return 0;
         if (!ReferenceEquals(Lighting.CurrentEnvironment, _uploadedEnvironment)) return -1;
         if (_frame is not { } frame || _resources is not { } resources) return 0;
         if (NeedsRebuild) return -1;

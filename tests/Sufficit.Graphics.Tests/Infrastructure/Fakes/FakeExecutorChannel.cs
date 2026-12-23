@@ -7,7 +7,7 @@ namespace Sufficit.Graphics.Tests;
 /// frame path (<c>TryFrame</c>, what <c>FrameExports.Frame</c> calls in the browser on the main thread and in a worker) without
 /// a browser.
 /// </summary>
-internal sealed class FakeExecutorChannel : ExecutorChannel
+internal class FakeExecutorChannel : ExecutorChannel
 {
     internal override ValueTask CreateTextureAsync(int id, byte[] data, string mime, bool srgb, int wrapS, int wrapT, bool nearest, string? label, int width, int height) => default;
     internal override ValueTask UpdateTextureAsync(int id, ReadOnlyMemory<byte> data, string mime, int width, int height) => default;

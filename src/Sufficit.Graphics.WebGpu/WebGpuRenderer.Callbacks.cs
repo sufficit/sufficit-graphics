@@ -36,6 +36,7 @@ public sealed partial class WebGpuRenderer
                 Owner?.Lighting.AdvanceSky(seconds, exact: false, Owner.Quality.SkyQuality);
                 if (onFrame is not null) await onFrame(seconds);
             }
+            if (Owner is { _replacingDevice: true }) return [];
             // Environments assigned after LoadAsync (an HDR still downloading, a runtime switch) are uploaded here.
             if (Owner is { } owner && !ReferenceEquals(owner.Lighting.CurrentEnvironment, owner._uploadedEnvironment))
                 await owner.ApplyEnvironmentAsync();
@@ -43,6 +44,8 @@ public sealed partial class WebGpuRenderer
             if (Owner is { NeedsRebuild: true, Scene: { } scene } rebuilt) await rebuilt.LoadResourcesAsync(scene, frameCamera: false);
             // The scene is live: pick up added, removed or edited content and upload what it needs before drawing.
             if (Owner is { } live) await live.SyncSceneAsync();
+            // The device was lost while something above was uploading: this packet would refer to missing resources.
+            if (Owner is { _replacingDevice: true }) return [];
             return Owner?.BuildFrame(seconds, width, height, full, canvasScale) ?? [];
         }
 
