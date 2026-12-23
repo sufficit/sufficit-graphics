@@ -1,3 +1,4 @@
+using Sufficit.Graphics.Viewer;
 using Sufficit.Graphics.WebGpu;
 
 namespace Sufficit.Graphics.Tests;
