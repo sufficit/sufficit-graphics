@@ -27,6 +27,11 @@ public sealed partial class WebGpuRenderer
     // Uploads everything beyond the cursors, in dependency order: textures, materials, meshes, morph deltas, pipelines.
     private async ValueTask UploadPendingAsync(GpuResources resources)
     {
+        // Without a device there is nothing to upload to; the first frame of the next one uploads everything.
+        if (_replacingDevice) return;
+        // A device replaced while this upload waits makes it stale: what it sent is gone, and going on would mix two
+        // devices and mark the new one as complete. The next frame starts over from the first id.
+        var epoch = _deviceEpoch;
         using var activity = WebGpuTelemetry.Source.StartActivity("graphics.upload");
         long bytes = 0;
         // Textures decode in parallel (image decoders, KTX2 workers); materials need all of them, so wait for the batch.
@@ -45,6 +50,7 @@ public sealed partial class WebGpuRenderer
                 _options.Labels ? GpuLabels.Texture(i, resources) : null, width, height).AsTask());
         }
         await Task.WhenAll(textures);
+        if (epoch != _deviceEpoch) return;
         // Raw images edited in place: their texels go into the textures the materials already bind.
         foreach (var id in resources.PendingTextureUpdates)
         {
@@ -54,6 +60,7 @@ public sealed partial class WebGpuRenderer
             bytes += data.Length;
             _recorder?.TextureUpdate(id, data.Span, mime, width, height);
             await _executor.UpdateTextureAsync(id, data, mime, width, height);
+            if (epoch != _deviceEpoch) return;
         }
         resources.PendingTextureUpdates.Clear();
         // Edited materials are created again under the same id; new ones follow.
@@ -62,6 +69,7 @@ public sealed partial class WebGpuRenderer
             {
                 _recorder?.Material(id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
                 await _executor.CreateMaterialAsync(id, resources.Materials[id].Uniform, resources.Materials[id].Textures, Label(GpuLabels.Material, id, resources));
+                if (epoch != _deviceEpoch) return;
             }
         resources.ChangedMaterials.Clear();
         for (var i = _uploaded.Materials; i < resources.Materials.Count; i++)
@@ -69,6 +77,7 @@ public sealed partial class WebGpuRenderer
             {
                 _recorder?.Material(i, resources.Materials[i].Uniform, resources.Materials[i].Textures);
                 await _executor.CreateMaterialAsync(i, resources.Materials[i].Uniform, resources.Materials[i].Textures, Label(GpuLabels.Material, i, resources));
+                if (epoch != _deviceEpoch) return;
             }
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
@@ -78,12 +87,14 @@ public sealed partial class WebGpuRenderer
             _recorder?.Mesh(i, [s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents], s.Indices, s.IndexCount);
             await _executor.CreateMeshAsync(i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount,
                 Label(GpuLabels.Mesh, i, resources));
+            if (epoch != _deviceEpoch) return;
         }
         // Morph deltas live in one buffer: it is sent again whenever it grew (and once after a load, even when empty).
         if (resources.MorphDeltas.Count != _uploaded.Morph || _uploaded.Meshes == 0)
         {
             _recorder?.Morph(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(resources.MorphDeltas)));
             await _executor.CreateMorphAsync(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(resources.MorphDeltas)).ToArray());
+            if (epoch != _deviceEpoch) return;
         }
         for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
         {
@@ -91,12 +102,14 @@ public sealed partial class WebGpuRenderer
             _recorder?.Pipeline(i, key.Blend, key.Cull, key.Topology, key.Mask, resources.Geometry == DebugGeometry.Overdraw, (uint)key.Features);
             await _executor.CreatePipelineAsync(i, key.Blend, key.Cull, key.Topology, key.Mask, Label(GpuLabels.Pipeline, i, resources),
                 resources.Geometry == DebugGeometry.Overdraw, (uint)key.Features);
+            if (epoch != _deviceEpoch) return;
         }
         // Releases last: materials created above no longer point at the textures being destroyed.
         if (resources.PendingMeshReleases.Count + resources.PendingMaterialReleases.Count + resources.PendingTextureReleases.Count > 0)
         {
             _recorder?.Release(resources.PendingMeshReleases, resources.PendingMaterialReleases, resources.PendingTextureReleases);
             await _executor.ReleaseAsync(resources.PendingMeshReleases, resources.PendingMaterialReleases, resources.PendingTextureReleases);
+            if (epoch != _deviceEpoch) return;
             resources.PendingMeshReleases.Clear();
             resources.PendingMaterialReleases.Clear();
             resources.PendingTextureReleases.Clear();
