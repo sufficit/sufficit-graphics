@@ -149,7 +149,9 @@ public class RenderScaleConvergenceTests(ITestOutputHelper output)
         var tries = seen.Where(c => c.Scale == .875f).Select(c => c.Frame).ToArray();
         Assert.Equal(6, tries.Length);
         // Each gap is the back-off (in 60 ms frames) plus the frames of the try (the ignored ones and the window).
-        var expected = new[] { 4000.0, 8000, 16000, 32000, 32000 }.Select(ms => (int)Math.Ceiling(ms / 60) + RenderScale.Warmup + RenderScale.Settle);
+        var expected = new[] { 4000.0, 8000, 16000, 32000, 32000 }.Select(ms => (int)Math.Ceiling(ms / 60) + RenderScale.Warmup + RenderScale.Settle).ToArray();
+        // The first try also waits for the canvas to follow; this one cannot, so later tries do not ask again.
+        expected[0] += RenderScale.Warmup;
         Assert.Equal(expected, tries.Zip(tries.Skip(1), (a, b) => b - a));
     }
 

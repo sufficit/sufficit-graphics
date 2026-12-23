@@ -20,7 +20,9 @@ namespace Sufficit.Graphics.WebGpu;
 /// size and the compositor scales the canvas up. The executor clamps the request at
 /// <see cref="DynamicResolution.MinPixelRatio"/> and reports the canvas scale it applied with each frame; the render
 /// targets cover what the canvas does not. A step up beyond the canvas raises it at once. Requests are whole steps of the
-/// scale, so the canvas only takes a few sizes. Allocation-free per frame.
+/// scale, so the canvas only takes a few sizes. A step down that gained nothing while the canvas kept its size is judged
+/// again with the canvas at that step before it is undone, since the output pass may be what bounds the frame; while that
+/// pays off, the canvas follows further steps at once. Allocation-free per frame.
 /// </para>
 /// </summary>
 internal sealed partial class RenderScale(DynamicResolution? settings)
@@ -40,6 +42,13 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     private int _level, _frames, _floor = -1, _blockedLevel = -1, _strikes, _held;
     private double _average = -1, _before = -1, _blockMs, _blockedAt;
     private float _applied = 1, _request = 1;
+    // Whether the pending step down already asked the canvas to follow, and whether the canvas follows each step at once
+    // because the last step only paid off with it (a frame bound by the output pass).
+    private bool _canvasTried, _canvasLeads;
+    // Whether the canvas was asked to follow and has not answered yet, and whether it did not (it is at its smallest size):
+    // then a useless step is undone without asking again until the canvas size changes.
+    private bool _canvasAwaited, _canvasStuck;
+    private int _width, _height;
 
     /// <summary>The level (0 at <see cref="DynamicResolution.MaxScale"/>) at or above which a useless step holds the scale (-1: none).</summary>
     internal int Floor => _floor;
@@ -72,12 +81,17 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     internal (int Width, int Height) Next(double seconds, int width, int height, double canvasScale = 1)
     {
         if (settings is null) return (width, height);
+        if (width != _width || height != _height) (_width, _height, _canvasStuck) = (width, height, false);
         var applied = canvasScale is > 0 and < 1 ? (float)canvasScale : 1f;
         if (Math.Abs(applied - _applied) > Same)
         {
             // The canvas changed size: the frame times before it no longer apply.
+            // A step down waiting for the canvas keeps the time to beat, measured before the step.
             _applied = applied;
+            _canvasAwaited = false;
+            var before = _canvasTried ? _before : -1;
             Restart();
+            _before = before;
         }
         Measure(seconds * 1000);
         var scale = ScaleOf(_level);
@@ -96,7 +110,15 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     private void Measure(double ms)
     {
         if (ms > 0 && _floor >= 0 && (_blockMs -= Math.Min(ms, 250)) <= 0) _floor = -1;
-        if (++_frames <= Warmup || ms <= 0) return;
+        _frames++;
+        if (_canvasAwaited && _frames >= Warmup)
+        {
+            // The executor resizes before the next frame, so this canvas cannot shrink: the step stays useless.
+            (_canvasAwaited, _canvasStuck) = (false, true);
+            Undo(_before);
+            return;
+        }
+        if (_frames <= Warmup || ms <= 0) return;
         _window.Add(Math.Min(ms, 250));
         _average = _window.Mean(Settle);
         if (_frames < Warmup + Settle) return;
@@ -108,12 +130,19 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
             var gained = _average <= _before * MinGain;
             var before = _before;
             _before = -1;
+            if (!gained && !_canvasTried && !_canvasStuck && ScaleOf(_level) < _applied - Same)
+            {
+                // The output pass still runs at the canvas size, so a frame it dominates gains nothing from a smaller scene
+                // alone: shrink the canvas too and judge the step again before calling it useless.
+                (_canvasTried, _canvasAwaited, _request, _before) = (true, true, ScaleOf(_level), before);
+                (_frames, _average) = (0, -1);
+                _window.Clear();
+                return;
+            }
+            _canvasLeads = gained && _canvasTried;
             if (!gained)
             {
-                _strikes = _blockedLevel == _level - 1 ? _strikes + 1 : 1;
-                (_floor, _blockedLevel, _blockedAt) = (_level - 1, _level - 1, before);
-                _blockMs = Math.Min(MaxBlockMs, BlockMs * (1 << Math.Min(_strikes - 1, 16)));
-                Change(_level - 1);
+                Undo(before);
                 return;
             }
             _strikes = 0;
@@ -127,6 +156,8 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
             // the threshold with older, faster frames still in it) do not make the step look useless.
             _before = Math.Max(_average, _window.Mean(Settle / 2));
             Change(_level + 1);
+            _canvasTried = _canvasLeads;
+            if (_canvasLeads) _request = ScaleOf(_level);
         }
         else if (_level > 0 && _frames >= Warmup + UpSettle)
         {
@@ -139,6 +170,18 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
                 Change(_level - 1);
             }
         }
+    }
+
+    // Undoes a step down that bought too little and holds the scale above it for the back-off.
+    private void Undo(double before)
+    {
+        _before = -1;
+        _strikes = _blockedLevel == _level - 1 ? _strikes + 1 : 1;
+        (_floor, _blockedLevel, _blockedAt) = (_level - 1, _level - 1, before);
+        _blockMs = Math.Min(MaxBlockMs, BlockMs * (1 << Math.Min(_strikes - 1, 16)));
+        // A request the canvas did not answer must not outlive the step.
+        if (_canvasTried) _request = ScaleOf(_level - 1);
+        Change(_level - 1);
     }
 
     private void Change(int level)

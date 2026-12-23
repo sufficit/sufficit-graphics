@@ -35,6 +35,7 @@ Scope and evaluation
 
 Performance
 
+- [Dynamic resolution for output-bound frames](activities/202612232327-output-bound-dynamic-resolution.md)
 - [Material core map specialization](activities/202612041328-core-map-specialization.md)
 
 - [Full-resolution fog sampling on the Galaxy A51](activities/202612022244-full-resolution-fog-steps.md)
