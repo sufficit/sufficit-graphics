@@ -90,14 +90,19 @@ internal static partial class WgslShaders
           var world = o.model * pos;
           if (o.wind.x > 0.0 || o.wind.w > 0.0) { world = vec4f(sway(world.xyz, o.wind), 1.0); }
           if (g.pressParams.x > 0.0 && o.info2.z != 0u) { world.y -= pressDrop(world.xyz, bitcast<f32>(o.info2.z)); }
-          if (o.info2.w != 0u) { world.y -= coverDrop(world.xyz, unpack2x16float(o.info2.w)); }
+          if (o.info2.w != 0u) { world.y -= coverDrop(world.xyz, unpack2x16float(o.info2.w), v.uv.z); }
           return array<vec4f, 3>(world, nrm, tan);
         }
 
         // How far ground cover sinks near the end of its range (Material.GroundCoverRange), so tiles do not end on a line.
-        fn coverDrop(p: vec3f, cover: vec2f) -> f32 {
+        // A negative second value is the inner range (Material.GroundCoverInnerRange): blades then shrink towards their own
+        // root, from their height above it, and stay at 76% inside that range.
+        fn coverDrop(p: vec3f, cover: vec2f, height: f32) -> f32 {
           let center = select(g.cameraPos.xz, g.pressParams.yz, g.pressParams.w > 0.0);
-          return cover.y * smoothstep(cover.x * 0.64, cover.x, distance(p.xz, center));
+          let away = distance(p.xz, center);
+          let gone = smoothstep(cover.x * 0.64, cover.x, away);
+          if (cover.y < 0.0) { return height * (1.0 - (1.0 - gone) * mix(0.76, 1.0, smoothstep(-cover.y * 0.72, -cover.y, away))); }
+          return cover.y * gone;
         }
 
         // How far a point sinks under the strongest ground press over it (GroundPress in C#).

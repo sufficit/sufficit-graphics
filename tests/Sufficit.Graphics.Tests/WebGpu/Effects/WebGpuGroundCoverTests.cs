@@ -26,4 +26,12 @@ public class WebGpuGroundCoverTests
     [InlineData(20, 0)]
     public void CoverIsOffWithoutARangeAndADepth(float range, float depth) =>
         Assert.Equal(0u, ObjectSlots.PackCover(new Material { GroundCoverRange = range, GroundCoverDepth = depth }));
+
+    [Fact]
+    public void AnInnerRangeReplacesTheDepthAndIsNegated() =>
+        Assert.Equal(0xC5804D00u, ObjectSlots.PackCover(new Material { GroundCoverRange = 20, GroundCoverDepth = .5f, GroundCoverInnerRange = 5.5f }));
+
+    [Fact]
+    public void AnInnerRangeNeedsARange() =>
+        Assert.Equal(0u, ObjectSlots.PackCover(new Material { GroundCoverInnerRange = 5.5f }));
 }

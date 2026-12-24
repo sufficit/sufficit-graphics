@@ -55,6 +55,13 @@ public sealed partial class Material
     public float GroundCoverRange { get; set; }
     /// <summary>How far (m) the mesh sinks at <see cref="GroundCoverRange"/>: at least the height of its tallest blade.</summary>
     public float GroundCoverDepth { get; set; }
+    /// <summary>
+    /// Distance (m, horizontal) within which a shorter layer covers the same ground: blades keep 76% of their height there and
+    /// grow back to full height between 72% and 100% of it. 0 (default) is off. When set, the mesh must carry each vertex's
+    /// height (m) above its own root in the X of its second UV set, and blades shrink to that root at
+    /// <see cref="GroundCoverRange"/> instead of sinking <see cref="GroundCoverDepth"/>.
+    /// </summary>
+    public float GroundCoverInnerRange { get; set; }
     /// <summary>How much rain darkens the albedo (porosity): 0 metal or glass, 0.5 wood or stone, 1 soil or fabric.</summary>
     public float Porosity { get; set; } = .5f;
     /// <summary>Ignore lighting (KHR_materials_unlit).</summary>
