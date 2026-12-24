@@ -79,7 +79,7 @@ public class NativeFogLightTests(ITestOutputHelper output)
         var direct = renderer.Render(192, 128);
 
         var module = WgslSources.Get("output", 1);
-        const string shortcut = "if (!hasShadow && !rayMeetsLocalLight(origin, view, total)) {";
+        const string shortcut = "if (!hasShadow && lightsIntegrateAlone(origin, view, total)) {";
         Assert.Contains(shortcut, module, StringComparison.Ordinal);
         renderer.ReloadShaders(new Dictionary<string, string> { ["output"] = module.Replace(shortcut, "if (false) {", StringComparison.Ordinal) });
         var marched = renderer.Render(192, 128);

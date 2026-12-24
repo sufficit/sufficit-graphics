@@ -20,19 +20,21 @@ internal static partial class WgslShaders
           return (f1 - f0) / dy;
         }
 
-        // Whether a local light can reach the ray. Many lights are left to the clusters.
-        fn rayMeetsLocalLight(origin: vec3f, view: vec3f, total: f32) -> bool {
+        // Whether every local light that can reach the ray is a point light without a shadow map, so its scattering can
+        // be integrated on its own (pointScattering). Many lights are left to the clusters.
+        fn lightsIntegrateAlone(origin: vec3f, view: vec3f, total: f32) -> bool {
           let count = u32(g.clusterParams.w);
-          if (count > 32u) { return true; }
+          if (count > 32u) { return false; }
           for (var i = 0u; i < count; i++) {
+            if (localLights[i].position.w == 1.0 && localLights[i].cone.y <= 0.5) { continue; }
             if (all(localLights[i].color.rgb <= vec3f(0.0))) { continue; }
             let reach = localLights[i].direction.w;
-            if (reach <= 0.0) { return true; }
+            if (reach <= 0.0) { return false; }
             let center = localLights[i].position.xyz - origin;
             let offset = center - view * clamp(dot(center, view), 0.0, total);
-            if (dot(offset, offset) < reach * reach) { return true; }
+            if (dot(offset, offset) < reach * reach) { return false; }
           }
-          return false;
+          return true;
         }
 
         fn phaseHG(cosTheta: f32, k: f32) -> f32 {
@@ -43,6 +45,52 @@ internal static partial class WgslShaders
         fn lightAt(light: Light, visibility: f32, p: vec3f, view: vec3f) -> vec3f {
           let incoming = incident(light, p, 0.25);
           return incoming[1] * visibility * phaseHG(dot(view, -incoming[0]), g.fogParams.x);
+        }
+
+        // In-scattering of the point lights along the ray: four Gauss points per light, spread by the angle seen from the
+        // light over the part of the ray within its reach. The change of variable cancels the inverse-square falloff, so
+        // only its window, the phase and the fog are left to sample, for the four points at once.
+        fn pointScattering(origin: vec3f, view: vec3f, total: f32) -> vec3f {
+          var sum = vec3f(0.0);
+          let count = u32(g.clusterParams.w);
+          let k = g.fogParams.x;
+          let height = max(g.fogParams.y, 0.1);
+          for (var i = 0u; i < count; i++) {
+            let color = localLights[i].color.rgb;
+            let reach = localLights[i].direction.w;
+            let center = localLights[i].position.xyz - origin;
+            let nearest = dot(center, view);
+            let away = center - view * nearest;
+            let d2 = dot(away, away);
+            var t0 = 0.0;
+            var t1 = total;
+            var window = 0.0;
+            if (reach > 0.0) {
+              if (d2 >= reach * reach) { continue; }
+              let half = sqrt(reach * reach - d2);
+              t0 = max(nearest - half, 0.0);
+              t1 = min(nearest + half, total);
+              window = 1.0 / (reach * reach);
+            }
+            if (t1 <= t0 || all(color <= vec3f(0.0))) { continue; }
+            // incident() stops the falloff at half a metre: no closer peak to resolve.
+            let q = max(d2, 0.25);
+            let d = sqrt(q);
+            let ends = atan(vec2f(t0 - nearest, t1 - nearest) / d);
+            let angle = (ends.x + ends.y) * 0.5 + (ends.y - ends.x) * 0.5 * vec4f(-0.8611363, -0.3399810, 0.3399810, 0.8611363);
+            let u = tan(angle);
+            let t = nearest + d * u;
+            let far = q * (1.0 + u * u) * window;
+            let edge = max(1.0 - far * far, vec4f(0.0));
+            // Henyey-Greenstein; the sine of the angle is the cosine between the ray and the light's direction.
+            let b = max(1.0 + k * k - 2.0 * k * u / sqrt(1.0 + u * u), vec4f(1e-4));
+            let phase = (1.0 - k * k) / (12.5663706 * b * sqrt(b));
+            let y = origin.y + view.y * t;
+            let middle = origin.y + view.y * (t0 + t1) * 0.5;
+            let fog = g.fog.w * exp(-max(y, vec4f(0.0)) / height - g.fog.w * meanFalloff(origin.y, middle) * t);
+            sum += color * (dot(edge * edge * phase * fog, vec4f(0.1739274, 0.3260726, 0.3260726, 0.1739274)) * (ends.y - ends.x) / d);
+          }
+          return sum;
         }
 
         fn volumetrics(origin: vec3f, rayEnd: vec3f, pixel: vec2f) -> vec4f {
@@ -68,10 +116,10 @@ internal static partial class WgslShaders
             let radiance = sun.color.rgb * phaseHG(dot(view, sun.direction.xyz), g.fogParams.x);
             if (hasShadow && i32(i) == shadowIndex) { sunRadiance = radiance; } else { constantLight += radiance; }
           }
-          // Lighting constant along the ray: the integral has a closed form and needs no steps.
-          if (!hasShadow && !rayMeetsLocalLight(origin, view, total)) {
+          // Without shadows along the ray the constant lighting has a closed form and each point light its own integral.
+          if (!hasShadow && lightsIntegrateAlone(origin, view, total)) {
             let clear = exp(-g.fog.w * meanFalloff(origin.y, rayEnd.y) * total);
-            return vec4f(constantLight * (1.0 - clear), clear);
+            return vec4f(constantLight * (1.0 - clear) + pointScattering(origin, view, total), clear);
           }
           for (var s = 0; s < steps; s++) {
             let p = origin + view * ((f32(s) + jitter) * dl);
