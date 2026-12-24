@@ -14,6 +14,13 @@ public sealed class DynamicResolution
     /// <summary>The frame time to hold, in milliseconds (default 33.3, 30 frames per second).</summary>
     public double TargetFrameTime { get; set; } = 1000.0 / 30;
     /// <summary>
+    /// Whether <see cref="TargetFrameTime"/> is the display's refresh interval, to be held without missed refreshes (default
+    /// false). Frames then never arrive faster than the target, so the time between them shows no headroom: a step down
+    /// happens when the mean is 6% over the target, and a larger scale is tried when refreshes are held, and kept only if
+    /// they still are. Failed tries come back after a growing wait, from 8 seconds up to 2 minutes.
+    /// </summary>
+    public bool HoldRefresh { get; set; }
+    /// <summary>
     /// The smallest render scale per axis (default 0.5, a quarter of the pixels; at least 0.1). Lower floors are allowed and
     /// trade sharpness for frame time: the pixel cost follows the square of the scale (0.375 shades 56% of the pixels of 0.5,
     /// 0.25 a quarter of them), but once the canvas has reached <see cref="MinPixelRatio"/> the rest of the reduction is on the

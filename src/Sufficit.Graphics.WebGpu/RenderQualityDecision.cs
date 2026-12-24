@@ -102,7 +102,7 @@ internal static class RenderQualityDecision
         var min = Math.Clamp(settings.MinScale, .1f, max);
         return new DynamicResolution
         {
-            TargetFrameTime = settings.TargetFrameTime, MinScale = min, MaxScale = max, Step = Math.Clamp(settings.Step, .01f, 1),
+            TargetFrameTime = settings.TargetFrameTime, HoldRefresh = settings.HoldRefresh, MinScale = min, MaxScale = max, Step = Math.Clamp(settings.Step, .01f, 1),
             MinPixelRatio = Math.Max(.25f, settings.MinPixelRatio)
         };
     }

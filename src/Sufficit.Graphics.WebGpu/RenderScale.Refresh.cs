@@ -1,0 +1,55 @@
+namespace Sufficit.Graphics.WebGpu;
+
+internal sealed partial class RenderScale
+{
+    // Holding the display's refresh (DynamicResolution.HoldRefresh): how far over the target the mean may be before a step
+    // down, how close to it counts as held, and the gain that keeps a step down which did not reach the target.
+    private const double RefreshDown = 1.06, RefreshHeld = 1.03, RefreshGain = .9;
+    // The wait before a larger scale is tried, in milliseconds of frame time: short after a try that held, else doubled.
+    // A tried scale that loses the refresh within ProvenMs counts as a failed try: it held by luck, at the limit.
+    internal const double ProbeAgainMs = 2000, ProbeMs = 8000, MaxProbeMs = 120000, ProvenMs = 60000;
+    private double _paced, _probeWait, _probeBack = ProbeMs, _sinceProbe = ProvenMs;
+    private bool _probing;
+
+    // Reads the pace of the last frames and handles tries of a larger scale. Returns whether the common rules may decide.
+    private bool Refresh(double target)
+    {
+        // Missed refreshes are the slowest frames, which the trimmed mean drops: count them, each up to twice the usual time.
+        _paced = _window.Capped(UpSettle, 2 * Math.Max(target, _average));
+        // Whole refresh intervals make a short window noisy: only frames far over the target decide before it is full.
+        if (_frames < Warmup + UpSettle && !(_before <= 0 && _average > target * Down)) return false;
+        if (_probing)
+        {
+            _probing = false;
+            if (_paced > target * RefreshDown)
+            {
+                // The scale before the try held the refresh: return to it, canvas included, without judging the step.
+                _probeWait = _probeBack = Math.Min(MaxProbeMs, _probeBack * 2);
+                _canvasTried = false;
+                Change(_level + 1);
+                _request = ScaleOf(_level);
+                return false;
+            }
+            (_probeWait, _sinceProbe) = (ProbeAgainMs, 0);
+        }
+        else if (_sinceProbe < ProvenMs)
+        {
+            _sinceProbe += _average;
+            if (_sinceProbe >= ProvenMs) _probeBack = ProbeMs;
+            else if (_before <= 0 && _paced > target * RefreshDown)
+            {
+                _probeBack = Math.Min(MaxProbeMs, _probeBack * 2);
+                _sinceProbe = ProvenMs;
+            }
+        }
+        if (_before > 0 || _paced > target * RefreshDown)
+        {
+            _probeWait = Math.Max(_probeWait, _probeBack);
+            return true;
+        }
+        if (_level == 0 || _probeWait > 0 || _paced > target * RefreshHeld) return false;
+        (_probing, _strikes, _blockedLevel) = (true, 0, -1);
+        Change(_level - 1);
+        return false;
+    }
+}

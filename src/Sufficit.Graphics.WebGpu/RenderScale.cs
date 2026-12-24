@@ -111,6 +111,7 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     {
         if (ms > 0 && _floor >= 0 && (_blockMs -= Math.Min(ms, 250)) <= 0) _floor = -1;
         _frames++;
+        if (ms > 0 && _probeWait > 0) _probeWait -= Math.Min(ms, 250);
         if (_canvasAwaited && _frames >= Warmup)
         {
             // The executor resizes before the next frame, so this canvas cannot shrink: the step stays useless.
@@ -123,11 +124,12 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
         _average = _window.Mean(Settle);
         if (_frames < Warmup + Settle) return;
         var target = settings!.TargetFrameTime;
+        if (settings.HoldRefresh && !Refresh(target)) return;
         if (_before > 0)
         {
             // The first decision after a step down: undo it when it bought too little, and hold the scale above it for a
             // back-off that grows while the same step keeps proving useless.
-            var gained = _average <= _before * MinGain;
+            var gained = settings.HoldRefresh ? _paced <= Math.Max(_before * RefreshGain, target * RefreshDown) : _average <= _before * MinGain;
             var before = _before;
             _before = -1;
             if (!gained && !_canvasTried && !_canvasStuck && ScaleOf(_level) < _applied - Same)
@@ -150,16 +152,16 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
         }
         // Frames at the kept scale became slower than when the step was undone: the scene changed, judge again.
         if (_floor >= 0 && _level == _floor && _average > _blockedAt * Rearm) (_floor, _strikes, _blockedLevel) = (-1, 0, -1);
-        if (_average > target * Down && _level < _levels && (_floor < 0 || _level < _floor))
+        if ((settings.HoldRefresh ? _paced > target * RefreshDown : _average > target * Down) && _level < _levels && (_floor < 0 || _level < _floor))
         {
             // The time to beat: the newer half of the window too, so frames that just became slower (the mean crossed
             // the threshold with older, faster frames still in it) do not make the step look useless.
-            _before = Math.Max(_average, _window.Mean(Settle / 2));
+            _before = settings.HoldRefresh ? _paced : Math.Max(_average, _window.Mean(Settle / 2));
             Change(_level + 1);
             _canvasTried = _canvasLeads;
             if (_canvasLeads) _request = ScaleOf(_level);
         }
-        else if (_level > 0 && _frames >= Warmup + UpSettle)
+        else if (!settings.HoldRefresh && _level > 0 && _frames >= Warmup + UpSettle)
         {
             // A step up reads the whole window (UpSettle frames): display intervals make a short window noisy.
             var ratio = ScaleOf(_level - 1) / ScaleOf(_level);

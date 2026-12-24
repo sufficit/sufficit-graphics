@@ -36,6 +36,7 @@ Scope and evaluation
 Performance
 
 - [Fog of point lights integrated per light](activities/202612240305-fog-point-lights.md)
+- [Dynamic resolution holds the display's refresh](activities/202612240306-hold-display-refresh.md)
 - [Closed-form fog where the lighting is constant](activities/202612232352-closed-form-fog.md)
 - [Dynamic resolution for output-bound frames](activities/202612232327-output-bound-dynamic-resolution.md)
 - [Material core map specialization](activities/202612041328-core-map-specialization.md)

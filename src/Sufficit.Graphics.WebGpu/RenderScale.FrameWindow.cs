@@ -45,5 +45,14 @@ internal sealed partial class RenderScale
             for (var i = trim; i < count - trim; i++) sum += _sorted[i];
             return sum / (count - 2 * trim);
         }
+
+        /// <summary>The mean of the newest <paramref name="count"/> frame times, each counted up to <paramref name="cap"/>.</summary>
+        internal double Capped(int count, double cap)
+        {
+            count = Math.Min(count, _count);
+            var sum = 0.0;
+            for (var i = 0; i < count; i++) sum += Math.Min(cap, _ring[(_next - 1 - i + _ring.Length) % _ring.Length]);
+            return sum / count;
+        }
     }
 }
