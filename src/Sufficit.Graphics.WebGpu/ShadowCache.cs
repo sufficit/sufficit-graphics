@@ -11,7 +11,7 @@ namespace Sufficit.Graphics.WebGpu;
 /// bits and, per shadow draw, the pipeline, mesh, material and the object slots of its instances. A caster changed when its
 /// object entry changed this frame (moved, new instance transform, new slot), when it is skinned or morphed and any joint
 /// or morph weight changed, or when it sways in a wind that blows (or blew last frame). Everything else that could change a
-/// map invalidates every layer: a structure or material change found by <see cref="FrameBuilder.Sync"/>, a packet that
+/// map invalidates every layer: a structure change or a material edit beyond the shading factors, found by <see cref="FrameBuilder.Sync"/>, a packet that
 /// resends everything (the executor lost state, a capture starts), and a shadow array the executor allocates again.
 /// Conservative by design: a pass is reused only when it would draw the same thing.
 /// </summary>

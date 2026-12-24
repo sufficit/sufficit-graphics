@@ -131,7 +131,8 @@ internal sealed partial class FrameBuilder
         if (structure) _sweepSlots = true;
         // A reassigned material (a material variant, for example) keeps the flattened nodes, their slots and their
         // object entries: only the part table is rebuilt with the new material ids. An edited material can need another
-        // pipeline (alpha mode, double sided) or new textures.
+        // pipeline (alpha mode, double sided) or new textures; an edit of its colour or other shading factors is uploaded
+        // without rebuilding anything.
         if (_resources.RefreshMaterials() || structure || reassigned)
         {
             foreach (var node in _scene.MeshNodes)

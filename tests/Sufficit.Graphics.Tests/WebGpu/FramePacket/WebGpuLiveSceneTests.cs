@@ -115,6 +115,34 @@ public class WebGpuLiveSceneTests
         Assert.Equal(0, p.Header(14));             // no opaque draw left
     }
 
+    [Theory]
+    [InlineData(AlphaMode.Opaque, 0f, true)]
+    [InlineData(AlphaMode.Blend, 0f, true)]
+    [InlineData(AlphaMode.Mask, 0f, false)]      // the alpha decides the holes of the shadow
+    [InlineData(AlphaMode.Opaque, .5f, false)]   // the colour tints the light that passes
+    public void AColourEditKeepsTheShadowMapsUnlessTheyDependOnIt(AlphaMode mode, float transmission, bool kept)
+    {
+        var paint = new Material { AlphaMode = mode, TransmissionFactor = transmission, BaseColorFactor = new(1, 0, 0, .9f) };
+        var scene = new Scene();
+        scene.Add(TestScenes.Ball("a", Vector3.Zero, paint));
+        scene.Add(TestScenes.Ball("caster", new(3, 0, 0)));
+        var resources = new GpuResources(scene);
+        var builder = new FrameBuilder(scene, resources);
+        Assert.True(Frame(builder).Header(5) > 0);
+        Frame(builder);
+        Assert.Equal(0, Frame(builder).Header(5));   // steady: every shadow layer is reused
+        resources.ChangedMaterials.Clear();
+
+        paint.BaseColorFactor = new(0, 0, 1, .8f);
+        var shadowDraws = Frame(builder).Header(5);
+        Assert.Equal([resources.MaterialId(paint)], resources.ChangedMaterials);
+        Assert.Equal(kept, shadowDraws == 0);
+
+        // Any other edit still rebuilds the draw items.
+        paint.DoubleSided = !paint.DoubleSided;
+        Assert.True(Frame(builder).Header(5) > 0);
+    }
+
     [Fact]
     public void RootsOfTheSourceSceneAreMirroredAheadOfRendererHelpers()
     {
