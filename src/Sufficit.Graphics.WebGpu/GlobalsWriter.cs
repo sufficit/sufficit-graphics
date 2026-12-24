@@ -82,6 +82,20 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
         Set(g, GlobalsLayout.Fog, new Vector4(weather.FogColor, weather.FogDensity));
         Set(g, GlobalsLayout.FogParams, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, fogScale, 0));
         Set(g, GlobalsLayout.ClipPlane, Vector4.Zero);
+        var presses = scene.Source.Presses;
+        var pressed = Math.Min(presses.Count, Effects.GroundPress.Max);
+        Set(g, GlobalsLayout.PressParams, new Vector4(pressed, 0, 0, 0));
+        for (var i = 0; i < Effects.GroundPress.Max; i++)
+            Set(g, GlobalsLayout.Presses + i * 4, i < pressed ? PackPress(presses[i]) : Vector4.Zero);
+    }
+
+    /// <summary>A ground press: position, then the load in 1/255 steps (integer part) and the heading in turns (fraction).</summary>
+    internal static Vector4 PackPress(Effects.GroundPress press)
+    {
+        var turns = press.Heading / MathF.Tau;
+        turns -= MathF.Floor(turns);
+        // Stay clear of 1, which would carry into the load.
+        return new(press.Position, MathF.Round(Math.Clamp(press.Load, 0, 1) * 255) + Math.Min(turns, .999f));
     }
 
     /// <summary>

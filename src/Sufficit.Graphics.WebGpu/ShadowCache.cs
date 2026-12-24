@@ -28,6 +28,7 @@ internal sealed class ShadowCache
     private List<uint> _scratch = [];
     private bool[] _changed = new bool[64];
     private readonly List<Matrix4x4> _joints = [];
+    private readonly List<Effects.GroundPress> _presses = [];
     private readonly List<float> _weights = [];
     private bool _posesChanged, _windy, _wasWindy, _gpuChanged;
     // Cascades redrawn less often than every frame (C32): the projection and texel size each layer was drawn with, whether
@@ -54,7 +55,8 @@ internal sealed class ShadowCache
     /// any joint or morph weight changed since the last frame, and whether the wind moves swaying casters.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    internal void Begin(bool enabled, List<DrawItem> items, ObjectSlots slots, List<Matrix4x4> joints, List<float> weights, float windSpeed)
+    internal void Begin(bool enabled, List<DrawItem> items, ObjectSlots slots, List<Matrix4x4> joints, List<float> weights, float windSpeed,
+        List<Effects.GroundPress>? presses = null)
     {
         if (!enabled && Enabled) Invalidate();
         Enabled = enabled;
@@ -65,11 +67,18 @@ internal sealed class ShadowCache
         _posesChanged = Changed(joints, _joints) | Changed(weights, _weights);
         (_wasWindy, _windy) = (_windy, windSpeed > 0);
         var windy = _windy || _wasWindy;
+        var pressed = presses is null ? _presses.Count > 0 : !presses.SequenceEqual(_presses);
+        if (pressed)
+        {
+            _presses.Clear();
+            if (presses is not null) _presses.AddRange(presses);
+        }
         foreach (var item in items)
         {
             var wind = item.Wind;
             _changed[item.Slot] = slots.IsDirty(item.Slot) || (_posesChanged && (item.Skinned || item.MorphOffset >= 0))
-                || (windy && (wind.X > 0 || wind.W > 0));
+                || (windy && (wind.X > 0 || wind.W > 0))
+                || (pressed && item.Primitive.Material is { PressResponse: > 0 });
         }
     }
 

@@ -69,6 +69,8 @@ internal sealed class DrawItem
     /// <summary>The object entry was written at least once, with <see cref="WrittenWind"/> as its wind.</summary>
     internal bool Written { get; set; }
     internal Vector4 WrittenWind { get; set; }
+    /// <summary>The material press response in the written object entry.</summary>
+    internal float WrittenPress { get; set; }
 
     internal DrawItem(Node node, int nodeIndex, Node root, MeshPrimitive primitive, int slot, int instance = -1)
     {

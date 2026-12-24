@@ -29,6 +29,8 @@ public sealed partial class Scene
     public List<Light> Lights { get; } = [];
     /// <summary>Weather and atmosphere (wind, rain, wetness, fog).</summary>
     public Effects.Weather Weather { get; } = new();
+    /// <summary>Loads flattening grass and similar materials; renderers read the first <see cref="Effects.GroundPress.Max"/>.</summary>
+    public List<Effects.GroundPress> Presses { get; } = [];
     /// <summary>Water surfaces drawn by renderers that support them.</summary>
     public List<Effects.WaterSurface> Water { get; } = [];
     /// <summary>Points of interest anchored to the model (hotspots), projected by <see cref="AnnotationLayout"/>.</summary>

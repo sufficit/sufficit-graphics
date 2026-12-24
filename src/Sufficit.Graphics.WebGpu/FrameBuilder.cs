@@ -215,7 +215,7 @@ internal sealed partial class FrameBuilder
         if (animatedDistance > 0) DrawBatcher.LimitAnimatedCasters(items, camera.Position, animatedDistance, _scene.Source.Weather.Wind.Speed > 0);
         // A packet that resends everything follows lost executor state (a dropped packet, a new device, a capture start).
         if (full) shadows.Cache.Invalidate();
-        shadows.Cache.Begin(lighting.ShadowMapCaching, items, _slots, joints, weights, _scene.Source.Weather.Wind.Speed);
+        shadows.Cache.Begin(lighting.ShadowMapCaching, items, _slots, joints, weights, _scene.Source.Weather.Wind.Speed, _scene.Source.Presses);
         shadows.Cache.GpuCasters(_gpu.CastersChanged);
         shadows.Build(items, lighting, budget, shadow, spotShadows, pointShadows, instances);
         var local = _lights.Prepare(view, projection, camera, pointShadows, spotShadows, full, LightsPerPixel(lighting, Quality));

@@ -43,6 +43,11 @@ public sealed partial class Material
     /// The bend grows with the square of the height above the mesh base.
     /// </summary>
     public float WindResponse { get; set; }
+    /// <summary>
+    /// How far the mesh flattens under <see cref="Scene.Presses"/>: 0 rigid (default), 1 down to the ground. Meant for
+    /// ground cover up to about half a metre tall.
+    /// </summary>
+    public float PressResponse { get; set; }
     /// <summary>How much rain darkens the albedo (porosity): 0 metal or glass, 0.5 wood or stone, 1 soil or fabric.</summary>
     public float Porosity { get; set; } = .5f;
     /// <summary>Ignore lighting (KHR_materials_unlit).</summary>

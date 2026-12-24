@@ -14,7 +14,7 @@ internal static partial class WgslShaders
         // cone: x outer cosine, y point-shadow slot + 1, z spot-shadow slot + 1, w spot-shadow texel width per metre
         struct Light { position: vec4f, direction: vec4f, color: vec4f, cone: vec4f };
         """ + "\n" + GlobalsLayout.Wgsl + """
-        struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // wind: bend, base y, reference height, flutter
+        struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // info2.z: press response (f32 bits); wind: bend, base y, reference height, flutter
         // One texture slot: KHR_texture_transform rows (u.xyz, v.xyz), UV set in u.w, texture unit (core: bound) in v.w.
         struct TexSlot { u: vec4f, v: vec4f };
         struct Material {
@@ -89,7 +89,24 @@ internal static partial class WgslShaders
           }
           var world = o.model * pos;
           if (o.wind.x > 0.0 || o.wind.w > 0.0) { world = vec4f(sway(world.xyz, o.wind), 1.0); }
+          if (g.pressParams.x > 0.0 && o.info2.z != 0u) { world.y -= pressDrop(world.xyz, bitcast<f32>(o.info2.z)); }
           return array<vec4f, 3>(world, nrm, tan);
+        }
+
+        // How far a point sinks under the strongest ground press over it (GroundPress in C#).
+        fn pressDrop(p: vec3f, response: f32) -> f32 {
+          var drop = 0.0;
+          for (var i = 0u; i < u32(g.pressParams.x); i++) {
+            let press = g.presses[i];
+            let d = p - press.xyz;
+            if (abs(d.x) > 0.31 || abs(d.z) > 0.31 || d.y <= 0.0 || d.y > 0.5) { continue; }
+            let turn = fract(press.w) * 6.2831853;
+            let along = (d.x * sin(turn) + d.z * cos(turn)) / 0.31;
+            let across = (d.x * cos(turn) - d.z * sin(turn)) / 0.23;
+            let load = floor(press.w) / 255.0 * clamp((1.0 - along * along - across * across) * 1.7, 0.0, 1.0);
+            drop = max(drop, d.y * load);
+          }
+          return drop * response;
         }
 
         // Same expression as Wind.GustFactor in C#: two travelling sines along the wind direction.

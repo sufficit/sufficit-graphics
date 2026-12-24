@@ -29,7 +29,10 @@ public class GlobalsLayoutTests
         Assert.Equal(880, GlobalsLayout.ClusterDepth);
         Assert.Equal(884, GlobalsLayout.Debug);
         Assert.Equal(888, GlobalsLayout.Sky);
-        Assert.Equal(912, GlobalsLayout.Words);
+        Assert.Equal(912, GlobalsLayout.PressParams);
+        Assert.Equal(916, GlobalsLayout.Presses);
+        Assert.Equal(1012, GlobalsLayout.Words);
+        Assert.True(GlobalsLayout.Words * 4 <= 4096); // the executors' initial uniform buffer
         Assert.Equal(GlobalsLayout.Words, FrameBuilder.GlobalWords);
     }
 
