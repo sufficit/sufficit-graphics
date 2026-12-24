@@ -18,7 +18,7 @@ internal sealed class PassGraph
     internal const int EntryWords = 18;
 
     /// <summary>Operations (word 0).</summary>
-    internal const uint DrawPass = 0, CopyScene = 1, CopyTint = 2, Bloom = 3, Output = 4, Occlusion = 5, Cull = 6;
+    internal const uint DrawPass = 0, CopyScene = 1, CopyTint = 2, Bloom = 3, Output = 4, Occlusion = 5, Cull = 6, Fog = 7;
 
     /// <summary>Colour targets (word 2): none, the scene HDR (through MSAA when the executor multisamples), the mirror, a tint layer.</summary>
     internal const uint NoTarget = 0, SceneColor = 1, MirrorColor = 2, TintLayer = 3;
@@ -60,9 +60,10 @@ internal sealed class PassGraph
     /// pass after it when something refracts, bloom, the ambient occlusion and the output, in the order the executors submit
     /// them. <paramref name="occlusionScale"/> is the occlusion target's resolution divisor (the argument; 0: no pass).
     /// <paramref name="culledSets"/> GPU-culled instance sets put the culling compute pass first (<see cref="GpuInstanceSets"/>).
+    /// <paramref name="fogScale"/> is the divisor of the reduced fog pass (0: the output pass integrates the fog).
     /// </summary>
     internal void Build(ShadowPasses shadows, TintPasses tint, bool mirror, int mirrorDraws, int opaqueDraws, int draws, bool split,
-        bool water, bool rain, uint bloomMips, uint occlusionScale = 0, int culledSets = 0)
+        bool water, bool rain, uint bloomMips, uint occlusionScale = 0, int culledSets = 0, uint fogScale = 0)
     {
         _words.Clear();
         // GPU culling first: every list it writes is drawn by a later pass (the argument is the set count).
@@ -105,6 +106,7 @@ internal sealed class PassGraph
         }
         if (bloomMips > 0) Add(Bloom, RenderPassKind.Bloom, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, bloomMips);
         if (occlusionScale > 0) Add(Occlusion, RenderPassKind.AmbientOcclusion, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, occlusionScale);
+        if (fogScale > 0) Add(Fog, RenderPassKind.Fog, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, fogScale);
         Add(Output, RenderPassKind.Output, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 

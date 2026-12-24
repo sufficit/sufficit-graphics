@@ -94,7 +94,7 @@ internal static partial class WgslShaders
     internal static string Output(bool multisampled, int fogSteps = 32) => Common + (multisampled
         ? "@group(1) @binding(1) var sceneDepth: texture_depth_multisampled_2d;\n"
         : "@group(1) @binding(1) var sceneDepth: texture_depth_2d;\n") + Volumetrics.Replace("$FOG_STEPS$",
-            ValidateFogSteps(fogSteps).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) + DepthWorld + OcclusionUpsample
+            ValidateFogSteps(fogSteps).ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal) + DepthWorld + OcclusionUpsample + FogReduced
         // No newline in the placeholder: a Windows checkout gives raw strings CRLF line endings, and "$FRAGMENTS$\n" never
         // matched there, leaving a "$" in the WGSL ("invalid character found" on every Windows CI run of 4f2341b).
         + OutputBody.Replace("$FRAGMENTS$", OutputFragments, StringComparison.Ordinal);
@@ -271,7 +271,9 @@ internal static partial class WgslShaders
             var rayEnd = p.xyz / p.w;
             let dir = normalize(rayEnd - g.cameraPos.xyz);
             if (z <= 0.0 || texel.a <= 0.0) { rayEnd = g.cameraPos.xyz + dir * 150.0; }
-            let fogged = volumetrics(g.cameraPos.xyz, rayEnd, $POS$);
+            var fogged: vec4f;
+            if (g.fogParams.z > 1.5) { fogged = fogAt(clamp(pixel, vec2i(0), vec2i(size) - 1), size); }
+            else { fogged = volumetrics(g.cameraPos.xyz, rayEnd, $POS$); }
             if (texel.a <= 0.0) {
               // Sky: fog over the (already display-encoded) background colour, approximated in linear light.
               let sky = pow(background, vec3f(2.2)) * fogged.a + fogged.rgb;

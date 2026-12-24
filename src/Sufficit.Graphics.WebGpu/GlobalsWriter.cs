@@ -11,7 +11,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
 {
     /// <summary>Writes one globals block for a view.</summary>
     internal void Write(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, ShadowSetup shadow,
-        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows, (uint Scale, uint Samples) occlusion, LocalShadowBudget budget)
+        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows, (uint Scale, uint Samples) occlusion, LocalShadowBudget budget, uint fogScale = 0)
     {
         var lights = frameLights.Directional;
         PacketWords.Write(g.Slice(GlobalsLayout.ViewProj, 16), viewProj);
@@ -80,7 +80,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
         Set(g, GlobalsLayout.WindParams, new Vector4(weather.Wind.Gustiness, weather.Wind.GustFrequency, 0, 0));
         Set(g, GlobalsLayout.Weather, new Vector4(weather.Rain, weather.Wetness, FrameBuilder.RainDrops(weather.Rain), 9));
         Set(g, GlobalsLayout.Fog, new Vector4(weather.FogColor, weather.FogDensity));
-        Set(g, GlobalsLayout.FogParams, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, 0, 0));
+        Set(g, GlobalsLayout.FogParams, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, fogScale, 0));
         Set(g, GlobalsLayout.ClipPlane, Vector4.Zero);
     }
 

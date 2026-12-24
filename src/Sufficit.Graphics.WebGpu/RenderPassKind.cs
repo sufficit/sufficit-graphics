@@ -31,4 +31,6 @@ public enum RenderPassKind
     AmbientOcclusion = 10,
     /// <summary>The compute pass that culls large instance sets on the GPU and writes their indirect draw arguments (C29).</summary>
     Culling = 11,
+    /// <summary>Volumetric fog at a reduced resolution (<see cref="WebGpuViewOptions.FogScale"/>); at full resolution it runs in the output pass.</summary>
+    Fog = 12,
 }

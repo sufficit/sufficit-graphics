@@ -33,6 +33,7 @@ internal static class RenderQualityDecision
                 MaxPointShadowMapSize = m.PointShadowMapSize > 0 ? Math.Max(16, m.PointShadowMapSize) : 0,
                 LocalShadowTaps = WgslShaders.LocalShadowTaps(m.LocalShadowTaps),
                 FogSteps = m.FogSteps ?? options.FogSteps,
+                FogScale = m.FogScale ?? options.FogScale,
                 MaxLightsPerPixel = Math.Clamp(m.MaxLightsPerPixel, 0, LightClusters.MaxPerCluster),
                 GpuCulling = culling,
                 TerrainQuality = m.TerrainQuality,
@@ -47,6 +48,7 @@ internal static class RenderQualityDecision
         {
             LocalShadowTaps = WgslShaders.LocalShadowTaps(options.LocalShadowTaps),
             FogSteps = options.FogSteps,
+            FogScale = options.FogScale,
             GpuCulling = culling,
             TerrainQuality = options.TerrainQuality,
             SkyQuality = options.SkyQuality,
@@ -87,6 +89,7 @@ internal static class RenderQualityDecision
         applied.DynamicResolution = quality.DynamicResolution;
         applied.LocalShadowTaps = quality.LocalShadowTaps;
         applied.FogSteps = quality.FogSteps;
+        applied.FogScale = quality.FogScale;
         applied.GpuCulling = quality.GpuCulling;
         return applied;
     }

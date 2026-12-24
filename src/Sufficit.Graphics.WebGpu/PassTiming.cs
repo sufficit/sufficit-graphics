@@ -21,6 +21,7 @@ public sealed record PassTiming(RenderPassKind Kind, int Count, double Ms)
         RenderPassKind.Output => "output",
         RenderPassKind.AmbientOcclusion => "ambient occlusion",
         RenderPassKind.Culling => "culling",
+        RenderPassKind.Fog => "fog",
         _ => kind.ToString(),
     };
 

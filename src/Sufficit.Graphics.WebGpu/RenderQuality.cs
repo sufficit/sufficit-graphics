@@ -34,6 +34,9 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
     /// <summary>Full-resolution volumetric fog integration steps per ray in the output module.</summary>
     public int FogSteps { get; init; } = 32;
 
+    /// <summary>Resolution divisor of the volumetric fog (1: every pixel, in the output pass; 2: a half-resolution pass).</summary>
+    public int FogScale { get; init; } = 1;
+
     /// <summary>
     /// The most point and spot lights shaded per pixel (per light cluster), the most significant kept, whatever
     /// <see cref="SceneLighting.MaxLightsPerPixel"/> asks (0: no limit, the desktop).
@@ -91,6 +94,7 @@ public sealed record RenderQuality(DeviceClass DeviceClass, int SampleCount, int
         + (MaxLightsPerPixel > 0 ? $", {MaxLightsPerPixel} lights per pixel" : "")
         + (GpuCulling ? ", GPU culling" : "")
         + (FogSteps != 32 ? $", fog {FogSteps} steps" : "")
+        + (FogScale > 1 ? $", fog 1/{FogScale}" : "")
         + (ShadowCascadeInterval > 1 ? $", far cascades every {ShadowCascadeInterval} frames" : "")
         + (DynamicShadowDistance > 0 ? FormattableString.Invariant($", animated casters within {DynamicShadowDistance:0.#} m") : "")
         + (TerrainQuality != TerrainQuality.High ? $", terrain {TerrainQuality.ToString().ToLowerInvariant()}" : "")

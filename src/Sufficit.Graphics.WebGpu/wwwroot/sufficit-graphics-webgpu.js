@@ -97,6 +97,9 @@ class Executor {
       fragment: { module: this.outputModule, entryPoint: "fsOutput", targets: [{ format }] } });
     // Dynamic resolution: the output pass scales a smaller scene up to the canvas (fsOutputScaled), compiled on first use.
     this.outputScaledPipeline = null;
+    // Reduced-resolution fog (fogPass): its pipeline is compiled on first use; a 1x1 stand-in is bound without it.
+    this.fogPipeline = null; this.fog = null; this.fogGroup = null;
+    this.fogStandIn = device.createTexture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
     this.shadowSize = options.shadowMapSize || 2048;
     // Shadow arrays are sized from the packet header (cascade layers; spot and point-light sizes and layers): see shadowTargets().
     this.shadowMap = null; this.pointShadowMap = null; this.spotShadowMap = null;
@@ -323,6 +326,7 @@ class Executor {
     resizeBloom(this, w, h);
     // The occlusion target follows the render size; the next occlusion pass allocates it again.
     this.occlusion?.destroy(); this.occlusion = null; this.occlusionGroup = null;
+    this.fog?.destroy(); this.fog = null; this.fogGroup = null;
     // Scene renders linear HDR; the output pass tone maps into the canvas.
     this.msaa = this.samples > 1 ? this.device.createTexture({ size: [w, h], format: HDR, sampleCount: this.samples, usage: GPUTextureUsage.RENDER_ATTACHMENT }) : null;
     this.hdr = this.device.createTexture({ size: [w, h], format: HDR, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
@@ -818,6 +822,7 @@ class Executor {
         case 3: bloomPasses(this, encoder, words[o + 17]); break;
         case 4: this.outputPass(encoder, hdrView); break;
         case 5: occlusionPass(this, encoder, words[o + 17]); break;
+        case 7: this.fogPass(encoder, words[o + 17]); break;
         case 6: this.cullPass(encoder, words[o + 1], words[o + 17]); break;
       }
     }
@@ -857,6 +862,34 @@ class Executor {
     pass.end();
   }
 
+  // Fog at a reduced resolution: C# decides whether it runs and its divisor (pass graph argument); the executor keeps an
+  // rgba16float target of that size (in-scattering, transmittance) that the output pass reads.
+  fogPass(encoder, scale) {
+    const device = this.device, divisor = Math.max(1, scale);
+    const w = Math.ceil(this.hdr.width / divisor), h = Math.ceil(this.hdr.height / divisor);
+    if (!this.fog || this.fog.width !== w || this.fog.height !== h) {
+      this.fog?.destroy();
+      this.fog = device.createTexture({ size: [w, h], format: HDR, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+      this.outputGroup = null;
+    }
+    this.fogPipeline ??= device.createRenderPipeline({ layout: "auto", vertex: { module: this.outputModule, entryPoint: "vsOutput" },
+      fragment: { module: this.outputModule, entryPoint: "fsFog", targets: [{ format: HDR }] } });
+    // Whatever replaces a resource both passes bind drops the output group; the output pass drops this one when it rebuilds its own.
+    if (!this.outputGroup) this.fogGroup = null;
+    this.fogGroup ??= [
+      device.createBindGroup({ layout: this.fogPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
+        { binding: 5, resource: this.shadowView(this.shadowMap) }, { binding: 6, resource: this.shadowSampler },
+        { binding: 12, resource: this.shadowView(this.pointShadowMap) }, { binding: 13, resource: this.shadowView(this.spotShadowMap) },
+        { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
+      device.createBindGroup({ layout: this.fogPipeline.getBindGroupLayout(1), entries: [{ binding: 1, resource: this.depth.createView() }] })];
+    const pass = this.beginPass(encoder, this.kinds.fog, { colorAttachments: [{ view: this.fog.createView(), loadOp: "clear", storeOp: "store" }] });
+    pass.setPipeline(this.fogPipeline);
+    pass.setBindGroup(0, this.fogGroup[0]);
+    pass.setBindGroup(1, this.fogGroup[1]);
+    pass.draw(3);
+    pass.end();
+  }
+
   // The output pass: fog, ambient occlusion (from the occlusion target), bloom composite and tone mapping into the canvas.
   // A scene rendered below the canvas size (dynamic resolution) is scaled up by the fsOutputScaled entry point.
   outputPass(encoder, hdrView) {
@@ -867,6 +900,7 @@ class Executor {
     const pipeline = scaled ? this.outputScaledPipeline : this.outputPipeline;
     // Each pipeline has its own automatic layout, so its own bind groups.
     if (this.outputGroup && this.outputGroup.pipeline !== pipeline) this.outputGroup = null;
+    if (!this.outputGroup) this.fogGroup = null;
     this.outputGroup ??= Object.assign([
       device.createBindGroup({ layout: pipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.globalsBuffer } },
         { binding: 5, resource: this.shadowView(this.shadowMap) }, { binding: 6, resource: this.shadowSampler },
@@ -876,7 +910,8 @@ class Executor {
         { binding: 14, resource: { buffer: this.localLightBuffer } }, { binding: 15, resource: { buffer: this.clusterBuffer } }] }),
       device.createBindGroup({ layout: pipeline.getBindGroupLayout(1), entries: [{ binding: 0, resource: hdrView },
         { binding: 1, resource: this.depth.createView() }, { binding: 2, resource: this.bloom.createView({ baseMipLevel: 0, mipLevelCount: 1 }) },
-        { binding: 3, resource: (this.occlusion ?? this.occlusionStandIn).createView() }] })], { pipeline });
+        { binding: 3, resource: (this.occlusion ?? this.occlusionStandIn).createView() },
+        { binding: 4, resource: (this.fog ?? this.fogStandIn).createView() }] })], { pipeline });
     const output = this.beginPass(encoder, this.kinds.output, { colorAttachments: [{ view: this.context.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store" }] });
     output.setPipeline(pipeline);
     output.setBindGroup(0, this.outputGroup[0]);

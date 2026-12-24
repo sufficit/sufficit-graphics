@@ -49,6 +49,26 @@ public class PassGraphTests
         Assert.Equal(0u, opaque[4] & PassGraph.DiscardMultisampled); // the copy reads the resolved colour
     }
 
+    [Theory]
+    [InlineData(2, .05f, DebugView.None, true)]
+    [InlineData(1, .05f, DebugView.None, false)]
+    [InlineData(2, 0f, DebugView.None, false)]
+    [InlineData(2, .05f, DebugView.BaseColor, false)]
+    public void ReducedFogIsAPassJustBeforeTheOutput(int scale, float density, DebugView view, bool expected)
+    {
+        var scene = TestScenes.Box();
+        scene.Weather.FogDensity = density;
+        var drawn = WebGpuRenderer.DrawnScene(scene, true, out _);
+        var quality = RenderQualityDecision.Decide(new WebGpuViewOptions { FogScale = scale }, "nvidia pascal", null);
+        var builder = new FrameBuilder(drawn, new GpuResources(drawn, scene.Water), scene) { Quality = quality };
+        var p = new PacketReader(builder.Build(new OrbitCamera { Target = Vector3.Zero, Radius = 9, Beta = 1.05f, Far = 200 }, 1.5f,
+            new SceneLighting { Environment = null, DebugView = view }));
+        Assert.Equal(PassGraph.Output, p.Passes[^1][0]);
+        Assert.Equal(expected ? 1 : 0, p.Passes.Count(e => e[0] == PassGraph.Fog));
+        if (!expected) return;
+        Assert.Equal((PassGraph.Fog, (uint)RenderPassKind.Fog, (uint)scale), (p.Passes[^2][0], p.Passes[^2][1], p.Passes[^2][17]));
+    }
+
     [Fact]
     public void AnOpaqueSceneWithoutBloomIsShadowsOpaqueAndOutput()
     {

@@ -165,6 +165,21 @@ public class RenderQualityTests
         Assert.Contains($"let steps = {expected};", source, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(1, null, 1)]
+    [InlineData(2, null, 2)]
+    [InlineData(1, 2, 2)]
+    public void FogScaleFollowsTheDeviceClass(int scale, int? mobileScale, int mobile)
+    {
+        var options = new WebGpuViewOptions { FogScale = scale, Mobile = new MobileQuality { FogScale = mobileScale } };
+        var quality = RenderQualityDecision.Decide(options, "arm bifrost", null);
+        Assert.Equal(mobile, quality.FogScale);
+        Assert.Equal(mobile, RenderQualityDecision.Apply(options, quality).FogScale);
+        Assert.Equal(scale, RenderQualityDecision.Decide(options, "nvidia pascal", null).FogScale);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WebGpuViewOptions { FogScale = 3 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MobileQuality { FogScale = 0 });
+    }
+
     [Fact]
     public void FogStepCountIsValidatedOnAssignment()
     {

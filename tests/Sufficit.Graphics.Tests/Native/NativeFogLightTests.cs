@@ -91,6 +91,46 @@ public class NativeFogLightTests(ITestOutputHelper output)
         Assert.Empty(NativeGpu.Problems(renderer));
     }
 
+    // Half-resolution fog against the full-resolution integration, with and without cascade shadows, MSAA and a scene
+    // rendered below the output size (dynamic resolution).
+    [SkippableTheory]
+    [InlineData(1, false, 1f)]
+    [InlineData(1, true, 1f)]
+    [InlineData(4, true, 1f)]
+    [InlineData(4, true, .5f)]
+    public void HalfResolutionFogStaysCloseToFullResolution(int samples, bool shadows, float renderScale)
+    {
+        RenderedImage Draw(int fogScale, float density)
+        {
+            using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = samples, ShadowMapSize = 256, FogScale = fogScale });
+            var scene = TestScenes.Forest(25);
+            scene.Weather.FogDensity = density;
+            scene.Add(new Node("lantern")
+            {
+                Translation = new(0, 2, 3),
+                Light = new Light { Kind = LightKind.Point, Intensity = 25, Range = 10, Color = new(.15f, 1, .15f) }
+            });
+            renderer.Lighting.Shadows = shadows;
+            renderer.Load(scene);
+            (renderer.Camera.Radius, renderer.Camera.Beta) = (14, 1.3f);
+            renderer.RenderScale = renderScale;
+            // Odd sizes: the last block of each row and column is incomplete.
+            var image = renderer.Render(193, 127);
+            Assert.Empty(NativeGpu.Problems(renderer));
+            return image;
+        }
+
+        var full = Draw(1, .03f);
+        var half = Draw(2, .03f);
+        var difference = half.Compare(full, threshold: 8);
+        output.WriteLine(difference.ToString());
+        Assert.NotEqual(full.Rgba, half.Rgba);
+        Assert.True(difference.MeanDifference < 1.5 && difference.OffShare < .03, difference.ToString());
+        // Without fog there is no fog pass and the divisor changes nothing.
+        Assert.True(full.Compare(Draw(1, 0)).MeanDifference > 1);
+        Assert.Equal(Draw(1, 0).Rgba, Draw(2, 0).Rgba);
+    }
+
     [SkippableTheory]
     [InlineData(8, 1)]
     [InlineData(16, 4)]

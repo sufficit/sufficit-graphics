@@ -52,6 +52,8 @@ public sealed class MobileQuality
 
     /// <summary>Volumetric fog integration steps on mobile GPUs (8, 16 or 32). Null inherits <see cref="WebGpuViewOptions.FogSteps"/>.</summary>
     public int? FogSteps { get; set => field = value is { } steps ? WgslShaders.ValidateFogSteps(steps) : null; }
+    /// <summary>Fog resolution divisor on mobile GPUs (1 or 2). Null inherits <see cref="WebGpuViewOptions.FogScale"/>.</summary>
+    public int? FogScale { get; set => field = value is { } scale ? WgslShaders.ValidateFogScale(scale) : null; }
     /// <summary>
     /// The most point and spot lights shaded per pixel, the most significant kept (see <see cref="SceneLighting.MaxLightsPerPixel"/>;
     /// 0: no limit). Default 8: it bounds the cost where many lights overlap without visible seams in the lights demo (0.01% of

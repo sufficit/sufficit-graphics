@@ -102,6 +102,7 @@ internal sealed partial class NativeExecutor
         // Each pipeline has its own automatic layout, so its own bind groups.
         if (!ReferenceEquals(_outputGroupPipeline, pipeline)) _outputGroup = null;
         _outputGroupPipeline = pipeline;
+        if (_outputGroup is null) _fogGroup = null;
         _outputGroup ??= [
             _device.CreateBindGroup(new BindGroupDescriptor
             {
@@ -113,7 +114,8 @@ internal sealed partial class NativeExecutor
             _device.CreateBindGroup(new BindGroupDescriptor
             {
                 Layout = pipeline.GetBindGroupLayout(1),
-                Entries = [Entry(0, hdrView), Entry(1, target2.Depth.CreateView()), Entry(2, Level(target2.Bloom, 0, 0)), Entry(3, (_occlusion ?? _occlusionStandIn).CreateView())]
+                Entries = [Entry(0, hdrView), Entry(1, target2.Depth.CreateView()), Entry(2, Level(target2.Bloom, 0, 0)), Entry(3, (_occlusion ?? _occlusionStandIn).CreateView()),
+                    Entry(4, (_fog ?? _fogStandIn).CreateView())]
             })];
         var output = BeginPass(encoder, RenderPassKind.Output, new RenderPassDescriptor
         {

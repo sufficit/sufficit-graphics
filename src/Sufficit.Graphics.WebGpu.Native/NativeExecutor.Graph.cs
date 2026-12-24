@@ -30,6 +30,7 @@ internal sealed partial class NativeExecutor
                     break;
                 case G.Bloom: BloomPasses(encoder, (int)words[o + 17]); break;
                 case G.Output: OutputPass(encoder, hdrView); break;
+                case G.Fog: FogPass(encoder, words[o + 17]); break;
                 case G.Occlusion: OcclusionPass(encoder, words[o + 17]); break;
                 case G.Cull: CullPass(encoder, (RenderPassKind)words[o + 1], (int)words[o + 17]); break;
             }

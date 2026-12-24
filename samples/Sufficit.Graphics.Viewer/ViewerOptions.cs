@@ -46,6 +46,7 @@ internal static class ViewerOptions
         if (query.GetValueOrDefault("msaa") is { } msaa && int.TryParse(msaa, out var mobileSamples)) options.Mobile!.SampleCount = mobileSamples;
         if (int.TryParse(query.GetValueOrDefault("fogsteps"), out var fogSteps) && fogSteps is 8 or 16 or 32)
             options.FogSteps = fogSteps;
+        if (int.TryParse(query.GetValueOrDefault("fogscale"), out var fogScale) && fogScale is 1 or 2) options.FogScale = fogScale;
         // Local shadows (C25): taps=4|16 the spot and point-light filter taps on either class; sshadows=, pshadows=,
         // sshadowsize= and pshadowsize= also replace the mobile caps, so the value is the budget or size on either class.
         if (int.TryParse(query.GetValueOrDefault("taps"), out var taps)) options.LocalShadowTaps = options.Mobile!.LocalShadowTaps = taps;

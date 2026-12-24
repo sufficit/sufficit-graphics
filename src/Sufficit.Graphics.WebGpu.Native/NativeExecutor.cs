@@ -88,6 +88,7 @@ internal sealed partial class NativeExecutor : IDisposable
         _envSampler = CreateSampler(FilterMode.Linear, AddressMode.ClampToEdge, AddressMode.ClampToEdge);
         _envCube = CreateTexture(1, 1, 6, Hdr, TextureUsage.TextureBinding);
         _envLut = CreateTexture(1, 1, 1, Hdr, TextureUsage.TextureBinding);
+        _fogStandIn = CreateTexture(1, 1, 1, Hdr, TextureUsage.TextureBinding);
         _outputModule = Compile("output", _shaders["output"]);
         _outputPipeline = device.CreateRenderPipelineSync(new RenderPipelineDescriptor
         {
@@ -198,6 +199,8 @@ internal sealed partial class NativeExecutor : IDisposable
         _target = null;
         ReleaseOcclusion();
         _occlusionStandIn.Destroy();
+        ReleaseFog();
+        _fogStandIn.Destroy();
         foreach (var texture in new[] { _envCube, _envLut, _shadowMap, _pointShadowMap, _spotShadowMap, _shadowStandIn, _tintMap }) texture?.Destroy();
         foreach (var buffer in new[] { _globalsBuffer, _morphBuffer, _objectBuffer, _jointBuffer, _weightBuffer, _instanceBuffer, _shadowPassBuffer, _reflectionGlobals,
             _localLightBuffer, _clusterBuffer, _tintBuffer, _resolveBuffer })

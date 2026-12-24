@@ -21,6 +21,7 @@ internal static class GpuTimings
         TransmissiveShadow = (int)RenderPassKind.TransmissiveShadow, Reflection = (int)RenderPassKind.Reflection, Opaque = (int)RenderPassKind.Opaque,
         SceneCopy = (int)RenderPassKind.SceneCopy, Transparent = (int)RenderPassKind.Transparent, Bloom = (int)RenderPassKind.Bloom,
         Output = (int)RenderPassKind.Output, AmbientOcclusion = (int)RenderPassKind.AmbientOcclusion, Culling = (int)RenderPassKind.Culling,
+        Fog = (int)RenderPassKind.Fog,
     };
 
     /// <summary>Debug labels indexed by kind (see <see cref="PassTiming.Label"/>).</summary>

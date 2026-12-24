@@ -49,6 +49,9 @@ internal sealed partial class FrameBuilder
     /// <summary>Resolution divisor of the last frame's ambient occlusion target (0: the frame had no occlusion pass).</summary>
     internal uint OcclusionScale { get; private set; }
 
+    /// <summary>Resolution divisor of the last frame's fog pass (0: none).</summary>
+    internal uint FogScale { get; private set; }
+
     /// <summary>
     /// Shadow passes of the last frame that ran and those whose map layer was reused because nothing it shows changed
     /// (<see cref="SceneLighting.ShadowMapCaching"/>).
