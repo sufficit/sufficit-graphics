@@ -71,6 +71,8 @@ internal sealed class DrawItem
     internal Vector4 WrittenWind { get; set; }
     /// <summary>The material press response in the written object entry.</summary>
     internal float WrittenPress { get; set; }
+    /// <summary>The packed ground cover range and depth in the written object entry.</summary>
+    internal uint WrittenCover { get; set; }
 
     internal DrawItem(Node node, int nodeIndex, Node root, MeshPrimitive primitive, int slot, int instance = -1)
     {

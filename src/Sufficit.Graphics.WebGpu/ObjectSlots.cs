@@ -113,10 +113,11 @@ internal sealed class ObjectSlots
         foreach (var item in items)
         {
             var press = item.Primitive.Material?.PressResponse ?? 0;
+            var cover = PackCover(item.Primitive.Material);
             // A rigid part whose node did not move and whose wind did not change has the same entry as last frame:
             // skip it instead of rebuilding and comparing its 44 words (most of a large static scene, every frame).
-            if (item.Written && !item.Skinned && item.MorphOffset < 0 && !item.Moved && item.Wind == item.WrittenWind && press == item.WrittenPress) continue;
-            (item.Written, item.WrittenWind, item.WrittenPress) = (true, item.Wind, press);
+            if (item.Written && !item.Skinned && item.MorphOffset < 0 && !item.Moved && item.Wind == item.WrittenWind && press == item.WrittenPress && cover == item.WrittenCover) continue;
+            (item.Written, item.WrittenWind, item.WrittenPress, item.WrittenCover) = (true, item.Wind, press, cover);
             var morphOffset = item.MorphOffset;
             var targets = morphOffset >= 0 ? item.Primitive.Targets.Count : 0;
             var nodeWeights = item.Node.MorphWeights ?? item.Node.Mesh!.MorphWeights;
@@ -126,9 +127,14 @@ internal sealed class ObjectSlots
             Write(entry[..16], item.Model);
             Write(entry.Slice(16, 16), item.Normal);
             SetWords(entry, 32, item.JointOffset, item.Skinned ? 1u : 0u, (uint)Math.Max(0, morphOffset), (uint)targets,
-                (uint)(morphOffset >= 0 ? resources.MorphVertices(item.Primitive) : item.Primitive.VertexCount), weightOffset, BitConverter.SingleToUInt32Bits(press), 0);
+                (uint)(morphOffset >= 0 ? resources.MorphVertices(item.Primitive) : item.Primitive.VertexCount), weightOffset, BitConverter.SingleToUInt32Bits(press), cover);
             (entry[40], entry[41], entry[42], entry[43]) = (item.Wind.X, item.Wind.Y, item.Wind.Z, item.Wind.W);
             Set(item.Slot, entry);
         }
     }
+
+    /// <summary>Ground cover range (low half) and depth (high half) as WGSL <c>unpack2x16float</c> reads them; 0 when off.</summary>
+    internal static uint PackCover(Assets.Material? material) => material is { GroundCoverRange: > 0, GroundCoverDepth: > 0 }
+        ? BitConverter.HalfToUInt16Bits((Half)material.GroundCoverRange) | (uint)BitConverter.HalfToUInt16Bits((Half)material.GroundCoverDepth) << 16
+        : 0;
 }

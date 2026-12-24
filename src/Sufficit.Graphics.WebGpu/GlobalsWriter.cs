@@ -84,7 +84,8 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
         Set(g, GlobalsLayout.ClipPlane, Vector4.Zero);
         var presses = scene.Source.Presses;
         var pressed = Math.Min(presses.Count, Effects.GroundPress.Max);
-        Set(g, GlobalsLayout.PressParams, new Vector4(pressed, 0, 0, 0));
+        Set(g, GlobalsLayout.PressParams, scene.Source.GroundCoverCenter is { } center
+            ? new Vector4(pressed, center.X, center.Z, 1) : new Vector4(pressed, 0, 0, 0));
         for (var i = 0; i < Effects.GroundPress.Max; i++)
             Set(g, GlobalsLayout.Presses + i * 4, i < pressed ? PackPress(presses[i]) : Vector4.Zero);
     }

@@ -48,6 +48,13 @@ public sealed partial class Material
     /// ground cover up to about half a metre tall.
     /// </summary>
     public float PressResponse { get; set; }
+    /// <summary>
+    /// Distance (m, horizontal) from <see cref="Scene.GroundCoverCenter"/> at which ground cover has sunk
+    /// <see cref="GroundCoverDepth"/> into the ground; it starts at 64% of it. 0 (default) keeps the mesh in place.
+    /// </summary>
+    public float GroundCoverRange { get; set; }
+    /// <summary>How far (m) the mesh sinks at <see cref="GroundCoverRange"/>: at least the height of its tallest blade.</summary>
+    public float GroundCoverDepth { get; set; }
     /// <summary>How much rain darkens the albedo (porosity): 0 metal or glass, 0.5 wood or stone, 1 soil or fabric.</summary>
     public float Porosity { get; set; } = .5f;
     /// <summary>Ignore lighting (KHR_materials_unlit).</summary>

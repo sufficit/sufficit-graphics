@@ -14,7 +14,7 @@ internal static partial class WgslShaders
         // cone: x outer cosine, y point-shadow slot + 1, z spot-shadow slot + 1, w spot-shadow texel width per metre
         struct Light { position: vec4f, direction: vec4f, color: vec4f, cone: vec4f };
         """ + "\n" + GlobalsLayout.Wgsl + """
-        struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // info2.z: press response (f32 bits); wind: bend, base y, reference height, flutter
+        struct Object { model: mat4x4f, normal: mat4x4f, info: vec4u, info2: vec4u, wind: vec4f }; // info2.z: press response (f32 bits), info2.w: ground cover range and depth (2 x f16); wind: bend, base y, reference height, flutter
         // One texture slot: KHR_texture_transform rows (u.xyz, v.xyz), UV set in u.w, texture unit (core: bound) in v.w.
         struct TexSlot { u: vec4f, v: vec4f };
         struct Material {
@@ -90,7 +90,14 @@ internal static partial class WgslShaders
           var world = o.model * pos;
           if (o.wind.x > 0.0 || o.wind.w > 0.0) { world = vec4f(sway(world.xyz, o.wind), 1.0); }
           if (g.pressParams.x > 0.0 && o.info2.z != 0u) { world.y -= pressDrop(world.xyz, bitcast<f32>(o.info2.z)); }
+          if (o.info2.w != 0u) { world.y -= coverDrop(world.xyz, unpack2x16float(o.info2.w)); }
           return array<vec4f, 3>(world, nrm, tan);
+        }
+
+        // How far ground cover sinks near the end of its range (Material.GroundCoverRange), so tiles do not end on a line.
+        fn coverDrop(p: vec3f, cover: vec2f) -> f32 {
+          let center = select(g.cameraPos.xz, g.pressParams.yz, g.pressParams.w > 0.0);
+          return cover.y * smoothstep(cover.x * 0.64, cover.x, distance(p.xz, center));
         }
 
         // How far a point sinks under the strongest ground press over it (GroundPress in C#).

@@ -30,6 +30,7 @@ internal sealed class ShadowCache
     private readonly List<Matrix4x4> _joints = [];
     private readonly List<Effects.GroundPress> _presses = [];
     private readonly List<float> _weights = [];
+    private Vector3 _coverCenter;
     private bool _posesChanged, _windy, _wasWindy, _gpuChanged;
     // Cascades redrawn less often than every frame (C32): the projection and texel size each layer was drawn with, whether
     // it has skipped a change since, and the frame counter that staggers the redraws.
@@ -56,7 +57,7 @@ internal sealed class ShadowCache
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal void Begin(bool enabled, List<DrawItem> items, ObjectSlots slots, List<Matrix4x4> joints, List<float> weights, float windSpeed,
-        List<Effects.GroundPress>? presses = null)
+        List<Effects.GroundPress>? presses = null, Vector3 coverCenter = default)
     {
         if (!enabled && Enabled) Invalidate();
         Enabled = enabled;
@@ -73,12 +74,15 @@ internal sealed class ShadowCache
             _presses.Clear();
             if (presses is not null) _presses.AddRange(presses);
         }
+        var recentred = coverCenter != _coverCenter;
+        _coverCenter = coverCenter;
         foreach (var item in items)
         {
             var wind = item.Wind;
             _changed[item.Slot] = slots.IsDirty(item.Slot) || (_posesChanged && (item.Skinned || item.MorphOffset >= 0))
                 || (windy && (wind.X > 0 || wind.W > 0))
-                || (pressed && item.Primitive.Material is { PressResponse: > 0 });
+                || (pressed && item.Primitive.Material is { PressResponse: > 0 })
+                || (recentred && item.Primitive.Material is { GroundCoverRange: > 0 });
         }
     }
 
