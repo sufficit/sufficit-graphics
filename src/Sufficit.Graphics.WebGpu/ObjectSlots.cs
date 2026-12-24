@@ -135,11 +135,13 @@ internal sealed class ObjectSlots
 
     /// <summary>
     /// Ground cover range (low half) and depth (high half) as WGSL <c>unpack2x16float</c> reads them; 0 when off.
-    /// An inner range replaces the depth, negated.
+    /// An inner range replaces the depth, negated. A start replaces both and negates the range.
     /// </summary>
     internal static uint PackCover(Assets.Material? material)
     {
         if (material is not { GroundCoverRange: > 0 }) return 0;
+        if (material.GroundCoverStart > 0)
+            return BitConverter.HalfToUInt16Bits((Half)(-material.GroundCoverRange)) | (uint)BitConverter.HalfToUInt16Bits((Half)material.GroundCoverStart) << 16;
         var second = material.GroundCoverInnerRange > 0 ? -material.GroundCoverInnerRange : Math.Max(0, material.GroundCoverDepth);
         return second == 0 ? 0 : BitConverter.HalfToUInt16Bits((Half)material.GroundCoverRange) | (uint)BitConverter.HalfToUInt16Bits((Half)second) << 16;
     }

@@ -96,10 +96,14 @@ internal static partial class WgslShaders
 
         // How far ground cover sinks near the end of its range (Material.GroundCoverRange), so tiles do not end on a line.
         // A negative second value is the inner range (Material.GroundCoverInnerRange): blades then shrink towards their own
-        // root, from their height above it, and stay at 76% inside that range.
+        // root, from their height above it, and stay at 76% inside that range. A negative range is a far layer, which grows
+        // from its roots up to the second value (Material.GroundCoverStart).
         fn coverDrop(p: vec3f, cover: vec2f, height: f32) -> f32 {
           let center = select(g.cameraPos.xz, g.pressParams.yz, g.pressParams.w > 0.0);
           let away = distance(p.xz, center);
+          if (cover.x < 0.0) {
+            return height * (1.0 - smoothstep(cover.y * 0.64, cover.y, away) * (1.0 - smoothstep(-cover.x * 0.76, -cover.x, away)));
+          }
           let gone = smoothstep(cover.x * 0.64, cover.x, away);
           if (cover.y < 0.0) { return height * (1.0 - (1.0 - gone) * mix(0.76, 1.0, smoothstep(-cover.y * 0.72, -cover.y, away))); }
           return cover.y * gone;

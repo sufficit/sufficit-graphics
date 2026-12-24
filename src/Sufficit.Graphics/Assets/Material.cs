@@ -62,6 +62,12 @@ public sealed partial class Material
     /// <see cref="GroundCoverRange"/> instead of sinking <see cref="GroundCoverDepth"/>.
     /// </summary>
     public float GroundCoverInnerRange { get; set; }
+    /// <summary>
+    /// Distance (m, horizontal) at which a far layer has grown to full height; it grows from its roots between 64% and 100% of it,
+    /// where a near layer with this <see cref="GroundCoverRange"/> shrinks. Blades shrink back between 76% and 100% of their own
+    /// range. 0 (default) is off. It needs the same second UV set as <see cref="GroundCoverInnerRange"/>, which it overrides.
+    /// </summary>
+    public float GroundCoverStart { get; set; }
     /// <summary>How much rain darkens the albedo (porosity): 0 metal or glass, 0.5 wood or stone, 1 soil or fabric.</summary>
     public float Porosity { get; set; } = .5f;
     /// <summary>Ignore lighting (KHR_materials_unlit).</summary>

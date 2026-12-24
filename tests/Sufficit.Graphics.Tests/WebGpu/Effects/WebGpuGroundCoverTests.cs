@@ -32,6 +32,14 @@ public class WebGpuGroundCoverTests
         Assert.Equal(0xC5804D00u, ObjectSlots.PackCover(new Material { GroundCoverRange = 20, GroundCoverDepth = .5f, GroundCoverInnerRange = 5.5f }));
 
     [Fact]
+    public void AStartReplacesTheInnerRangeAndNegatesTheRange() =>
+        Assert.Equal(0x4D00CD00u, ObjectSlots.PackCover(new Material { GroundCoverRange = 20, GroundCoverInnerRange = 5.5f, GroundCoverStart = 20 }));
+
+    [Fact]
+    public void AStartNeedsARange() =>
+        Assert.Equal(0u, ObjectSlots.PackCover(new Material { GroundCoverStart = 20 }));
+
+    [Fact]
     public void AnInnerRangeNeedsARange() =>
         Assert.Equal(0u, ObjectSlots.PackCover(new Material { GroundCoverInnerRange = 5.5f }));
 }
