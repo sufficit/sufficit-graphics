@@ -37,32 +37,29 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 // The same numbers as view.js: near and far follow from the radius in the viewer (1% and 100 times).
 const query = "embed=1&model=/forest.glb&preset=fidelity&env=none&tonemap=none&exposure=1&msaa=4&dpr=1&dynres=0&wind=0&radius=60&elev=20&azim=40&fov=50";
-// Shader lines replaced in the page only, to split the cost of the opaque pass. "static" skips deform and must keep the
-// image (the forest has no morphs, skin or wind). The other two change it on purpose: "flat" returns one colour from the
-// pixel shader, "clipped" moves every triangle out of view, which leaves the vertex work alone.
+// Shader lines replaced in the page only, to split the GPU cost. "static" skips deform and must keep the image (the forest
+// has no morphs, skin or wind); the others change it on purpose. Every cut is an unconditional return: behind a runtime
+// condition the compiler keeps the rest of the shader, and SwiftShader may still run it.
 const still = ["let d = deform(v, o);",
   "let d = array<vec4f, 3>(o.model * vec4f(v.position, 1.0), vec4f(v.normal, 0.0), vec4f(v.tangent.xyz, 0.0));"];
-const flat = ["let uvNormal = slotUv(2u, in.uv);", "if (g.params.z > -1.0) { return vec4f(0.2, 0.4, 0.2, 1.0); }\n let uvNormal = slotUv(2u, in.uv);"];
-const clipped = ["out.clip = g.viewProj * d[0];", "out.clip = vec4f(d[0].xy * 1e-9 + 5.0, 0.5, 1.0);"];
-// "bare" returns the colour of "flat" from an entry point that reads no vertex output and never discards.
-const bare = ["@fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {",
-  "@fragment fn fs() -> @location(0) vec4f { return vec4f(0.2, 0.4, 0.2, 1.0); }\n fn fsUnused(in: VOut, front: bool) -> vec4f {"];
-// "reading" is "bare" plus a read of every vertex output: bare against it is the price of the outputs, it against flat the
-// price of the pixel shader's unused body. "plainoutput" copies the scene in the output pass and skips the rest of it.
-// Settled on SwiftShader (855491f): discard and the barycentric corner cost nothing measurable.
-const reading = [bare[0], bare[0] + ` let all = vec4f(in.world, in.scale) + vec4f(in.normal, 0.0) + in.uv + in.color + in.tangent + vec4f(in.bary, 0.0);
-  return vec4f(0.2, 0.4, 0.2, 1.0) + all * 1e-9; }\n fn fsUnused(in: VOut, front: bool) -> vec4f {`];
+// "sampled" stops after the texture reads, "unlit" before the lighting: the steps between them price the pixel shader.
+const lastRead = "let diffuseThroughColorSample = extSample(19u, in.uv).rgb;";
+const sampled = [lastRead, lastRead + "\n return m.baseColor * in.color * baseSample;"];
+const colour = "var color = base.rgb;";
+const unlit = [colour, "return vec4f(base.rgb + n * 1e-9 + f0 * 1e-9 + roughness * 1e-9, base.a);\n " + colour];
+// "plainoutput" only copies the scene in the output pass; "emptyoutput" does not even read it.
 const copied = "let texel = textureLoad(hdr, vec2i(in.pos.xy), 0);";
-const plainoutput = [copied, copied + " if (g.params.z > -1.0) { return vec4f(texel.rgb, 1.0); }"];
+const plainoutput = [copied, copied + " return vec4f(texel.rgb, 1.0);"];
+const emptyoutput = [copied, "return vec4f(0.2, 0.4, 0.2, 1.0); " + copied];
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
   // Diagnostics, not contenders: the same page with less work (see patches), to tell vertices from pixels.
   { name: "sufficit", variant: "static", url: `/?${query}`, patches: [still] },
-  { name: "sufficit", variant: "flat", url: `/?${query}`, patches: [flat] },
-  { name: "sufficit", variant: "bare", url: `/?${query}`, patches: [bare] },
-  { name: "sufficit", variant: "reading", url: `/?${query}`, patches: [reading] },
+  { name: "sufficit", variant: "sampled", url: `/?${query}`, patches: [sampled] },
+  { name: "sufficit", variant: "unlit", url: `/?${query}`, patches: [unlit] },
   { name: "sufficit", variant: "plainoutput", url: `/?${query}`, patches: [plainoutput] },
-  { name: "sufficit", variant: "clipped", url: `/?${query}`, patches: [clipped] },
+  { name: "sufficit", variant: "emptyoutput", url: `/?${query}`, patches: [emptyoutput] },
+  { name: "sufficit", variant: "msaa1", url: `/?${query.replace("msaa=4", "msaa=1")}` },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
   { name: "babylon", variant: "nodes", url: "/compare/babylon.html" },
