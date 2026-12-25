@@ -1,0 +1,54 @@
+name: Engine comparison (pages only)
+
+# Proves that the three comparison pages load and draw the same forest. The runner has no GPU: SwiftShader times mean
+# nothing. The artifact carries the AOT viewer and the scene, to measure on a real GPU with tools/bench/compare.
+on:
+  push:
+    branches: [ feat/engine-comparison ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compare-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Export the forest
+        run: |
+          mkdir -p compare-input
+          dotnet run -c Release --project tools/Sufficit.Graphics.Cli -- convert demo:forest compare-input/forest.glb
+          ls -l compare-input
+      - name: Publish viewer
+        run: |
+          dotnet workload install wasm-tools
+          dotnet publish samples/Sufficit.Graphics.Viewer -c Release -o publish -p:ViewerAot=true
+          cp -r publish/wwwroot compare-input/viewer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compare-input
+          path: compare-input
+          retention-days: 5
+      - name: Draw the forest in each engine
+        run: |
+          npm ci --prefix tools/bench/compare
+          node tools/bench/compare/compare.mjs publish/wwwroot compare-input/forest.glb compare-output --runs 1 --frames 5 --gpu swiftshader
+      - name: Upload the images and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compare-output
+          path: compare-output
+          retention-days: 5
