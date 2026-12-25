@@ -143,6 +143,35 @@ public class WebGpuLiveSceneTests
         Assert.True(Frame(builder).Header(5) > 0);
     }
 
+    [Theory]
+    [InlineData(AlphaMode.Opaque, true)]
+    [InlineData(AlphaMode.Blend, true)]
+    [InlineData(AlphaMode.Mask, false)]          // the holes of the shadow move with the texture
+    public void AScrollingTextureKeepsTheShadowMapsUnlessTheyDependOnIt(AlphaMode mode, bool kept)
+    {
+        var image = Image.FromPixels(1, 1, new byte[] { 128, 128, 255, 255 }, name: "ripples");
+        var ripples = new TextureReference { Texture = new Texture { Image = image }, Transform = new(Vector2.Zero, 0, new(2, 2)) };
+        var water = new Material { AlphaMode = mode, NormalTexture = ripples };
+        var scene = new Scene();
+        scene.Add(TestScenes.Ball("a", Vector3.Zero, water));
+        scene.Add(TestScenes.Ball("caster", new(3, 0, 0)));
+        var resources = new GpuResources(scene);
+        var builder = new FrameBuilder(scene, resources);
+        Frame(builder);
+        Frame(builder);
+        Assert.Equal(0, Frame(builder).Header(5));
+        resources.ChangedMaterials.Clear();
+
+        ripples.Transform = new(new(.25f, -.5f), 0, new(2, 2));
+        var shadowDraws = Frame(builder).Header(5);
+        Assert.Equal([resources.MaterialId(water)], resources.ChangedMaterials);
+        Assert.Equal(kept, shadowDraws == 0);
+
+        // Another scale is not a scroll: the draw items are rebuilt.
+        ripples.Transform = new(new(.25f, -.5f), 0, new(3, 3));
+        Assert.True(Frame(builder).Header(5) > 0);
+    }
+
     [Fact]
     public void RootsOfTheSourceSceneAreMirroredAheadOfRendererHelpers()
     {

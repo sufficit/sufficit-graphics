@@ -14,7 +14,7 @@ internal sealed partial class GpuResources
     /// <summary>
     /// Compares every registered material with what was uploaded and records the ones edited since (colour, factors,
     /// textures, alpha mode). Returns true when an edit can change the draw items or a shadow map; an edit of the shading
-    /// factors alone (see <see cref="OnlyShadingFactors"/>) is only uploaded. No allocation while nothing changes.
+    /// factors or texture offsets alone (see <see cref="OnlyShadingFactors"/>) is only uploaded. No allocation while nothing changes.
     /// </summary>
     internal bool RefreshMaterials()
     {
@@ -35,7 +35,7 @@ internal sealed partial class GpuResources
             FillTextureIds(material, textures);
             var sameTextures = textures.SequenceEqual(upload.Textures);
             if (same && sameTextures) continue;
-            rebuild |= !sameTextures || !OnlyShadingFactors(material, MemoryMarshal.AsBytes(block), upload.Uniform);
+            rebuild |= !sameTextures || !OnlyShadingFactors(material, block, MemoryMarshal.Cast<byte, float>(upload.Uniform));
             Materials[id] = new MaterialUpload(MemoryMarshal.AsBytes(block).ToArray(), textures.ToArray());
             if (!ChangedMaterials.Contains(id)) ChangedMaterials.Add(id);
         }
@@ -46,10 +46,20 @@ internal sealed partial class GpuResources
     private const int ShadingFactorWords = 10;
 
     /// <summary>
-    /// The edit left everything after the shading factors alone, so pipeline, textures and draw order stay. Shadow maps
-    /// stay too, except for a cut-out (its alpha decides the holes) and a transmissive material (its colour tints the light).
+    /// The edit left everything but the shading factors and the texture offsets alone, so pipeline, textures and draw order
+    /// stay: a texture can scroll every frame. Shadow maps stay too, except for a cut-out (its alpha decides the holes) and
+    /// a transmissive material (its colour tints the light).
     /// </summary>
-    private static bool OnlyShadingFactors(Material material, ReadOnlySpan<byte> block, ReadOnlySpan<byte> uploaded) =>
-        material.AlphaMode != AlphaMode.Mask && !(material.TransmissionFactor > 0)
-        && block[(ShadingFactorWords * sizeof(float))..].SequenceEqual(uploaded[(ShadingFactorWords * sizeof(float))..]);
+    private static bool OnlyShadingFactors(Material material, ReadOnlySpan<float> block, ReadOnlySpan<float> uploaded)
+    {
+        if (material.AlphaMode == AlphaMode.Mask || material.TransmissionFactor > 0) return false;
+        for (var word = ShadingFactorWords; word < block.Length; word++)
+            if (BitConverter.SingleToInt32Bits(block[word]) != BitConverter.SingleToInt32Bits(uploaded[word]) && !IsTextureOffset(word))
+                return false;
+        return true;
+    }
+
+    // The third word of both rows of a slot entry (MaterialBlock.WriteSlot).
+    private static bool IsTextureOffset(int word) =>
+        word is >= MaterialBlock.SlotTable and < MaterialBlock.TerrainTable && (word - MaterialBlock.SlotTable) % 4 == 2;
 }
