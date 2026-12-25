@@ -39,6 +39,9 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const query = "embed=1&model=/forest.glb&preset=fidelity&env=none&tonemap=none&exposure=1&msaa=4&dpr=1&dynres=0&wind=0&radius=60&elev=20&azim=40&fov=50";
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
+  // Diagnostics, not contenders: they tell the cost of the samples and of the pixels from the cost of the geometry.
+  { name: "sufficit", variant: "msaa1", url: `/?${query.replace("msaa=4", "msaa=1")}` },
+  { name: "sufficit", variant: "half", url: `/?${query.replace("dpr=1", "dpr=0.5")}` },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
   { name: "babylon", variant: "nodes", url: "/compare/babylon.html" },
