@@ -709,7 +709,8 @@ class Executor {
     return {
       label: label ?? undefined,
       layout: this.pipelineLayout,
-      vertex: { module: this.module, entryPoint: "vs", buffers: this.vertexLayout() },
+      // Bit 12 is ShaderFeatures.StillVertices.
+      vertex: { module: this.module, entryPoint: "vs", constants: { stillVertices: (features >>> 12) & 1 }, buffers: this.vertexLayout() },
       fragment: { module: this.module, entryPoint: "fs", constants: { alphaToCoverage: coverage ? 1 : 0, features: (features | scene) >>> 0 }, targets: [{ format: HDR, blend: overdraw
         ? { color: add, alpha: add } : blend ? {
         color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } : undefined }] },

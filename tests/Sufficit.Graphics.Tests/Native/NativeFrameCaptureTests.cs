@@ -54,7 +54,7 @@ public class NativeFrameCaptureTests(ITestOutputHelper output)
         var camera = new OrbitCamera { Radius = 4, Beta = 1.15f };
         var lighting = new SceneLighting();
         var packet = frame.BuildPacket(camera, 1, lighting, true).ToArray();
-        Assert.Equal(ShaderFeatures.CoreMapSpecialization | ShaderFeatures.BaseColorMap, Assert.Single(resources.Pipelines).Features);
+        Assert.Equal(ShaderFeatures.CoreMapSpecialization | ShaderFeatures.BaseColorMap | ShaderFeatures.StillVertices, Assert.Single(resources.Pipelines).Features);
 
         async Task<FrameCapture> Record(uint features)
         {

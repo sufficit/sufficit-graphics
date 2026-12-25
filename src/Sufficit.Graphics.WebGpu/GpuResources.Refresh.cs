@@ -26,6 +26,8 @@ internal sealed partial class GpuResources
         for (var id = 0; id < _materialSources.Count; id++)
         {
             if (_materialSources[id] is not { } material) continue;
+            // Wind, press and ground cover are not in the uniform, but they decide the vertex shader of the parts.
+            if (Moves(material) != _materialMoves[id]) (_materialMoves[id], rebuild) = (!_materialMoves[id], true);
             block.Clear();
             MaterialBlock.Write(material, block, Terrain);
             var upload = Materials[id];

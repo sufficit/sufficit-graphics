@@ -56,8 +56,50 @@ public class ShaderFeatureTests
         scene.Add(new Node("b") { Mesh = MeshBuilder.ToMesh("b", MeshBuilder.Box(Vector3.One, coat)) });
         var resources = new GpuResources(scene);
         Assert.Equal(2, resources.Pipelines.Count);
-        Assert.Contains(resources.Pipelines, p => p.Features == Core);
-        Assert.Contains(resources.Pipelines, p => p.Features == (Core | ShaderFeatures.Clearcoat));
+        Assert.Contains(resources.Pipelines, p => p.Features == (Core | ShaderFeatures.StillVertices));
+        Assert.Contains(resources.Pipelines, p => p.Features == (Core | ShaderFeatures.Clearcoat | ShaderFeatures.StillVertices));
+    }
+
+    [Fact]
+    public void OnlyPartsThatNeverDeformGetStillVertices()
+    {
+        var scene = new Scene();
+        var (plain, windy) = (new Material { Name = "plain" }, new Material { Name = "windy", WindResponse = 1 });
+        var rock = new Node("rock") { Mesh = MeshBuilder.ToMesh("rock", MeshBuilder.Box(Vector3.One, plain)) };
+        // The trunk has no wind response of its own, but bends with the leaves under the same root.
+        var trunk = new Node("trunk") { Mesh = MeshBuilder.ToMesh("trunk", MeshBuilder.Box(Vector3.One, plain)) };
+        var leaves = new Node("leaves") { Mesh = MeshBuilder.ToMesh("leaves", MeshBuilder.Box(Vector3.One, windy)) };
+        var plant = new Node("plant");
+        plant.AddChild(trunk);
+        plant.AddChild(leaves);
+        scene.Add(rock);
+        scene.Add(plant);
+        var resources = new GpuResources(scene);
+        var frame = new FrameBuilder(scene, resources, scene);
+        Assert.True(Still(resources, frame, rock));
+        Assert.False(Still(resources, frame, trunk));
+        Assert.False(Still(resources, frame, leaves));
+
+        // Edited in place: these values are not in the material uniform, so the table must notice them by itself.
+        windy.WindResponse = 0;
+        Assert.True(Still(resources, frame, trunk));
+        plain.PressResponse = 1;
+        Assert.False(Still(resources, frame, rock));
+        plain.PressResponse = 0;
+        plain.GroundCoverRange = 8;
+        Assert.False(Still(resources, frame, rock));
+        plain.GroundCoverRange = 0;
+        Assert.True(Still(resources, frame, rock));
+        rock.Skin = new Skin();
+        Assert.False(Still(resources, frame, rock));
+    }
+
+    // Builds a frame first, so the resources follow the live edits.
+    private static bool Still(GpuResources resources, FrameBuilder frame, Node node)
+    {
+        frame.BuildPacket(new OrbitCamera { Radius = 6 }, 1, new SceneLighting(), true);
+        var primitive = node.Mesh!.Primitives[0];
+        return (resources.Pipelines[resources.PipelineId(node, primitive, primitive.Material)].Features & ShaderFeatures.StillVertices) != 0;
     }
 
     [Fact]
