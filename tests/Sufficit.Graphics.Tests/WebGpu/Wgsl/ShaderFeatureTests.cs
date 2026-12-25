@@ -139,7 +139,9 @@ public class ShaderFeatureTests
             if (value is ShaderFeatures.None or ShaderFeatures.All) continue;
             var name = string.Concat(value.ToString().Select((c, i) => i > 0 && char.IsUpper(c) ? "_" + c : char.ToUpperInvariant(c).ToString()));
             Assert.Contains($"const F_{name} = {(uint)value}u;", scene, StringComparison.Ordinal);
-            Assert.Contains($"feature(F_{name})", scene, StringComparison.Ordinal);
+            // The vertex stage has its own override: "features" defaults to every bit, which would stop the deformation.
+            var use = value == ShaderFeatures.StillVertices ? "if (stillVertices != 0u)" : $"feature(F_{name})";
+            Assert.Contains(use, scene, StringComparison.Ordinal);
         }
     }
 
