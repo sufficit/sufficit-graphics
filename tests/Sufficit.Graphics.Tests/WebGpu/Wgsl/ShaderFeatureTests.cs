@@ -106,8 +106,10 @@ public class ShaderFeatureTests
     public void TheHeaderCarriesTheSceneFeatures()
     {
         var box = TestScenes.Box();
-        Assert.Equal(0u, SceneWord(box, new SceneLighting()));
-        Assert.Equal((uint)ShaderFeatures.DebugViews, SceneWord(box, new SceneLighting { DebugView = DebugView.BaseColor }));
+        // The default sun casts cascaded shadows; without them the lookup leaves the shader.
+        Assert.Equal((uint)ShaderFeatures.SunShadows, SceneWord(box, new SceneLighting()));
+        Assert.Equal(0u, SceneWord(box, new SceneLighting { Shadows = false }));
+        Assert.Equal((uint)ShaderFeatures.DebugViews, SceneWord(box, new SceneLighting { Shadows = false, DebugView = DebugView.BaseColor }));
         var everything = SceneWord(TestScenes.Everything(), new SceneLighting());
         Assert.True((everything & (uint)ShaderFeatures.LocalLights) != 0);
         Assert.True((everything & (uint)ShaderFeatures.LocalShadows) != 0);
@@ -122,7 +124,7 @@ public class ShaderFeatureTests
         var box = TestScenes.Box();
         Assert.Equal(0u, LikelyWord(box, new SceneLighting()));
         box.Nodes[0].AddChild(new Node("lamp") { Visible = false, Light = new Light { Kind = LightKind.Point, Intensity = 20, Range = 8 } });
-        Assert.Equal(0u, SceneWord(box, new SceneLighting()));
+        Assert.Equal((uint)ShaderFeatures.SunShadows, SceneWord(box, new SceneLighting()));
         Assert.Equal((uint)(ShaderFeatures.LocalLights | ShaderFeatures.LocalShadows), LikelyWord(box, new SceneLighting()));
         Assert.Equal((uint)ShaderFeatures.LocalLights, LikelyWord(box, new SceneLighting { Shadows = false }));
         Assert.Equal((uint)ShaderFeatures.LocalLights, LikelyWord(box, new SceneLighting { PointShadows = 0 }));

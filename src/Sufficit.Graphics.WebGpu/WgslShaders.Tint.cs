@@ -85,7 +85,7 @@ internal static partial class WgslShaders
 
         // Visibility of directional light i (tinted: also the light filtered by transmissive casters).
         fn lightVisibility(i: u32, world: vec3f, n: vec3f, tinted: bool) -> vec3f {
-          if (i32(i) != i32(g.params.w)) { return vec3f(1.0); }
+          if (!feature(F_SUN_SHADOWS) || i32(i) != i32(g.params.w)) { return vec3f(1.0); }
           if (feature(F_SHADOW_TINT) && tinted) { return shadowTinted(world, n); }
           return vec3f(shadow(world, n));
         }

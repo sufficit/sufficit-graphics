@@ -68,6 +68,11 @@ internal enum ShaderFeatures : uint
     OcclusionMap = 1 << 24,
     /// <summary>An emissive map is bound.</summary>
     EmissiveMap = 1 << 25,
+    /// <summary>
+    /// Scene: a directional light has cascaded shadows. It follows the setup, not the casters in view, so it does not change
+    /// while the camera moves.
+    /// </summary>
+    SunShadows = 1 << 26,
     /// <summary>Everything (the WGSL default).</summary>
     All = 0xFFFFFFFF,
 }

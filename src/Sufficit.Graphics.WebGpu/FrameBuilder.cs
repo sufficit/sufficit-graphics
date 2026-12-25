@@ -291,7 +291,7 @@ internal sealed partial class FrameBuilder
             (uint)local.Lights, GlobalsLayout.Light, (uint)local.ClusterWords, (uint)tint.Layers, (uint)residency.Tint.Size,
             (uint)tint.Draws, TintPassWords, TintTableWords, GpuTiming ? 1u : 0u, (uint)_graph.Count, PassGraph.EntryWords,
             (uint)ShaderFeatureSet.OfScene(_lights.Local.Count, residency.Points.Layers > 0 || residency.Spots.Layers > 0, residency.Tint.Size > 0,
-                lighting.DebugView), (uint)ShaderFeatureSet.Likely(_scene.Lights, budget), (uint)RenderSize.Width, (uint)RenderSize.Height,
+                shadow.Enabled, lighting.DebugView), (uint)ShaderFeatureSet.Likely(_scene.Lights, budget), (uint)RenderSize.Width, (uint)RenderSize.Height,
             CanvasScale < 1 ? (uint)MathF.Round(Math.Max(CanvasScale, .001f) * 1000) : 0u,
             (uint)_gpu.SetCount, GpuInstanceSets.SetWords, (uint)_gpu.ArgRecords, (uint)Math.Max(instances.Count, _gpu.InstanceCapacity),
             (uint)_gpu.RecordCapacity, (uint)_gpu.UploadRuns);

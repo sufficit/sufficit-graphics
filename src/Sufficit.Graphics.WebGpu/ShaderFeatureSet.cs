@@ -8,7 +8,7 @@ internal static class ShaderFeatureSet
 {
     /// <summary>Bits that belong to the scene (header word 41) rather than to a material (the pipeline key).</summary>
     internal const ShaderFeatures SceneBits = ShaderFeatures.LocalLights | ShaderFeatures.LocalShadows | ShaderFeatures.ShadowTint
-        | ShaderFeatures.DebugViews;
+        | ShaderFeatures.DebugViews | ShaderFeatures.SunShadows;
 
     /// <summary>
     /// The features material <paramref name="material"/> needs. A terrain material never
@@ -42,12 +42,13 @@ internal static class ShaderFeatureSet
     }
 
     /// <summary>The features the scene needs this frame: stable facts (visible lights, resident shadow arrays, debug view).</summary>
-    internal static ShaderFeatures OfScene(int localLights, bool localShadows, bool shadowTint, DebugView view)
+    internal static ShaderFeatures OfScene(int localLights, bool localShadows, bool shadowTint, bool sunShadows, DebugView view)
     {
         var features = ShaderFeatures.None;
         if (localLights > 0) features |= ShaderFeatures.LocalLights;
         if (localShadows) features |= ShaderFeatures.LocalShadows;
         if (shadowTint) features |= ShaderFeatures.ShadowTint;
+        if (sunShadows) features |= ShaderFeatures.SunShadows;
         if (view != DebugView.None) features |= ShaderFeatures.DebugViews;
         return features;
     }
