@@ -121,6 +121,8 @@ internal static partial class WgslShaders
           let uv = pos / vec2f(textureDimensions(hdr));
           return textureSampleLevel(bloomTexture, envSampler, uv, 0.0).rgb * g.bloom.x;
         }
+        // Parts the frame does not reach (PassGraph.SkipFog, SkipFogMarch, SkipSky): the compiler removes their code.
+        override outputSkips: u32 = 0u;
         struct OutVOut { @builtin(position) pos: vec4f };
         @vertex fn vsOutput(@builtin(vertex_index) i: u32) -> OutVOut {
           let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -241,7 +243,7 @@ internal static partial class WgslShaders
             let value = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);
             return vec4f(mix(background, clamp(value, vec3f(0.0), vec3f(1.0)), clamp(texel.a, 0.0, 1.0)), 1.0);
           }
-          if (g.clear.w > 0.5 && g.ibl.z > 0.5) {
+          if ((outputSkips & 4u) == 0u && g.clear.w > 0.5 && g.ibl.z > 0.5) {
             // Skybox: environment radiance along the view ray, tone mapped like the scene.
             let size = vec2f(textureDimensions(hdr));
             let ndc = vec2f($POS$.x / size.x * 2.0 - 1.0, 1.0 - $POS$.y / size.y * 2.0);
@@ -262,7 +264,7 @@ internal static partial class WgslShaders
           // Fog and light shafts: march the view ray to the scene (or 150 m for the sky).
           var scene = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);
           if (texel.a > 0.0) { scene *= occlusionAt(vec2i($POS$), vec2f(textureDimensions(hdr))); }
-          if (g.fog.w > 0.0) {
+          if ((outputSkips & 1u) == 0u && g.fog.w > 0.0) {
             let pixel = vec2i($POS$);
             let z = textureLoad(sceneDepth, pixel, 0);
             let size = vec2f(textureDimensions(hdr));
@@ -272,7 +274,7 @@ internal static partial class WgslShaders
             let dir = normalize(rayEnd - g.cameraPos.xyz);
             if (z <= 0.0 || texel.a <= 0.0) { rayEnd = g.cameraPos.xyz + dir * 150.0; }
             var fogged: vec4f;
-            if (g.fogParams.z > 1.5) { fogged = fogAt(clamp(pixel, vec2i(0), vec2i(size) - 1), size); }
+            if ((outputSkips & 2u) != 0u || g.fogParams.z > 1.5) { fogged = fogAt(clamp(pixel, vec2i(0), vec2i(size) - 1), size); }
             else { fogged = volumetrics(g.cameraPos.xyz, rayEnd, $POS$); }
             if (texel.a <= 0.0) {
               // Sky: fog over the (already display-encoded) background colour, approximated in linear light.

@@ -97,6 +97,8 @@ class Executor {
       fragment: { module: this.outputModule, entryPoint: "fsOutput", targets: [{ format }] } });
     // Dynamic resolution: the output pass scales a smaller scene up to the canvas (fsOutputScaled), compiled on first use.
     this.outputScaledPipeline = null;
+    // Output pipelines without the parts a frame does not reach (see outputVariant).
+    this.outputVariants = new Map();
     // Reduced-resolution fog (fogPass): its pipeline is compiled on first use; a 1x1 stand-in is bound without it.
     this.fogPipeline = null; this.fog = null; this.fogGroup = null;
     this.fogStandIn = device.createTexture({ size: [1, 1], format: HDR, usage: GPUTextureUsage.TEXTURE_BINDING });
@@ -820,7 +822,7 @@ class Executor {
             [L.tintSize, L.tintSize, L.tintLayers]);
           break;
         case 3: bloomPasses(this, encoder, words[o + 17]); break;
-        case 4: this.outputPass(encoder, hdrView); break;
+        case 4: this.outputPass(encoder, hdrView, words[o + 17]); break;
         case 5: occlusionPass(this, encoder, words[o + 17]); break;
         case 7: this.fogPass(encoder, words[o + 17]); break;
         case 6: this.cullPass(encoder, words[o + 1], words[o + 17]); break;
@@ -892,12 +894,26 @@ class Executor {
 
   // The output pass: fog, ambient occlusion (from the occlusion target), bloom composite and tone mapping into the canvas.
   // A scene rendered below the canvas size (dynamic resolution) is scaled up by the fsOutputScaled entry point.
-  outputPass(encoder, hdrView) {
+  // skips names the parts of the shader the frame does not reach (C# PassGraph): the pipeline without them is compiled in
+  // the background, and the complete one draws the same image until it is ready.
+  outputVariant(scaled, skips, complete) {
+    if (!skips) return complete;
+    const key = `${scaled ? 1 : 0}:${skips}`, variants = this.outputVariants;
+    if (!variants.has(key)) {
+      variants.set(key, null);
+      this.device.createRenderPipelineAsync({ layout: "auto", vertex: { module: this.outputModule, entryPoint: scaled ? "vsOutputScaled" : "vsOutput" },
+        fragment: { module: this.outputModule, entryPoint: scaled ? "fsOutputScaled" : "fsOutput", constants: { outputSkips: skips }, targets: [{ format: this.format }] } })
+        .then((pipeline) => variants.set(key, pipeline), (error) => { if (!this.disposed) console.warn("Output pipeline variant failed; the complete one stays in use.", error); });
+    }
+    return variants.get(key) ?? complete;
+  }
+
+  outputPass(encoder, hdrView, skips = 0) {
     const device = this.device;
     const scaled = this.hdr.width !== this.canvas.width || this.hdr.height !== this.canvas.height;
     if (scaled) this.outputScaledPipeline ??= device.createRenderPipeline({ layout: "auto", vertex: { module: this.outputModule, entryPoint: "vsOutputScaled" },
       fragment: { module: this.outputModule, entryPoint: "fsOutputScaled", targets: [{ format: this.format }] } });
-    const pipeline = scaled ? this.outputScaledPipeline : this.outputPipeline;
+    const pipeline = this.outputVariant(scaled, skips, scaled ? this.outputScaledPipeline : this.outputPipeline);
     // Each pipeline has its own automatic layout, so its own bind groups.
     if (this.outputGroup && this.outputGroup.pipeline !== pipeline) this.outputGroup = null;
     if (!this.outputGroup) this.fogGroup = null;

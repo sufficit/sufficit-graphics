@@ -86,19 +86,30 @@ internal sealed partial class NativeExecutor
         Draws = p.Draws + p.ShadowDraws + p.ReflectionDraws + p.Waters + (p.TintLayers > 0 ? p.TintDraws : 0);
     }
 
+    // The output pipeline without the parts of the shader the frame does not reach (PassGraph.SkipFog and the others).
+    private RenderPipeline OutputPipeline(bool scaled, uint skips)
+    {
+        if (!scaled && skips == 0) return _outputPipeline;
+        if (_outputVariants.TryGetValue((scaled, skips), out var ready)) return ready;
+        return _outputVariants[(scaled, skips)] = _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
+        {
+            Layout = null,
+            Vertex = new() { Module = _outputModule, EntryPoint = scaled ? "vsOutputScaled" : "vsOutput" },
+            Fragment = new FragmentState
+            {
+                Module = _outputModule, EntryPoint = scaled ? "fsOutputScaled" : "fsOutput",
+                Constants = [new ConstantEntry("outputSkips", skips)], Targets = [new() { Format = OutputFormat }]
+            }
+        });
+    }
+
     // The output pass: fog, ambient occlusion (from the occlusion target), bloom composite and tone mapping into the output texture.
     // A scene rendered below the output size (dynamic resolution) is scaled up by the fsOutputScaled entry point.
-    private void OutputPass(CommandEncoder encoder, TextureView hdrView)
+    private void OutputPass(CommandEncoder encoder, TextureView hdrView, uint skips)
     {
         var target2 = _target!;
         var scaled = target2.Width != target2.OutputWidth || target2.Height != target2.OutputHeight;
-        if (scaled) _outputScaledPipeline ??= _device.CreateRenderPipelineSync(new RenderPipelineDescriptor
-        {
-            Layout = null,
-            Vertex = new() { Module = _outputModule, EntryPoint = "vsOutputScaled" },
-            Fragment = new FragmentState { Module = _outputModule, EntryPoint = "fsOutputScaled", Targets = [new() { Format = OutputFormat }] }
-        });
-        var pipeline = scaled ? _outputScaledPipeline! : _outputPipeline;
+        var pipeline = OutputPipeline(scaled, skips);
         // Each pipeline has its own automatic layout, so its own bind groups.
         if (!ReferenceEquals(_outputGroupPipeline, pipeline)) _outputGroup = null;
         _outputGroupPipeline = pipeline;
