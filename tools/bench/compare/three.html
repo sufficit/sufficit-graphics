@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>three.js forest</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block}</style>
+<script type="importmap">{"imports":{
+  "three":"/node_modules/three/build/three.webgpu.js",
+  "three/webgpu":"/node_modules/three/build/three.webgpu.js",
+  "three/tsl":"/node_modules/three/build/three.tsl.js",
+  "three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three/webgpu";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { view, eye, instanced, stats } from "./view.js";
+
+const renderer = new THREE.WebGPURenderer({ antialias: true, samples: view.samples });
+renderer.setPixelRatio(1);
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.NoToneMapping;
+document.body.append(renderer.domElement);
+await renderer.init();
+// Without WebGPU three.js falls back to WebGL 2, which is another comparison.
+if (!renderer.backend.isWebGPUBackend) throw new Error("three.js did not get a WebGPU device");
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0);
+const model = (await new GLTFLoader().loadAsync("/forest.glb")).scene;
+scene.add(model);
+if (instanced) {
+  model.updateMatrixWorld(true);
+  const groups = new Map();
+  model.traverse((o) => { if (o.isMesh) groups.set(o.geometry, [...(groups.get(o.geometry) ?? []), o]); });
+  for (const [geometry, meshes] of groups) {
+    const batch = new THREE.InstancedMesh(geometry, meshes[0].material, meshes.length);
+    meshes.forEach((mesh, i) => batch.setMatrixAt(i, mesh.matrixWorld));
+    scene.add(batch);
+  }
+  model.traverse((o) => { if (o.isMesh) o.visible = false; });
+  // A crown hangs from its trunk, so hiding the trunk hides both; the light is a node of its own.
+}
+const camera = new THREE.PerspectiveCamera(view.fov, innerWidth / innerHeight, view.near, view.far);
+camera.position.set(...eye);
+camera.lookAt(0, 0, 0);
+
+const timer = new THREE.GPUTimer(renderer);
+let resolving = false;
+renderer.setAnimationLoop(() => {
+  const timed = !resolving;
+  if (timed) timer.begin();
+  const start = performance.now();
+  renderer.render(scene, camera);
+  stats.cpu.push(performance.now() - start);
+  stats.draws = renderer.info.render.drawCalls;
+  if (timed) {
+    resolving = true;
+    timer.end().then((time) => { if (time?.delta > 0) stats.gpu.push(time.delta); }).finally(() => { resolving = false; });
+  }
+  stats.ready = true;
+});
+</script>

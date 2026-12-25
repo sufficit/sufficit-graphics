@@ -1,0 +1,12 @@
+{
+  "name": "sufficit-graphics-engine-comparison",
+  "private": true,
+  "type": "module",
+  "description": "The same forest in Sufficit.Graphics, three.js and Babylon.js, on WebGPU.",
+  "dependencies": {
+    "babylonjs": "9.40.0",
+    "babylonjs-loaders": "9.40.0",
+    "playwright-core": "1.57.0",
+    "three": "0.188.0"
+  }
+}

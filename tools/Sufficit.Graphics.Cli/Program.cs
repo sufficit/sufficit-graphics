@@ -2,6 +2,7 @@
 //   meshopt) and OBJ load directly; FBX and USD (usd, usda, usdc, usdz) go through a local Blender in background mode.
 // Usage: sufficit-graphics inspect <file|directory>...
 //        sufficit-graphics convert <input> [output.glb] [--no-animations] [--blender <path>]
+//        sufficit-graphics convert demo:forest <output.glb>   (the 2,000-tree forest, for comparisons with other engines)
 //        sufficit-graphics render <model> <output.png> [options]   (native WebGPU, offscreen; see RenderCommand.Usage)
 //        sufficit-graphics replay <capture.sgcap> <output.png> [--compare golden.png]   (a recorded frame, headless)
 //        sufficit-graphics shaders <directory> [--samples 1|4] [--overwrite]   (the WGSL modules as files, to edit)
@@ -21,6 +22,18 @@ var converter = blenderPath is not null ? new BlenderConverter(blenderPath) : Bl
 
 Scene Load(string path)
 {
+    // The viewer's forest as a file, so that other engines can load exactly the same scene (convert demo:forest out.glb).
+    // Its own sun, because the default sun and environment of this renderer are not part of a file.
+    if (path == "demo:forest")
+    {
+        var forest = Sufficit.Graphics.Viewer.ForestDemo.Create(2000);
+        forest.Add(new Node("sun")
+        {
+            Rotation = System.Numerics.Quaternion.CreateFromYawPitchRoll(.5f, -.85f, 0),
+            Light = new Light { Kind = LightKind.Directional, Intensity = 3 }
+        });
+        return forest;
+    }
     var extension = Path.GetExtension(path).ToLowerInvariant();
     if (extension == ".obj") return ObjReader.Load(path);
     if (BlenderConverter.Supports(path))

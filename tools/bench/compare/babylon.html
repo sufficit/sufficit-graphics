@@ -1,0 +1,39 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Babylon.js forest</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{display:block;width:100%;height:100%}</style>
+<canvas></canvas>
+<script src="/node_modules/babylonjs/babylon.js"></script>
+<script src="/node_modules/babylonjs-loaders/babylonjs.loaders.min.js"></script>
+<script type="module">
+import { view, eye, instanced, stats } from "./view.js";
+
+// Babylon's WebGPU engine offers 1 or 4 samples; antialias is 4.
+const engine = new BABYLON.WebGPUEngine(document.querySelector("canvas"), { antialias: view.samples === 4, enableAllFeatures: true });
+await engine.initAsync();
+const scene = new BABYLON.Scene(engine);
+scene.useRightHandedSystem = true; // before loading, so that the file is not mirrored
+scene.clearColor = new BABYLON.Color4(0, 0, 0, 1);
+BABYLON.SceneLoader.OnPluginActivatedObservable.add((plugin) => {
+  if (plugin.name === "gltf") plugin.createInstances = instanced;
+});
+await BABYLON.SceneLoader.AppendAsync("/", "forest.glb", scene);
+const camera = new BABYLON.FreeCamera("camera", new BABYLON.Vector3(...eye), scene);
+camera.setTarget(BABYLON.Vector3.Zero());
+[camera.fov, camera.minZ, camera.maxZ] = [view.fov * Math.PI / 180, view.near, view.far];
+scene.activeCamera = camera;
+
+const timing = new BABYLON.EngineInstrumentation(engine);
+timing.captureGPUFrameTime = true;
+const counters = new BABYLON.SceneInstrumentation(scene);
+await scene.whenReadyAsync();
+engine.runRenderLoop(() => {
+  const start = performance.now();
+  scene.render();
+  stats.cpu.push(performance.now() - start);
+  stats.draws = counters.drawCallsCounter.current;
+  const gpu = timing.gpuFrameTimeCounter.current * 1e-6;
+  if (gpu > 0) stats.gpu.push(gpu);
+  stats.ready = true;
+});
+</script>
