@@ -37,11 +37,17 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 // The same numbers as view.js: near and far follow from the radius in the viewer (1% and 100 times).
 const query = "embed=1&model=/forest.glb&preset=fidelity&env=none&tonemap=none&exposure=1&msaa=4&dpr=1&dynres=0&wind=0&radius=60&elev=20&azim=40&fov=50";
+// Shader lines replaced in the page only. The forest has no morphs, skin or wind and its trees scale evenly, so the image
+// must stay the same: "static" skips deform, "lean" also skips the copy of the object and the inverse transpose.
+const still = ["let d = deform(v, o);",
+  "let d = array<vec4f, 3>(o.model * vec4f(v.position, 1.0), vec4f(v.normal, 0.0), vec4f(v.tangent.xyz, 0.0));"];
+const lean = [["var o = objects[cs.ids.z];", "var o: Object;"],
+  ["o.normal = mat4x4f(vec4f(n0 / det, 0.0), vec4f(n1 / det, 0.0), vec4f(n2 / det, 0.0), vec4f(0.0, 0.0, 0.0, 1.0));", "o.normal = o.model;"]];
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
-  // Diagnostics, not contenders: they tell the cost of the samples and of the pixels from the cost of the geometry.
-  { name: "sufficit", variant: "msaa1", url: `/?${query.replace("msaa=4", "msaa=1")}` },
-  { name: "sufficit", variant: "half", url: `/?${query.replace("dpr=1", "dpr=0.5")}` },
+  // Diagnostics, not contenders: the same page with less work per vertex (see patches), to tell what the vertices cost.
+  { name: "sufficit", variant: "static", url: `/?${query}`, patches: [still] },
+  { name: "sufficit", variant: "lean", url: `/?${query}`, patches: [still, ...lean] },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
   { name: "babylon", variant: "nodes", url: "/compare/babylon.html" },
@@ -65,9 +71,19 @@ for (let run = 0; run < runs; run++) {
     page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("404")) errors.push(m.text()); });
     const own = entry.name === "sufficit";
     try {
+      if (entry.patches) await page.addInitScript((patches) => {
+        const create = GPUDevice.prototype.createShaderModule;
+        globalThis.patched = patches.map(() => 0);
+        GPUDevice.prototype.createShaderModule = function (descriptor) {
+          let code = descriptor.code;
+          patches.forEach(([from, to], i) => { if (code.includes(from)) { globalThis.patched[i]++; code = code.replaceAll(from, to); } });
+          return create.call(this, { ...descriptor, code });
+        };
+      }, entry.patches);
       await page.goto(base + entry.url);
       await page.waitForFunction((viewer) => viewer
         ? /fps/.test(document.querySelector(".status")?.textContent ?? "") : globalThis.comparison?.ready, own, { timeout: 240000 });
+      if (entry.patches && !(await page.evaluate(() => globalThis.patched.every((n) => n > 0)))) throw new Error("a shader patch did not apply");
       await page.waitForTimeout(7000);
       const adapter = await page.evaluate(async () => {
         const info = (await navigator.gpu?.requestAdapter())?.info;
@@ -97,7 +113,7 @@ for (let run = 0; run < runs; run++) {
         // The latest GPU time of each pass, to see where a difference comes from.
         sample.passes = sample.status.at(-1)?.match(/GPU [\d.]+ ms \((.*?)\)(?: ·|\s*$)/)?.[1] ?? null;
       }
-      if (run === 0) await page.screenshot({ path: join(output, `${entry.name}-${entry.variant}.png`) });
+      if (run === 0) await page.screenshot({ path: join(output, `${entry.name}-${entry.variant}.png`), timeout: 180000 });
       results.push({ run, name: entry.name, variant: entry.variant, adapter, draws: sample.draws, p50: at(sample.intervals, .5),
         p95: at(sample.intervals, .95), cpu: at(sample.cpu, .5), gpu: at(sample.gpu, .5), passes: sample.passes, status: own ? sample.status.at(-1) : undefined, errors });
     } catch (e) { errors.push(String(e)); results.push({ run, name: entry.name, variant: entry.variant, errors }); }
