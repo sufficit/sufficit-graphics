@@ -46,7 +46,9 @@ const still = ["let d = deform(v, o);",
 // reaches (no fog, no environment) and must keep the image; "nodisplay" skips the scene's tone mapping and changes it.
 const copied = "let texel = textureLoad(hdr, vec2i(in.pos.xy), 0);";
 const plainoutput = [copied, copied + " return vec4f(texel.rgb, 1.0);"];
-const nomarch = ["fogged = volumetrics(g.cameraPos.xyz, rayEnd, in.pos.xy);", "fogged = vec4f(0.0, 0.0, 0.0, 1.0);"];
+// The pipeline layout is automatic: a resource the shader no longer names leaves it, and the bind group turns invalid.
+const bound = "_ = shadowMap; _ = shadowSampler; _ = pointShadowMap; _ = spotShadowMap; _ = &localLights; _ = &clusters;";
+const nomarch = ["fogged = volumetrics(g.cameraPos.xyz, rayEnd, in.pos.xy);", "fogged = vec4f(0.0, 0.0, 0.0, 1.0); " + bound];
 const nosky = ["if (g.clear.w > 0.5 && g.ibl.z > 0.5) {", "if (false) {"];
 const nodisplay = ["let shaded = display(scene);", "let shaded = scene;"];
 const entries = [
