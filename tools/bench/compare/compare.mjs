@@ -44,11 +44,15 @@ const still = ["let d = deform(v, o);",
   "let d = array<vec4f, 3>(o.model * vec4f(v.position, 1.0), vec4f(v.normal, 0.0), vec4f(v.tangent.xyz, 0.0));"];
 const flat = ["let uvNormal = slotUv(2u, in.uv);", "if (g.params.z > -1.0) { return vec4f(0.2, 0.4, 0.2, 1.0); }\n let uvNormal = slotUv(2u, in.uv);"];
 const clipped = ["out.clip = g.viewProj * d[0];", "out.clip = vec4f(d[0].xy * 1e-9 + 5.0, 0.5, 1.0);"];
+// "bare" returns the colour of "flat" from an entry point that reads no vertex output and never discards.
+const bare = ["@fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {",
+  "@fragment fn fs() -> @location(0) vec4f { return vec4f(0.2, 0.4, 0.2, 1.0); }\n fn fsUnused(in: VOut, front: bool) -> vec4f {"];
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
   // Diagnostics, not contenders: the same page with less work (see patches), to tell vertices from pixels.
   { name: "sufficit", variant: "static", url: `/?${query}`, patches: [still] },
   { name: "sufficit", variant: "flat", url: `/?${query}`, patches: [flat] },
+  { name: "sufficit", variant: "bare", url: `/?${query}`, patches: [bare] },
   { name: "sufficit", variant: "clipped", url: `/?${query}`, patches: [clipped] },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
