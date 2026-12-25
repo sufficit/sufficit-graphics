@@ -42,23 +42,18 @@ const query = "embed=1&model=/forest.glb&preset=fidelity&env=none&tonemap=none&e
 // condition the compiler keeps the rest of the shader, and SwiftShader may still run it.
 const still = ["let d = deform(v, o);",
   "let d = array<vec4f, 3>(o.model * vec4f(v.position, 1.0), vec4f(v.normal, 0.0), vec4f(v.tangent.xyz, 0.0));"];
-// The output pass, split by part. "plainoutput" only copies the scene. "nomarch" and "nosky" remove code this scene never
-// reaches (no fog, no environment) and must keep the image; "nodisplay" skips the scene's tone mapping and changes it.
-const copied = "let texel = textureLoad(hdr, vec2i(in.pos.xy), 0);";
-const plainoutput = [copied, copied + " return vec4f(texel.rgb, 1.0);"];
+// The output pass leaves out the fog and the sky this scene never reaches (PassGraph.SkipFog and others). "complete" points
+// the tests at an unused bit, so the shader keeps everything; "lightoutput" cuts the same code by hand. Same image in all.
+const complete = [1, 2, 4].map((bit) => [`outputSkips & ${bit}u`, "outputSkips & 8u"]);
 // The pipeline layout is automatic: a resource the shader no longer names leaves it, and the bind group turns invalid.
 const bound = "_ = shadowMap; _ = shadowSampler; _ = pointShadowMap; _ = spotShadowMap; _ = &localLights; _ = &clusters;";
 const nomarch = ["fogged = volumetrics(g.cameraPos.xyz, rayEnd, in.pos.xy);", "fogged = vec4f(0.0, 0.0, 0.0, 1.0); " + bound];
-const nosky = ["if (g.clear.w > 0.5 && g.ibl.z > 0.5) {", "if (false) {"];
-const nodisplay = ["let shaded = display(scene);", "let shaded = scene;"];
+const nosky = ["if ((outputSkips & 4u) == 0u && g.clear.w > 0.5 && g.ibl.z > 0.5) {", "if (false) {"];
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
   // Diagnostics, not contenders: the same page with less work (see patches), to tell vertices from pixels.
   { name: "sufficit", variant: "static", url: `/?${query}`, patches: [still] },
-  { name: "sufficit", variant: "plainoutput", url: `/?${query}`, patches: [plainoutput] },
-  { name: "sufficit", variant: "nomarch", url: `/?${query}`, patches: [nomarch] },
-  { name: "sufficit", variant: "nosky", url: `/?${query}`, patches: [nosky] },
-  { name: "sufficit", variant: "nodisplay", url: `/?${query}`, patches: [nodisplay] },
+  { name: "sufficit", variant: "complete", url: `/?${query}`, patches: complete },
   { name: "sufficit", variant: "lightoutput", url: `/?${query}`, patches: [nomarch, nosky] },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
@@ -80,7 +75,7 @@ for (let run = 0; run < runs; run++) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
-    page.on("console", (m) => { if (m.type() === "error" && !m.text().includes("404")) errors.push(m.text()); });
+    page.on("console", (m) => { if ((m.type() === "error" && !m.text().includes("404")) || m.text().includes("Output pipeline variant failed")) errors.push(m.text()); });
     const own = entry.name === "sufficit";
     try {
       if (entry.patches) await page.addInitScript((patches) => {
