@@ -91,10 +91,12 @@ for (let run = 0; run < runs; run++) {
         sample.cpu = sample.status.map((l) => read(l, /C# ([\d.]+) ms/) + read(l, /JS ([\d.]+) ms/)).filter(Number.isFinite);
         sample.gpu = sample.status.map((l) => read(l, /GPU ([\d.]+) ms/)).filter(Number.isFinite);
         sample.draws = read(sample.status.at(-1) ?? "", /(\d+) draws/);
+        // The latest GPU time of each pass, to see where a difference comes from.
+        sample.passes = sample.status.at(-1)?.match(/GPU [\d.]+ ms \((.*?)\)(?: ·|\s*$)/)?.[1] ?? null;
       }
       if (run === 0) await page.screenshot({ path: join(output, `${entry.name}-${entry.variant}.png`) });
       results.push({ run, name: entry.name, variant: entry.variant, adapter, draws: sample.draws, p50: at(sample.intervals, .5),
-        p95: at(sample.intervals, .95), cpu: at(sample.cpu, .5), gpu: at(sample.gpu, .5), errors });
+        p95: at(sample.intervals, .95), cpu: at(sample.cpu, .5), gpu: at(sample.gpu, .5), passes: sample.passes, status: own ? sample.status.at(-1) : undefined, errors });
     } catch (e) { errors.push(String(e)); results.push({ run, name: entry.name, variant: entry.variant, errors }); }
     if (errors.length) { failed = true; console.error(`${entry.name} ${entry.variant}: ${errors.slice(0, 3).join("; ")}`); }
     await page.close();
