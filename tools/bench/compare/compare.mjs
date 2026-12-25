@@ -42,24 +42,22 @@ const query = "embed=1&model=/forest.glb&preset=fidelity&env=none&tonemap=none&e
 // condition the compiler keeps the rest of the shader, and SwiftShader may still run it.
 const still = ["let d = deform(v, o);",
   "let d = array<vec4f, 3>(o.model * vec4f(v.position, 1.0), vec4f(v.normal, 0.0), vec4f(v.tangent.xyz, 0.0));"];
-// "sampled" stops after the texture reads, "unlit" before the lighting: the steps between them price the pixel shader.
-const lastRead = "let diffuseThroughColorSample = extSample(19u, in.uv).rgb;";
-const sampled = [lastRead, lastRead + "\n return m.baseColor * in.color * baseSample;"];
-const colour = "var color = base.rgb;";
-const unlit = [colour, "return vec4f(base.rgb + n * 1e-9 + f0 * 1e-9 + roughness * 1e-9, base.a);\n " + colour];
-// "plainoutput" only copies the scene in the output pass; "emptyoutput" does not even read it.
+// The output pass, split by part. "plainoutput" only copies the scene. "nomarch" and "nosky" remove code this scene never
+// reaches (no fog, no environment) and must keep the image; "nodisplay" skips the scene's tone mapping and changes it.
 const copied = "let texel = textureLoad(hdr, vec2i(in.pos.xy), 0);";
 const plainoutput = [copied, copied + " return vec4f(texel.rgb, 1.0);"];
-const emptyoutput = [copied, "return vec4f(0.2, 0.4, 0.2, 1.0); " + copied];
+const nomarch = ["fogged = volumetrics(g.cameraPos.xyz, rayEnd, in.pos.xy);", "fogged = vec4f(0.0, 0.0, 0.0, 1.0);"];
+const nosky = ["if (g.clear.w > 0.5 && g.ibl.z > 0.5) {", "if (false) {"];
+const nodisplay = ["let shaded = display(scene);", "let shaded = scene;"];
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
   // Diagnostics, not contenders: the same page with less work (see patches), to tell vertices from pixels.
   { name: "sufficit", variant: "static", url: `/?${query}`, patches: [still] },
-  { name: "sufficit", variant: "sampled", url: `/?${query}`, patches: [sampled] },
-  { name: "sufficit", variant: "unlit", url: `/?${query}`, patches: [unlit] },
   { name: "sufficit", variant: "plainoutput", url: `/?${query}`, patches: [plainoutput] },
-  { name: "sufficit", variant: "emptyoutput", url: `/?${query}`, patches: [emptyoutput] },
-  { name: "sufficit", variant: "msaa1", url: `/?${query.replace("msaa=4", "msaa=1")}` },
+  { name: "sufficit", variant: "nomarch", url: `/?${query}`, patches: [nomarch] },
+  { name: "sufficit", variant: "nosky", url: `/?${query}`, patches: [nosky] },
+  { name: "sufficit", variant: "nodisplay", url: `/?${query}`, patches: [nodisplay] },
+  { name: "sufficit", variant: "lightoutput", url: `/?${query}`, patches: [nomarch, nosky] },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
   { name: "babylon", variant: "nodes", url: "/compare/babylon.html" },
