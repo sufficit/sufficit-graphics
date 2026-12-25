@@ -36,7 +36,7 @@ await new Promise((ok) => server.once("listening", ok));
 const base = `http://127.0.0.1:${server.address().port}`;
 
 // The same numbers as view.js: near and far follow from the radius in the viewer (1% and 100 times).
-const query = "model=/forest.glb&preset=fidelity&env=none&tonemap=none&exposure=1&msaa=4&dpr=1&dynres=0&wind=0&radius=60&elev=20&azim=40&fov=50";
+const query = "embed=1&model=/forest.glb&preset=fidelity&env=none&tonemap=none&exposure=1&msaa=4&dpr=1&dynres=0&wind=0&radius=60&elev=20&azim=40&fov=50";
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
