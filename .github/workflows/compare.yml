@@ -44,7 +44,7 @@ jobs:
       - name: Draw the forest in each engine
         run: |
           npm ci --prefix tools/bench/compare
-          node tools/bench/compare/compare.mjs publish/wwwroot compare-input/forest.glb compare-output --runs 1 --frames 5 --gpu swiftshader
+          node tools/bench/compare/compare.mjs publish/wwwroot compare-input/forest.glb compare-output --runs 2 --frames 5 --gpu swiftshader
       - name: Upload the images and results
         if: always()
         uses: actions/upload-artifact@v4
