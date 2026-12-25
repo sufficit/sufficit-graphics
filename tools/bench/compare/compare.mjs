@@ -42,19 +42,14 @@ const query = "embed=1&model=/forest.glb&preset=fidelity&env=none&tonemap=none&e
 // condition the compiler keeps the rest of the shader, and SwiftShader may still run it.
 const still = ["let d = deform(v, o);",
   "let d = array<vec4f, 3>(o.model * vec4f(v.position, 1.0), vec4f(v.normal, 0.0), vec4f(v.tangent.xyz, 0.0));"];
-// The output pass leaves out the fog and the sky this scene never reaches (PassGraph.SkipFog and others). "complete" points
-// the tests at an unused bit, so the shader keeps everything; "lightoutput" cuts the same code by hand. Same image in all.
-const complete = [1, 2, 4].map((bit) => [`outputSkips & ${bit}u`, "outputSkips & 8u"]);
-// The pipeline layout is automatic: a resource the shader no longer names leaves it, and the bind group turns invalid.
-const bound = "_ = shadowMap; _ = shadowSampler; _ = pointShadowMap; _ = spotShadowMap; _ = &localLights; _ = &clusters;";
-const nomarch = ["fogged = volumetrics(g.cameraPos.xyz, rayEnd, in.pos.xy);", "fogged = vec4f(0.0, 0.0, 0.0, 1.0); " + bound];
-const nosky = ["if ((outputSkips & 4u) == 0u && g.clear.w > 0.5 && g.ibl.z > 0.5) {", "if (false) {"];
+// Parts that never deform leave deform out of the vertex shader (ShaderFeatures.StillVertices). "deforming" ignores that bit,
+// so every part keeps the whole function; "static" cuts it by hand. Same image in all.
+const deforming = [["if (stillVertices != 0u) {", "if (stillVertices == 9u) {"]];
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
   // Diagnostics, not contenders: the same page with less work (see patches), to tell vertices from pixels.
   { name: "sufficit", variant: "static", url: `/?${query}`, patches: [still] },
-  { name: "sufficit", variant: "complete", url: `/?${query}`, patches: complete },
-  { name: "sufficit", variant: "lightoutput", url: `/?${query}`, patches: [nomarch, nosky] },
+  { name: "sufficit", variant: "deforming", url: `/?${query}`, patches: deforming },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
   { name: "babylon", variant: "nodes", url: "/compare/babylon.html" },
