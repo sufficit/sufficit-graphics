@@ -37,19 +37,24 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 // The same numbers as view.js: near and far follow from the radius in the viewer (1% and 100 times).
 const query = "embed=1&model=/forest.glb&preset=fidelity&env=none&tonemap=none&exposure=1&msaa=4&dpr=1&dynres=0&wind=0&radius=60&elev=20&azim=40&fov=50";
-// Shader lines replaced in the page only, to split the GPU cost. "static" skips deform and must keep the image (the forest
-// has no morphs, skin or wind); the others change it on purpose. Every cut is an unconditional return: behind a runtime
+// Shader lines replaced in the page only, to split the cost of the lighting in the opaque pass. The forest has no shadows and
+// no environment (fidelity preset, env=none), so "noshadow", "noibl" and "neither" must keep the image. "nobrdf" (plain
+// Lambert) and "unlit" (stops before the lighting) change it on purpose. Every cut is unconditional: behind a runtime
 // condition the compiler keeps the rest of the shader, and SwiftShader may still run it.
-const still = ["let d = deform(v, o);",
-  "let d = array<vec4f, 3>(o.model * vec4f(v.position, 1.0), vec4f(v.normal, 0.0), vec4f(v.tangent.xyz, 0.0));"];
-// Parts that never deform leave deform out of the vertex shader (ShaderFeatures.StillVertices). "deforming" ignores that bit,
-// so every part keeps the whole function; "static" cuts it by hand. Same image in all.
-const deforming = [["if (stillVertices != 0u) {", "if (stillVertices == 9u) {"]];
+const noshadow = ["if (g.shadowParams.w < 0.5) { return 1.0; }", "return 1.0;"];
+const noibl = ["if (g.ibl.z > 0.5) {", "if (false) {"];
+const lobes = "fn brdf(n: vec3f, v: vec3f, l: vec3f, diffuseColor: vec3f, f0: vec3f, f90: f32, roughness: f32, lobe: Lobe) -> vec3f {";
+const nobrdf = [lobes, lobes + "\n return diffuseColor / PI * max(dot(n, l), 0.0);"];
+const colour = "var color = base.rgb;";
+const unlit = [colour, "return vec4f(base.rgb + n * 1e-9 + f0 * 1e-9 + roughness * 1e-9, base.a);\n " + colour];
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
-  // Diagnostics, not contenders: the same page with less work (see patches), to tell vertices from pixels.
-  { name: "sufficit", variant: "static", url: `/?${query}`, patches: [still] },
-  { name: "sufficit", variant: "deforming", url: `/?${query}`, patches: deforming },
+  // Diagnostics, not contenders: the same page with less work (see patches).
+  { name: "sufficit", variant: "noshadow", url: `/?${query}`, patches: [noshadow] },
+  { name: "sufficit", variant: "noibl", url: `/?${query}`, patches: [noibl] },
+  { name: "sufficit", variant: "neither", url: `/?${query}`, patches: [noshadow, noibl] },
+  { name: "sufficit", variant: "nobrdf", url: `/?${query}`, patches: [noshadow, noibl, nobrdf] },
+  { name: "sufficit", variant: "unlit", url: `/?${query}`, patches: [unlit] },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
   { name: "babylon", variant: "nodes", url: "/compare/babylon.html" },
