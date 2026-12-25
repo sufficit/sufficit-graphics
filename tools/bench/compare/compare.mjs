@@ -47,12 +47,20 @@ const clipped = ["out.clip = g.viewProj * d[0];", "out.clip = vec4f(d[0].xy * 1e
 // "bare" returns the colour of "flat" from an entry point that reads no vertex output and never discards.
 const bare = ["@fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {",
   "@fragment fn fs() -> @location(0) vec4f { return vec4f(0.2, 0.4, 0.2, 1.0); }\n fn fsUnused(in: VOut, front: bool) -> vec4f {"];
+// "discarding" is "bare" plus a discard that never happens: bare against it is the price of discard, it against flat the
+// price of the vertex outputs. "nobary" drops the corner that only the wireframe view reads, and must keep the image.
+const discarding = [bare[0], bare[1].replace("{ return", "{ if (g.params.z <= -1.0) { discard; } return")];
+const nobary = [["@location(6) bary: vec3f,", ""],
+  ["out.bary = vec3f(f32(corner == 0u), f32(corner == 1u), f32(corner == 2u));", ""],
+  ["let wireWidth = fwidth(in.bary);", ""], ["debugWire(in.bary, wireWidth,", "debugWire(vec3f(1.0), vec3f(1.0),"]];
 const entries = [
   { name: "sufficit", variant: "automatic", url: `/?${query}` },
   // Diagnostics, not contenders: the same page with less work (see patches), to tell vertices from pixels.
   { name: "sufficit", variant: "static", url: `/?${query}`, patches: [still] },
   { name: "sufficit", variant: "flat", url: `/?${query}`, patches: [flat] },
   { name: "sufficit", variant: "bare", url: `/?${query}`, patches: [bare] },
+  { name: "sufficit", variant: "discarding", url: `/?${query}`, patches: [discarding] },
+  { name: "sufficit", variant: "nobary", url: `/?${query}`, patches: nobary },
   { name: "sufficit", variant: "clipped", url: `/?${query}`, patches: [clipped] },
   { name: "three", variant: "nodes", url: "/compare/three.html" },
   { name: "three", variant: "instanced", url: "/compare/three.html?instanced=1" },
