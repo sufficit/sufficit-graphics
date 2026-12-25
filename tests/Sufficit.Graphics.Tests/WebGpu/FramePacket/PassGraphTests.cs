@@ -69,6 +69,22 @@ public class PassGraphTests
         Assert.Equal((PassGraph.Fog, (uint)RenderPassKind.Fog, (uint)scale), (p.Passes[^2][0], p.Passes[^2][1], p.Passes[^2][17]));
     }
 
+    [Theory]
+    [InlineData(1, 0f, PassGraph.SkipFog | PassGraph.SkipFogMarch | PassGraph.SkipSky)]
+    [InlineData(1, .05f, PassGraph.SkipSky)]
+    [InlineData(2, .05f, PassGraph.SkipFogMarch | PassGraph.SkipSky)]
+    public void TheOutputPassNamesThePartsTheFrameDoesNotReach(int scale, float density, uint expected)
+    {
+        var scene = TestScenes.Box();
+        scene.Weather.FogDensity = density;
+        var drawn = WebGpuRenderer.DrawnScene(scene, true, out _);
+        var quality = RenderQualityDecision.Decide(new WebGpuViewOptions { FogScale = scale }, "nvidia pascal", null);
+        var builder = new FrameBuilder(drawn, new GpuResources(drawn, scene.Water), scene) { Quality = quality };
+        var p = new PacketReader(builder.Build(new OrbitCamera { Target = Vector3.Zero, Radius = 9, Beta = 1.05f, Far = 200 }, 1.5f,
+            new SceneLighting { Environment = null }));
+        Assert.Equal((PassGraph.Output, expected), (p.Passes[^1][0], p.Passes[^1][17]));
+    }
+
     [Fact]
     public void AnOpaqueSceneWithoutBloomIsShadowsOpaqueAndOutput()
     {

@@ -47,6 +47,12 @@ internal sealed class PassGraph
     /// <summary>Extras (word 16): water surfaces before the draws, rain after them.</summary>
     internal const uint Water = 1, Rain = 2;
 
+    /// <summary>
+    /// Parts of the output shader this frame does not reach (argument of <see cref="Output"/>, the WGSL override
+    /// <c>outputSkips</c>): the fog, the full-resolution fog march, the skybox. 0 keeps everything.
+    /// </summary>
+    internal const uint SkipFog = 1, SkipFogMarch = 2, SkipSky = 4;
+
     private readonly List<uint> _words = [];
 
     /// <summary>Entries this frame.</summary>
@@ -61,9 +67,10 @@ internal sealed class PassGraph
     /// them. <paramref name="occlusionScale"/> is the occlusion target's resolution divisor (the argument; 0: no pass).
     /// <paramref name="culledSets"/> GPU-culled instance sets put the culling compute pass first (<see cref="GpuInstanceSets"/>).
     /// <paramref name="fogScale"/> is the divisor of the reduced fog pass (0: the output pass integrates the fog).
+    /// <paramref name="outputSkips"/> names the parts of the output shader the frame does not reach (its argument).
     /// </summary>
     internal void Build(ShadowPasses shadows, TintPasses tint, bool mirror, int mirrorDraws, int opaqueDraws, int draws, bool split,
-        bool water, bool rain, uint bloomMips, uint occlusionScale = 0, int culledSets = 0, uint fogScale = 0)
+        bool water, bool rain, uint bloomMips, uint occlusionScale = 0, int culledSets = 0, uint fogScale = 0, uint outputSkips = 0)
     {
         _words.Clear();
         // GPU culling first: every list it writes is drawn by a later pass (the argument is the set count).
@@ -107,7 +114,7 @@ internal sealed class PassGraph
         if (bloomMips > 0) Add(Bloom, RenderPassKind.Bloom, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, bloomMips);
         if (occlusionScale > 0) Add(Occlusion, RenderPassKind.AmbientOcclusion, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, occlusionScale);
         if (fogScale > 0) Add(Fog, RenderPassKind.Fog, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, fogScale);
-        Add(Output, RenderPassKind.Output, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        Add(Output, RenderPassKind.Output, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, outputSkips);
     }
 
     /// <summary>Writes the section; returns the new offset.</summary>
