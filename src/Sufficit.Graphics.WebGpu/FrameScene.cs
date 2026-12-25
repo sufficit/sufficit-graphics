@@ -186,6 +186,7 @@ internal sealed class FrameScene
         }
         // Instances: their object and count decide the parts; moved instances are found by NodeInstances.Version.
         Mix(ref hash, node.Instances);
+        Mix(ref hash, node.Instances?.Poses);
         hash = (hash ^ (uint)(node.Instances?.Count ?? 0)) * 1099511628211UL;
         if (node.Mesh is { } mesh)
         {

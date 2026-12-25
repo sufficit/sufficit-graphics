@@ -43,6 +43,11 @@ internal enum ShaderFeatures : uint
     TerrainNormals = 1 << 10,
     /// <summary>A terrain material above <see cref="TerrainQuality.Low"/> (C31): height blending of the layers.</summary>
     TerrainHeight = 1 << 11,
+    /// <summary>
+    /// The part never deforms: no morph targets, skin, wind, press or ground cover. The executors hand it to the vertex
+    /// stage as <c>stillVertices</c>, whose default keeps the deformation, so older captures without the bit still deform.
+    /// </summary>
+    StillVertices = 1 << 12,
     /// <summary>Scene: visible point or spot lights (the clustered light loop).</summary>
     LocalLights = 1 << 16,
     /// <summary>Scene: spot or point-light shadow maps are resident.</summary>

@@ -49,7 +49,7 @@ internal sealed class PartTable
                 var mesh = resources.MeshId(primitive);
                 var shadowMesh = resources.ShadowMeshId(node, primitive, index);
                 var materialId = resources.MaterialId(material);
-                var pipeline = resources.PipelineId(material, primitive.Topology);
+                var pipeline = resources.PipelineId(node, primitive, material);
                 var blend = material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0;
                 var solid = node.Name != "sg:ground"
                     && primitive.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan;

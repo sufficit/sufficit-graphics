@@ -69,7 +69,12 @@ internal static partial class WgslShaders
 
         // Morph targets, then skinning, then the model matrix (glTF order). Returns the world position, the skinned
         // normal and the skinned tangent (both still in model space).
+        // 1 when nothing drawn with the pipeline deforms (ShaderFeatures.StillVertices): the compiler removes the rest.
+        override stillVertices: u32 = 0u;
         fn deform(v: VIn, o: Object) -> array<vec4f, 3> {
+          if (stillVertices != 0u) {
+            return array<vec4f, 3>(o.model * vec4f(v.position, 1.0), vec4f(v.normal, 0.0), vec4f(v.tangent.xyz, 0.0));
+          }
           var pos = vec4f(v.position, 1.0);
           var nrm = vec4f(v.normal, 0.0);
           var tan = vec4f(v.tangent.xyz, 0.0);

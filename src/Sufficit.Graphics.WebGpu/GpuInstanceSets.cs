@@ -119,7 +119,7 @@ internal sealed partial class GpuInstanceSets
                 for (var first = 0; first < count; first += MaxPerSet)
                     _sets.Add(new CulledSet(records, primitive, first, Math.Min(MaxPerSet, count - first), slots.Slot(node, primitive, -2 - first / MaxPerSet))
                     {
-                        Pipeline = resources.PipelineId(material, primitive.Topology), Mesh = resources.MeshId(primitive), Material = materialId,
+                        Pipeline = resources.PipelineId(node, primitive, material), Mesh = resources.MeshId(primitive), Material = materialId,
                         ShadowKey = material?.AlphaMode == AlphaMode.Mask ? materialId : -1, Casts = true,
                         IndexCount = (uint)(primitive.Indices?.Length ?? primitive.VertexCount), Local = primitive.Bounds, Plant = plant,
                         Response = response, Flutter = material?.WindResponse ?? 0,

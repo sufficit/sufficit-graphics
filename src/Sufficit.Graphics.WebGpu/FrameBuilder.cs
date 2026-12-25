@@ -135,9 +135,10 @@ internal sealed partial class FrameBuilder
         // without rebuilding anything.
         if (_resources.RefreshMaterials() || structure || reassigned)
         {
+            _resources.FindSwaying(_scene.MeshNodes);
             foreach (var node in _scene.MeshNodes)
             {
-                foreach (var primitive in node.Mesh!.Primitives) _resources.Include(primitive);
+                foreach (var primitive in node.Mesh!.Primitives) _resources.Include(node, primitive);
                 _resources.IncludeShadowMesh(node);
             }
             // What nothing references any more is released, and its cached bounds with it.

@@ -24,10 +24,11 @@ internal sealed partial class GpuResources
     {
         (Geometry, Terrain) = (geometry, terrain);
         _defaultMaterial = AddMaterial(null);
+        FindSwaying(scene.Traverse());
         foreach (var node in scene.Traverse())
         {
             if (node.Mesh is not { } mesh) continue;
-            foreach (var primitive in mesh.Primitives) Include(primitive);
+            foreach (var primitive in mesh.Primitives) Include(node, primitive);
             IncludeShadowMesh(node);
         }
         foreach (var surface in water ?? [])
@@ -43,15 +44,15 @@ internal sealed partial class GpuResources
     /// known. Scenes may gain primitives and materials after the first upload: new entries are appended to the lists
     /// and the renderer uploads whatever lies beyond its cursors.
     /// </summary>
-    internal void Include(MeshPrimitive primitive)
+    internal void Include(Node node, MeshPrimitive primitive)
     {
         if (primitive.VertexCount == 0) return;
-        IncludeMaterial(primitive.Material, primitive.Topology);
+        IncludeMaterial(node, primitive, primitive.Material);
         // Material variants stay resident: selecting one only changes material ids in the draws, nothing is uploaded.
         if (primitive.VariantMappings.Count > 0)
         {
-            IncludeMaterial(primitive.DefaultMaterial, primitive.Topology);
-            foreach (var mapping in primitive.VariantMappings) IncludeMaterial(mapping.Material, primitive.Topology);
+            IncludeMaterial(node, primitive, primitive.DefaultMaterial);
+            foreach (var mapping in primitive.VariantMappings) IncludeMaterial(node, primitive, mapping.Material);
         }
         if (_meshIds.ContainsKey(primitive)) return;
         _meshIds[primitive] = Meshes.Count;
@@ -85,9 +86,9 @@ internal sealed partial class GpuResources
         return index < proxy.Primitives.Count && _meshIds.TryGetValue(proxy.Primitives[index], out var id) ? id : -1;
     }
 
-    private void IncludeMaterial(Material? material, PrimitiveTopology topology)
+    private void IncludeMaterial(Node node, MeshPrimitive primitive, Material? material)
     {
-        PipelineId(material, topology);
+        PipelineId(node, primitive, material);
         if (material is not null && !_materialIds.ContainsKey(material)) _materialIds[material] = AddMaterial(material);
     }
 
@@ -129,11 +130,13 @@ internal sealed partial class GpuResources
 
     internal int MaterialId(Material? material) => material is not null && _materialIds.TryGetValue(material, out var id) ? id : _defaultMaterial;
 
-    internal int PipelineId(Material? material, PrimitiveTopology topology)
+    internal int PipelineId(Node node, MeshPrimitive primitive, Material? material)
     {
+        var features = ShaderFeatureSet.Of(material, Terrain);
+        if (IsStill(node, primitive, material)) features |= ShaderFeatures.StillVertices;
         // Transmissive materials draw after the opaque scene is copied, like blended ones (no depth writes).
         var key = (material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0, !(material?.DoubleSided ?? false),
-            VertexStreams.Topology(topology), material?.AlphaMode == AlphaMode.Mask, ShaderFeatureSet.Of(material, Terrain));
+            VertexStreams.Topology(primitive.Topology), material?.AlphaMode == AlphaMode.Mask, features);
         if (_pipelineIds.TryGetValue(key, out var id)) return id;
         _pipelineIds[key] = Pipelines.Count;
         Pipelines.Add(new PipelineKey(key.Item1, key.Item2, key.Item3, key.Item4, key.Item5));
@@ -163,6 +166,7 @@ internal sealed partial class GpuResources
         FillTextureIds(material, textures);
         Materials.Add(new MaterialUpload(MaterialBlock.Build(material, Terrain), textures));
         _materialSources.Add(material);
+        _materialMoves.Add(Moves(material));
         return Materials.Count - 1;
     }
 

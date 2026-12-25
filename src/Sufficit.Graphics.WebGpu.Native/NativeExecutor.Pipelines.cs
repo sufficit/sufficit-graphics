@@ -195,7 +195,11 @@ internal sealed partial class NativeExecutor
         {
             Label = args.Label ?? default(WGPURefText),
             Layout = _pipelineLayout,
-            Vertex = new() { Module = _module, EntryPoint = "vs", Buffers = VertexLayout() },
+            Vertex = new()
+            {
+                Module = _module, EntryPoint = "vs", Buffers = VertexLayout(),
+                Constants = [new ConstantEntry("stillVertices", (args.Features & (uint)ShaderFeatures.StillVertices) != 0 ? 1 : 0)]
+            },
             Fragment = new FragmentState
             {
                 Module = _module, EntryPoint = "fs",
