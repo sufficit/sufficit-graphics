@@ -7,6 +7,8 @@ using Xunit.Abstractions;
 namespace Sufficit.Graphics.Tests;
 
 // C18 T7: Meter and ActivitySource "Sufficit.Graphics"; per-frame instruments allocate nothing, even while listened to.
+// Runs alone: its listeners are process-wide, and a listened activity allocates in the allocation tests of other classes.
+[Collection(MemoryCollection.Name)]
 public class GraphicsTelemetryTests(ITestOutputHelper output)
 {
     private static long _builds, _bytes, _diagnostics;
