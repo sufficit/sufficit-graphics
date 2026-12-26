@@ -242,7 +242,8 @@ internal sealed partial class FrameBuilder
         var fogged = _scene.Source.Weather.FogDensity > 0 && lighting.DebugView != DebugView.Overdraw && !SceneLighting.IsRawDebugView(lighting.DebugView);
         FogScale = fogged && Quality is { FogScale: > 1 } reduced ? (uint)reduced.FogScale : 0;
         var outputSkips = (fogged ? 0 : PassGraph.SkipFog) | (fogged && FogScale == 0 ? 0 : PassGraph.SkipFogMarch)
-            | (lighting.ShowsEnvironment ? 0 : PassGraph.SkipSky) | (lighting.Sharpness > 0 ? PassGraph.AddSharpen : 0);
+            | (lighting.ShowsEnvironment ? 0 : PassGraph.SkipSky) | (lighting.Sharpness > 0 ? PassGraph.AddSharpen : 0)
+            | (lighting.DepthOfField > 0 ? PassGraph.AddDepthOfField : 0);
         _graph.Build(shadows, tint, reflection.Enabled, reflection.Draws.Count / DrawWords, opaqueDraws, draws.Count / DrawWords, split, water.Count > 0,
             RainDrops(_scene.Source.Weather.Rain) > 0, bloomMips, occlusion.Scale, _gpu.SetCount, FogScale, outputSkips);
         var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;
@@ -297,7 +298,8 @@ internal sealed partial class FrameBuilder
             (uint)_gpu.RecordCapacity, (uint)_gpu.UploadRuns);
         LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count + tint.Draws;
         var shadowsDrawn = shadows.CascadesDrawn;
-        _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion, budget, FogScale);
+        _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion, budget, FogScale,
+            lighting.FocusDistance > 0 ? lighting.FocusDistance : camera.Radius);
         var offset = HeaderWords + GlobalWords;
         if (reflection.Enabled)
         {

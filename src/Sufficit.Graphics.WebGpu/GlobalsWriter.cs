@@ -11,7 +11,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
 {
     /// <summary>Writes one globals block for a view.</summary>
     internal void Write(Span<float> g, Matrix4x4 viewProj, Vector3 cameraPosition, SceneLighting lighting, ShadowSetup shadow,
-        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows, (uint Scale, uint Samples) occlusion, LocalShadowBudget budget, uint fogScale = 0)
+        bool shadowsDrawn, List<PointShadow> pointShadows, List<SpotShadow> spotShadows, (uint Scale, uint Samples) occlusion, LocalShadowBudget budget, uint fogScale = 0, float focusDistance = 0)
     {
         var lights = frameLights.Directional;
         PacketWords.Write(g.Slice(GlobalsLayout.ViewProj, 16), viewProj);
@@ -64,7 +64,8 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
 
         Set(g, GlobalsLayout.Clear, new Vector4(lighting.Background, lighting.ShowsEnvironment ? 1 : 0));
         Set(g, GlobalsLayout.Debug, new Vector4((int)lighting.DebugView,
-            lighting.DebugView == DebugView.Overdraw ? 2 : SceneLighting.IsRawDebugView(lighting.DebugView) ? 1 : 0, Math.Clamp(lighting.Sharpness, 0, 1), 0));
+            lighting.DebugView == DebugView.Overdraw ? 2 : SceneLighting.IsRawDebugView(lighting.DebugView) ? 1 : 0, Math.Clamp(lighting.Sharpness, 0, 1),
+            Math.Clamp(lighting.DepthOfField, 0, 1)));
         Set(g, GlobalsLayout.Ibl, new Vector4(lighting.FrameEnvironmentIntensity, Math.Max(0, lighting.EnvironmentMipLevels - 1), ibl ? 1 : 0,
             lighting.FrameEnvironmentRotation));
         var sky = g.Slice(GlobalsLayout.Sky, 24);
@@ -80,7 +81,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
         Set(g, GlobalsLayout.WindParams, new Vector4(weather.Wind.Gustiness, weather.Wind.GustFrequency, 0, 0));
         Set(g, GlobalsLayout.Weather, new Vector4(weather.Rain, weather.Wetness, FrameBuilder.RainDrops(weather.Rain), 9));
         Set(g, GlobalsLayout.Fog, new Vector4(weather.FogColor, weather.FogDensity));
-        Set(g, GlobalsLayout.FogParams, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, fogScale, 0));
+        Set(g, GlobalsLayout.FogParams, new Vector4(weather.Anisotropy, weather.FogHeightFalloff, fogScale, focusDistance));
         Set(g, GlobalsLayout.ClipPlane, Vector4.Zero);
         var presses = scene.Source.Presses;
         var pressed = Math.Min(presses.Count, Effects.GroundPress.Max);

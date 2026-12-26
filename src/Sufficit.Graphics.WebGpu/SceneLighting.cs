@@ -62,6 +62,13 @@ public sealed class SceneLighting
     /// between a pixel and its four neighbours, before fog, bloom and tone mapping.
     /// </summary>
     public float Sharpness { get; set; }
+    /// <summary>
+    /// Depth of field of the opaque scene in the output pass, 0 (off, the default, at no cost) to 1: surfaces nearer or
+    /// farther than <see cref="FocusDistance"/> blur, by up to 1.5% of the image height. The sky and what is drawn over it stay sharp.
+    /// </summary>
+    public float DepthOfField { get; set; }
+    /// <summary>View depth in focus, in metres; 0 (the default) follows the camera's target.</summary>
+    public float FocusDistance { get; set; }
     /// <summary>Screen-space ambient occlusion strength, 0 (off) to 1.</summary>
     public float AmbientOcclusion { get; set; } = .6f;
     /// <summary>World radius sampled by the ambient occlusion, in metres.</summary>

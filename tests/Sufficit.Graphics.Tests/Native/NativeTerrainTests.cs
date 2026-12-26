@@ -137,6 +137,31 @@ public class NativeTerrainTests(ITestOutputHelper output)
     }
 
     [SkippableFact]
+    public void DepthOfFieldBlursOnlyWhatIsOutOfFocus()
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
+        static double Contrast(RenderedImage image)
+        {
+            double sum = 0;
+            for (var y = 24; y < 72; y++)
+                for (var x = 24; x < 72; x++) sum += Vector3.Distance(Pixel(image, x, y), Pixel(image, x + 1, y));
+            return sum / (48 * 48);
+        }
+        // One texel of noise is about one pixel; the ground lies 4.4 m from the camera, at its target.
+        var material = new Material { BaseColorTexture = Noise(96), RoughnessFactor = 1, MetallicFactor = 0 };
+        var off = Draw(renderer, material);
+        renderer.Lighting.DepthOfField = 1;
+        var focused = Draw(renderer, material);
+        renderer.Lighting.FocusDistance = 1;
+        var blurred = Draw(renderer, material);
+
+        output.WriteLine($"contrast {Contrast(off):0.00}, in focus {Contrast(focused):0.00}, out of focus {Contrast(blurred):0.00}");
+        Assert.True(off.Compare(focused).MeanDifference < .5);
+        Assert.True(Contrast(blurred) < Contrast(off) * .85);
+        Assert.Empty(NativeGpu.Problems(renderer));
+    }
+
+    [SkippableFact]
     public void ADetailLayerMultipliesTheGroundInsteadOfCoveringIt()
     {
         using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });

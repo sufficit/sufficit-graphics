@@ -39,7 +39,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
 - **Lighting.** Set it on `renderer.Lighting` (`SceneLighting`): `Environment` (an `EnvironmentMap`, e.g.
   `EnvironmentMap.FromRadianceHdr(bytes)`), `ToneMapping`, `Exposure`, `Shadows`, `SpotShadows`, `PointShadows`,
   `Bloom`, `AmbientOcclusion` (and `AmbientOcclusionQuality`: `Automatic` is half resolution on mobile GPUs, full
-  elsewhere), `Sharpness` (0, the default, costs nothing), `Background`. Transmissive materials cast coloured shadows
+  elsewhere), `Sharpness` and `DepthOfField` (0, the default, costs nothing; `FocusDistance` 0 follows the camera target), `Background`. Transmissive materials cast coloured shadows
   (`TransmissiveShadows`, `TransmissiveShadowMapSize`). `MaxLightsPerPixel` caps the point and spot lights shaded per pixel
   (each light cluster keeps the most significant, ranked in C# by `LightClusters.Significance`; 0, the default, is no limit).
 - **Fog sampling.** At renderer creation, set `WebGpuViewOptions.FogSteps` or `NativeRendererOptions.FogSteps`

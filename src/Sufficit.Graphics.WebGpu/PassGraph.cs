@@ -59,6 +59,9 @@ internal sealed class PassGraph
     /// </summary>
     internal const uint AddSharpen = 8;
 
+    /// <summary>Adds the depth of field (<see cref="SceneLighting.DepthOfField"/>) to the output shader, like <see cref="AddSharpen"/>.</summary>
+    internal const uint AddDepthOfField = 16;
+
     private readonly List<uint> _words = [];
 
     /// <summary>Entries this frame.</summary>

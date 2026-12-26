@@ -101,6 +101,23 @@ public class PassGraphTests
         Assert.Equal(written, p.Words[p.Header(0) + GlobalsLayout.Debug + 2]);
     }
 
+    [Theory]
+    [InlineData(0f, 0f, false, 0f, 9f)]
+    [InlineData(.5f, 0f, true, .5f, 9f)]
+    [InlineData(3f, 4f, true, 1f, 4f)]
+    public void DepthOfFieldIsAPartOfTheOutputPassOnlyWhenAsked(float strength, float focus, bool added, float written, float distance)
+    {
+        var scene = TestScenes.Box();
+        var drawn = WebGpuRenderer.DrawnScene(scene, true, out _);
+        var builder = new FrameBuilder(drawn, new GpuResources(drawn, scene.Water), scene);
+        var words = builder.Build(new OrbitCamera { Target = Vector3.Zero, Radius = 9, Beta = 1.05f, Far = 200 }, 1.5f,
+            new SceneLighting { Environment = null, DepthOfField = strength, FocusDistance = focus });
+        var p = new PacketReader(words);
+        Assert.Equal(added, (p.Passes[^1][17] & PassGraph.AddDepthOfField) != 0);
+        Assert.Equal(written, p.Words[p.Header(0) + GlobalsLayout.Debug + 3]);
+        Assert.Equal(distance, p.Words[p.Header(0) + GlobalsLayout.FogParams + 3]);
+    }
+
     [Fact]
     public void AnOpaqueSceneWithoutBloomIsShadowsOpaqueAndOutput()
     {

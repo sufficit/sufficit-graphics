@@ -122,12 +122,18 @@ internal static partial class WgslShaders
           return textureSampleLevel(bloomTexture, envSampler, uv, 0.0).rgb * g.bloom.x;
         }
         // Parts the frame does not reach (PassGraph.SkipFog, SkipFogMarch, SkipSky): the compiler removes their code.
-        // Bit 8 adds the sharpening instead (PassGraph.AddSharpen).
+        // Bit 8 adds the sharpening instead (PassGraph.AddSharpen), bit 16 the depth of field (PassGraph.AddDepthOfField).
         override outputSkips: u32 = 0u;
         // What a neighbour adds to the sharpening; the background (no coverage) counts as the pixel itself: no halo there.
         fn sharpenTap(pos: vec2f, size: vec2f, own: vec3f) -> vec3f {
           let tap = textureSampleLevel(hdr, envSampler, pos / size, 0.0);
           return select(own, tap.rgb, tap.a >= 0.999);
+        }
+        // Blur radius of the depth of field at a pixel, in pixels of the scene target.
+        fn focusBlur(pixel: vec2i, size: vec2f) -> f32 {
+          let p = clamp(pixel, vec2i(0), vec2i(size) - 1);
+          let depth = max(viewDepth(p, size, textureLoad(sceneDepth, p, 0)), 1e-3);
+          return min(abs(1.0 - g.fogParams.w / depth), 1.0) * g.debug.w * 0.015 * size.y;
         }
         struct OutVOut { @builtin(position) pos: vec4f };
         @vertex fn vsOutput(@builtin(vertex_index) i: u32) -> OutVOut {
@@ -277,6 +283,24 @@ internal static partial class WgslShaders
             let low = min(scene, min(min(left, right), min(up, down))) * 0.5;
             let high = max(scene, max(max(left, right), max(up, down))) * 1.5;
             scene = clamp(scene + (4.0 * scene - left - right - up - down) * (0.25 * g.debug.z), low, high);
+          }
+          if ((outputSkips & 16u) != 0u && texel.a >= 0.999) {
+            let size = vec2f(textureDimensions(hdr));
+            let radius = focusBlur(vec2i($POS$), size);
+            if (radius > 0.25) {
+              // Golden-angle disc. A tap counts only as far as its own blur reaches, so a subject in focus does not smear
+              // over the blurred ground behind it; the sky (no coverage) is left out.
+              var sum = scene; var total = 1.0;
+              for (var i = 0u; i < 16u; i++) {
+                let reach = sqrt((f32(i) + 0.5) / 16.0) * radius;
+                let angle = f32(i) * 2.39996323;
+                let at = $POS$ + reach * vec2f(cos(angle), sin(angle));
+                let tap = textureSampleLevel(hdr, envSampler, at / size, 0.0);
+                let weight = select(0.0, clamp(focusBlur(vec2i(floor(at)), size) - reach + 1.0, 0.0, 1.0), tap.a >= 0.999);
+                sum += tap.rgb * weight; total += weight;
+              }
+              scene = mix(scene, sum / total, smoothstep(0.25, 1.25, radius));
+            }
           }
           if (texel.a > 0.0) { scene *= occlusionAt(vec2i($POS$), vec2f(textureDimensions(hdr))); }
           if ((outputSkips & 1u) == 0u && g.fog.w > 0.0) {
