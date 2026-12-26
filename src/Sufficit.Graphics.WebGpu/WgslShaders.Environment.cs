@@ -122,7 +122,13 @@ internal static partial class WgslShaders
           return textureSampleLevel(bloomTexture, envSampler, uv, 0.0).rgb * g.bloom.x;
         }
         // Parts the frame does not reach (PassGraph.SkipFog, SkipFogMarch, SkipSky): the compiler removes their code.
+        // Bit 8 adds the sharpening instead (PassGraph.AddSharpen).
         override outputSkips: u32 = 0u;
+        // What a neighbour adds to the sharpening; the background (no coverage) counts as the pixel itself: no halo there.
+        fn sharpenTap(pos: vec2f, size: vec2f, own: vec3f) -> vec3f {
+          let tap = textureSampleLevel(hdr, envSampler, pos / size, 0.0);
+          return select(own, tap.rgb, tap.a >= 0.999);
+        }
         struct OutVOut { @builtin(position) pos: vec4f };
         @vertex fn vsOutput(@builtin(vertex_index) i: u32) -> OutVOut {
           let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0));
@@ -263,6 +269,15 @@ internal static partial class WgslShaders
           }
           // Fog and light shafts: march the view ray to the scene (or 150 m for the sky).
           var scene = select(texel.rgb, texel.rgb / max(texel.a, 1e-4), texel.a < 0.999 && texel.a > 0.0);
+          if ((outputSkips & 8u) != 0u && texel.a >= 0.999) {
+            let size = vec2f(textureDimensions(hdr));
+            let left = sharpenTap($POS$ - vec2f(1.0, 0.0), size, scene); let right = sharpenTap($POS$ + vec2f(1.0, 0.0), size, scene);
+            let up = sharpenTap($POS$ - vec2f(0.0, 1.0), size, scene); let down = sharpenTap($POS$ + vec2f(0.0, 1.0), size, scene);
+            // The limits keep an HDR highlight from ringing black or glowing around itself.
+            let low = min(scene, min(min(left, right), min(up, down))) * 0.5;
+            let high = max(scene, max(max(left, right), max(up, down))) * 1.5;
+            scene = clamp(scene + (4.0 * scene - left - right - up - down) * (0.25 * g.debug.z), low, high);
+          }
           if (texel.a > 0.0) { scene *= occlusionAt(vec2i($POS$), vec2f(textureDimensions(hdr))); }
           if ((outputSkips & 1u) == 0u && g.fog.w > 0.0) {
             let pixel = vec2i($POS$);

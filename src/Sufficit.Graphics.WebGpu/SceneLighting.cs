@@ -57,6 +57,11 @@ public sealed class SceneLighting
     public float BloomThreshold { get; set; } = 1.5f;
     /// <summary>How much the wide bloom levels add to the narrow ones (0.5 tight glow, 1 wide haze).</summary>
     public float BloomScatter { get; set; } = .75f;
+    /// <summary>
+    /// Sharpening of the opaque scene in the output pass, 0 (off, the default, at no cost) to 1. It adds the difference
+    /// between a pixel and its four neighbours, before fog, bloom and tone mapping.
+    /// </summary>
+    public float Sharpness { get; set; }
     /// <summary>Screen-space ambient occlusion strength, 0 (off) to 1.</summary>
     public float AmbientOcclusion { get; set; } = .6f;
     /// <summary>World radius sampled by the ambient occlusion, in metres.</summary>

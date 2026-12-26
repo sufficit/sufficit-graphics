@@ -85,6 +85,22 @@ public class PassGraphTests
         Assert.Equal((PassGraph.Output, expected), (p.Passes[^1][0], p.Passes[^1][17]));
     }
 
+    [Theory]
+    [InlineData(0f, false, 0f)]
+    [InlineData(.5f, true, .5f)]
+    [InlineData(3f, true, 1f)]
+    public void SharpeningIsAPartOfTheOutputPassOnlyWhenAsked(float sharpness, bool added, float written)
+    {
+        var scene = TestScenes.Box();
+        var drawn = WebGpuRenderer.DrawnScene(scene, true, out _);
+        var builder = new FrameBuilder(drawn, new GpuResources(drawn, scene.Water), scene);
+        var words = builder.Build(new OrbitCamera { Target = Vector3.Zero, Radius = 9, Beta = 1.05f, Far = 200 }, 1.5f,
+            new SceneLighting { Environment = null, Sharpness = sharpness });
+        var p = new PacketReader(words);
+        Assert.Equal(added, (p.Passes[^1][17] & PassGraph.AddSharpen) != 0);
+        Assert.Equal(written, p.Words[p.Header(0) + GlobalsLayout.Debug + 2]);
+    }
+
     [Fact]
     public void AnOpaqueSceneWithoutBloomIsShadowsOpaqueAndOutput()
     {

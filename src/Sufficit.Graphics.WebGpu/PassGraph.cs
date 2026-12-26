@@ -53,6 +53,12 @@ internal sealed class PassGraph
     /// </summary>
     internal const uint SkipFog = 1, SkipFogMarch = 2, SkipSky = 4;
 
+    /// <summary>
+    /// Adds the sharpening (<see cref="SceneLighting.Sharpness"/>) to the output shader, in the same argument. It is a part
+    /// to add, not to skip, so frames without it keep their pipelines; the browser draws unsharpened until its variant is ready.
+    /// </summary>
+    internal const uint AddSharpen = 8;
+
     private readonly List<uint> _words = [];
 
     /// <summary>Entries this frame.</summary>

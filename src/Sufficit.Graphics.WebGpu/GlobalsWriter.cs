@@ -64,7 +64,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
 
         Set(g, GlobalsLayout.Clear, new Vector4(lighting.Background, lighting.ShowsEnvironment ? 1 : 0));
         Set(g, GlobalsLayout.Debug, new Vector4((int)lighting.DebugView,
-            lighting.DebugView == DebugView.Overdraw ? 2 : SceneLighting.IsRawDebugView(lighting.DebugView) ? 1 : 0, 0, 0));
+            lighting.DebugView == DebugView.Overdraw ? 2 : SceneLighting.IsRawDebugView(lighting.DebugView) ? 1 : 0, Math.Clamp(lighting.Sharpness, 0, 1), 0));
         Set(g, GlobalsLayout.Ibl, new Vector4(lighting.FrameEnvironmentIntensity, Math.Max(0, lighting.EnvironmentMipLevels - 1), ibl ? 1 : 0,
             lighting.FrameEnvironmentRotation));
         var sky = g.Slice(GlobalsLayout.Sky, 24);

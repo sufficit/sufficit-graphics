@@ -242,7 +242,7 @@ internal sealed partial class FrameBuilder
         var fogged = _scene.Source.Weather.FogDensity > 0 && lighting.DebugView != DebugView.Overdraw && !SceneLighting.IsRawDebugView(lighting.DebugView);
         FogScale = fogged && Quality is { FogScale: > 1 } reduced ? (uint)reduced.FogScale : 0;
         var outputSkips = (fogged ? 0 : PassGraph.SkipFog) | (fogged && FogScale == 0 ? 0 : PassGraph.SkipFogMarch)
-            | (lighting.ShowsEnvironment ? 0 : PassGraph.SkipSky);
+            | (lighting.ShowsEnvironment ? 0 : PassGraph.SkipSky) | (lighting.Sharpness > 0 ? PassGraph.AddSharpen : 0);
         _graph.Build(shadows, tint, reflection.Enabled, reflection.Draws.Count / DrawWords, opaqueDraws, draws.Count / DrawWords, split, water.Count > 0,
             RainDrops(_scene.Source.Weather.Rain) > 0, bloomMips, occlusion.Scale, _gpu.SetCount, FogScale, outputSkips);
         var reflectionGlobals = reflection.Enabled ? GlobalWords : 0;

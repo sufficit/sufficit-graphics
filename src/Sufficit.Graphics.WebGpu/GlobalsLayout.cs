@@ -46,7 +46,7 @@ internal static class GlobalsLayout
         ("localShadowBias", "vec4f", Vec4, "point and spot lights, in texels: x depth bias, y slope bias, z normal offset, w filter radius"),
         ("clusterParams", "vec4f", Vec4, "x tiles across, y tiles up, z depth slices, w local lights (see LightClusters)"),
         ("clusterDepth", "vec4f", Vec4, "x near edge of the first slice (m), y slices per unit of ln(depth / near), z clustered view (0: loop over every local light)"),
-        ("debug", "vec4f", Vec4, "x debug view (DebugView, 0 none), y 1: the output pass shows the scene target as is (no tone mapping, fog, SSAO or bloom), 2: as an overdraw heat map"),
+        ("debug", "vec4f", Vec4, "x debug view (DebugView, 0 none), y 1: the output pass shows the scene target as is (no tone mapping, fog, SSAO or bloom), 2: as an overdraw heat map; z sharpening 0..1"),
         ("sky", "array<vec4f, 6>", Vec4 * 6, "procedural sky (SkyState.Write): sun direction and cos radius, sun disc radiance and w drawn, moon direction and cos radius, moon radiance, x star radiance, celestial pole and sidereal angle"),
         ("pressParams", "vec4f", Vec4, "x ground presses, yz ground cover centre (world x, z), w 1 when it is set (0: the camera)"),
         ("presses", $"array<vec4f, {Effects.GroundPress.Max}>", Vec4 * Effects.GroundPress.Max, "GlobalsWriter.PackPress: xyz position, w load * 255 + heading in turns"),

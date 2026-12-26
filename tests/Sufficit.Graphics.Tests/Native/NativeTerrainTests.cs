@@ -107,6 +107,36 @@ public class NativeTerrainTests(ITestOutputHelper output)
     }
 
     [SkippableFact]
+    public void SharpeningRaisesTheContrastOfDetailAndLeavesFlatGroundAlone()
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
+        // Neighbouring pixels of the middle of the frame, away from the edge of the ground.
+        static double Contrast(RenderedImage image)
+        {
+            double sum = 0;
+            for (var y = 24; y < 72; y++)
+                for (var x = 24; x < 72; x++) sum += Vector3.Distance(Pixel(image, x, y), Pixel(image, x + 1, y));
+            return sum / (48 * 48);
+        }
+        (RenderedImage Soft, RenderedImage Sharp) Pair(TextureReference texture)
+        {
+            var material = new Material { BaseColorTexture = texture, RoughnessFactor = 1, MetallicFactor = 0 };
+            renderer.Lighting.Sharpness = 0;
+            var soft = Draw(renderer, material);
+            renderer.Lighting.Sharpness = 1;
+            return (soft, Draw(renderer, material));
+        }
+
+        var detail = Pair(Noise());
+        output.WriteLine($"contrast {Contrast(detail.Soft):0.00} -> {Contrast(detail.Sharp):0.00}");
+        Assert.True(Contrast(detail.Sharp) > Contrast(detail.Soft) * 1.1);
+        // The background counts as the pixel itself, so the edge of the ground gets no halo either.
+        var flat = Pair(Solid(120, 120, 120)).Soft.Compare(Pair(Solid(120, 120, 120)).Sharp);
+        Assert.True(flat.MeanDifference < .5, $"mean {flat.MeanDifference}");
+        Assert.Empty(NativeGpu.Problems(renderer));
+    }
+
+    [SkippableFact]
     public void ADetailLayerMultipliesTheGroundInsteadOfCoveringIt()
     {
         using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
