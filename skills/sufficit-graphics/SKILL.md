@@ -94,7 +94,8 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   `GenerationBudget` holds on interpreted WebAssembly. Viewer `skyq=`, CLI `--skyq`.
 - **Layered terrain (C30).** `material.Terrain = new TerrainLayers { Splat = splatRef, HeightBlend = .25f }` with up to four
   `TerrainLayer` (`BaseColor` RGB + height in alpha, `Normal` RGB + roughness multiplier in alpha, `Color`, `Roughness`,
-  `Metallic`, `Scale` repeats across TEXCOORD_0, `HeightScale`, `HeightOffset`). Splat RGBA = weights of layers 0-3 (clamp
+  `Metallic`, `Scale` repeats across TEXCOORD_0, `HeightScale`, `HeightOffset`,
+  `Detail` to multiply the blend below instead of covering it, its splat channel being the strength). Splat RGBA = weights of layers 0-3 (clamp
   its sampler; no splat = layer 0 only). The layers occupy shader slots the fragment already samples (base colours in core
   slots 0-3, sharing the sampler of layer 0's base colour; normals in slots 4, 5, 6 and 9; the splat in 12), so the blend adds
   arithmetic and no sample; the terrain words follow the slot table (`MaterialBlock.TerrainTable`) and the code sits behind

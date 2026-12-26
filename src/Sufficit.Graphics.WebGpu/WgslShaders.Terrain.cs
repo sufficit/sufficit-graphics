@@ -8,7 +8,7 @@ internal static partial class WgslShaders
     // normal maps (F_TERRAIN_NORMALS) and the height blend (F_TERRAIN_HEIGHT) from the terrain pipelines.
     private const string Terrain = """
         // Terrain words (MaterialBlock.WriteTerrain): [0] count, height-blend depth, splat, mask of layers with a base colour
-        // map; per layer i: [1 + 2i] colour and roughness, [2 + 2i] metallic, normal scale (0: no map), height scale, offset.
+        // map (bits 0 to 3) and of detail layers (bits 4 to 7), which multiply the blend; per layer i: [1 + 2i] colour and roughness, [2 + 2i] metallic, normal scale (0: no map), height scale, offset.
         struct TerrainSurface { albedo: vec3f, normal: vec3f, roughness: f32, metallic: f32 };
 
         // Written out for the four layers, without a private array or a loop: Mali GPUs size registers for such code badly (C25).
@@ -22,12 +22,16 @@ internal static partial class WgslShaders
           let a1 = terrainAlbedo(t1, 2u);
           let a2 = terrainAlbedo(t2, 4u);
           let a3 = terrainAlbedo(t3, 8u);
+          let bits = u32(m.terrain[0].w);
+          let covers = select(vec4f(1.0), vec4f(0.0), (vec4u(bits) & vec4u(16u, 32u, 64u, 128u)) != vec4u(0u));
+          let strength = w * (vec4f(1.0) - covers);
+          w = w * covers;
           // Height blend: within `depth` of the highest weighted height the layers mix, below it they vanish.
           let depth = m.terrain[0].y;
           if (feature(F_TERRAIN_HEIGHT) && depth > 0.0) {
             let h = vec4f(a0.a, a1.a, a2.a, a3.a) * vec4f(m.terrain[2].z, m.terrain[4].z, m.terrain[6].z, m.terrain[8].z)
               + vec4f(m.terrain[2].w, m.terrain[4].w, m.terrain[6].w, m.terrain[8].w);
-            let hw = h + w;
+            let hw = (h + w) * covers;
             let top = max(max(hw.x, hw.y), max(hw.z, hw.w)) - depth;
             w = max(hw - vec4f(top), vec4f(0.0)) * step(vec4f(1e-4), w);
           }
@@ -35,6 +39,8 @@ internal static partial class WgslShaders
           var s: TerrainSurface;
           s.albedo = a0.rgb * m.terrain[1].rgb * w.x + a1.rgb * m.terrain[3].rgb * w.y + a2.rgb * m.terrain[5].rgb * w.z
             + a3.rgb * m.terrain[7].rgb * w.w;
+          s.albedo = s.albedo * mix(vec3f(1.0), a0.rgb * m.terrain[1].rgb, strength.x) * mix(vec3f(1.0), a1.rgb * m.terrain[3].rgb, strength.y)
+            * mix(vec3f(1.0), a2.rgb * m.terrain[5].rgb, strength.z) * mix(vec3f(1.0), a3.rgb * m.terrain[7].rgb, strength.w);
           s.normal = vec3f(0.0, 0.0, 1.0);
           var rough = vec4f(m.terrain[1].w, m.terrain[3].w, m.terrain[5].w, m.terrain[7].w);
           if (feature(F_TERRAIN_NORMALS)) {

@@ -88,6 +88,15 @@ public class TerrainMaterialTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void DetailLayersAreMarkedBesideTheBaseColourMask()
+    {
+        var material = Terrain(4);
+        material.Terrain!.Layers[1].Detail = true;
+        material.Terrain.Layers[3].Detail = true;
+        Assert.Equal(15 + 32 + 128, Block(material)[MaterialBlock.TerrainTable + 3]);
+    }
+
+    [Fact]
     public void BaseColoursUploadAsSrgbAndNormalsAndTheSplatAsData()
     {
         var material = Terrain(4);

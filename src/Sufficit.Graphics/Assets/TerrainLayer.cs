@@ -26,4 +26,10 @@ public sealed class TerrainLayer
     public float HeightScale { get; set; } = 1;
     /// <summary>Added to the layer's height (raise a layer to make it win the height blend).</summary>
     public float HeightOffset { get; set; }
+    /// <summary>
+    /// Multiplies the blend of the other layers by this layer's colour (map times <see cref="Color"/>, which may exceed 1)
+    /// instead of covering it: surface grain that keeps the colour of the ground below. Its splat channel is the strength
+    /// (0 to 1) and takes no part in the normalisation; its normal map, roughness, metalness and height are not used.
+    /// </summary>
+    public bool Detail { get; set; }
 }

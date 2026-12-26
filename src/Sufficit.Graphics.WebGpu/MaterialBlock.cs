@@ -78,7 +78,11 @@ internal static partial class MaterialBlock
         Set(data, 28, new Vector4(0, data[29], data[30], 0));
         var count = Math.Min(terrain.Layers.Count, TerrainLayers.MaxLayers);
         var albedo = 0;
-        for (var i = 0; i < count; i++) if (Has(terrain.Layers[i].BaseColor) > 0) albedo |= 1 << i;
+        for (var i = 0; i < count; i++)
+        {
+            if (Has(terrain.Layers[i].BaseColor) > 0) albedo |= 1 << i;
+            if (terrain.Layers[i].Detail) albedo |= 16 << i;
+        }
         Set(data, TerrainTable, new Vector4(count, quality == TerrainQuality.Low ? 0 : Math.Max(0, terrain.HeightBlend), Has(terrain.Splat), albedo));
         for (var i = 0; i < TerrainLayers.MaxLayers; i++)
         {

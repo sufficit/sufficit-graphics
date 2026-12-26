@@ -107,6 +107,26 @@ public class NativeTerrainTests(ITestOutputHelper output)
     }
 
     [SkippableFact]
+    public void ADetailLayerMultipliesTheGroundInsteadOfCoveringIt()
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
+        RenderedImage Ground(Vector3 colour, byte strength, bool layered)
+        {
+            var terrain = new TerrainLayers { Splat = layered ? Solid(255, strength, 0, 0) : null };
+            terrain.Layers.Add(new TerrainLayer { BaseColor = Solid(200, 120, 60), Color = colour, Roughness = 1 });
+            if (layered) terrain.Layers.Add(new TerrainLayer { BaseColor = Solid(255, 255, 255), Color = new Vector3(.5f), Roughness = .1f, Detail = true });
+            return Draw(renderer, new Material { Terrain = terrain });
+        }
+
+        // Full strength halves the ground's colour and keeps its hue and roughness; no strength leaves it alone.
+        var full = Ground(Vector3.One, 255, true).Compare(Ground(new Vector3(.5f), 0, false));
+        var none = Ground(Vector3.One, 0, true).Compare(Ground(Vector3.One, 0, false));
+        output.WriteLine($"detail: full {full.MeanDifference:0.000}, none {none.MeanDifference:0.000}");
+        Assert.True(full.MeanDifference < .5 && none.MeanDifference < .5, $"{full.MeanDifference} {none.MeanDifference}");
+        Assert.Empty(NativeGpu.Problems(renderer));
+    }
+
+    [SkippableFact]
     public void HeightBlendingLetsTheHigherLayerWin()
     {
         using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1 });
