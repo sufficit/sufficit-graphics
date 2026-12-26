@@ -16,6 +16,9 @@ internal sealed partial class FrameBuilder
     /// <summary>The GPU-culled sets (for stats and tests).</summary>
     internal GpuInstanceSets CulledSets => _gpu;
 
+    /// <summary>Smoothed C# time of the packet build, by stage.</summary>
+    internal FrameBuildTimings BuildTimings => _clock.Timings;
+
     /// <summary>Instances drawn in the last frame (after culling).</summary>
     internal int LastInstances { get; private set; }
 

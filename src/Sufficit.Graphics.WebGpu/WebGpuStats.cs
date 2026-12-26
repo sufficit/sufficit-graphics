@@ -36,8 +36,9 @@ namespace Sufficit.Graphics.WebGpu;
 /// Instances in sets culled on the GPU (<see cref="WebGpuViewOptions.GpuCulling"/>), drawn or not; they are not part of
 /// <paramref name="Instances"/>, which counts what C# culled.
 /// </param>
+/// <param name="Build">C# time of the packet build by stage (part of <paramref name="CSharpMs"/>).</param>
 public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
     int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null, double? GpuMs = null, IReadOnlyList<PassTiming>? Passes = null,
     RenderQuality? Quality = null, float RenderScale = 1, double PixelRatio = 0, float CanvasScale = 1,
     ShadowPassCounts ShadowPasses = default, int SkyEnvironments = 0, double SkyGenerationMs = 0,
-    long GpuCulledInstances = 0, double SkyFrameMs = 0);
+    long GpuCulledInstances = 0, double SkyFrameMs = 0, FrameBuildTimings Build = default);

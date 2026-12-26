@@ -80,7 +80,7 @@ water, wind and volumetric fog are frozen. There is a single WebGPU renderer, wi
   `MaxExposureBoost` (16). The map is regenerated when the sun or moon moved `EnvironmentUpdateAngle` (1°), at most every
   `EnvironmentUpdateInterval` (0.5 s), spread over frames within `GenerationBudget` ms (2; the first map and offscreen
   native renders are made at once). Telemetry: `WebGpuStats.SkyEnvironments`, `SkyGenerationMs` (C# time of the last map),
-  `SkyFrameMs` (the sky's C# per frame, generation steps included; C33), the activity `graphics.sky.generate`, viewer status
+  `SkyFrameMs` (the sky's C# per frame, generation steps included; C33), `Build` (the packet build's C# time by stage, `FrameBuildTimings`), the activity `graphics.sky.generate`, viewer status
   `sky h, n env, x ms, y ms/frame`. Setting `Sky = null` restores the previous lighting exactly. Viewer/CLI:
   `sky=noon|morning|sunset|dusk|night|<hours>`, `lat=`, `day=`, `haze=`, `moonphase=`, `stars=`, `adapt=0`, `skybg=0`, and
   in the viewer `daycycle=<seconds per day>`, `skyangle=`, `skyinterval=`, `skybudget=` (the update policy).

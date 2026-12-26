@@ -88,6 +88,7 @@ internal sealed partial class FrameBuilder
     private readonly WaterPasses _water;
     private readonly PassGraph _graph = new();
     private readonly GpuInstanceSets _gpu = new();
+    private readonly FrameBuildClock _clock = new();
     // Per-frame working storage, kept between frames so steady frames allocate nothing. The builder is not reentrant.
     private readonly List<Matrix4x4> _joints = [];
     private readonly List<float> _weights = [];
@@ -125,6 +126,7 @@ internal sealed partial class FrameBuilder
     {
         if (_synced) return;
         _synced = true;
+        _clock.Start();
         // Raw images edited in place (Image.SetPixels) are written into their textures; nothing else changes.
         _resources.RefreshTexels();
         var structure = _scene.Refresh(out var reassigned);
@@ -149,6 +151,7 @@ internal sealed partial class FrameBuilder
             // Meshes, materials or slots may differ under the same ids: no shadow map layer can be trusted.
             _shadowPasses.Cache.Invalidate();
         }
+        _clock.Mark(FrameStage.Scene);
     }
 
     /// <summary>Orthographic light projection fitted around the shadow casters in the current pose.</summary>
@@ -182,7 +185,9 @@ internal sealed partial class FrameBuilder
     {
         Sync();
         _synced = false;
+        _clock.Start();
         _scene.UpdateWorld();
+        _clock.Mark(FrameStage.Scene);
         var view = camera.View;
         var projection = camera.ReversedProjection(aspect);
         var viewProj = view * projection;
@@ -191,7 +196,9 @@ internal sealed partial class FrameBuilder
         joints.Clear(); weights.Clear(); instances.Clear(); draws.Clear();
         // Directional lights go to the globals; point and spot lights are clustered (and budgeted for shadows).
         _lights.Gather();
+        _clock.Mark(FrameStage.Lights);
         var items = _collector.Collect(view, joints, out var sceneBounds, camera.Position);
+        _clock.Mark(FrameStage.Collect);
         _cascades.MaxCount = Quality?.MaxShadowCascades ?? CascadeShadows.MaxCascades;
         (_cascades.UpdateInterval, _cascades.LightStep) = (Quality?.ShadowCascadeInterval ?? 1, Quality?.ShadowLightStep ?? 0);
         var shadow = _cascades.Prepare(lighting, _lights.Directional, _lights.Local.Count, sceneBounds, camera, aspect);
@@ -200,15 +207,18 @@ internal sealed partial class FrameBuilder
         var budget = LocalShadowBudget.Of(lighting, Quality);
         var spotShadows = _spotShadows.Prepare(budget, _lights.Local, cameraFrustum, camera.Position);
         var pointShadows = _pointShadows.Prepare(budget, _lights.Local, cameraFrustum, camera.Position);
+        _clock.Mark(FrameStage.Shadows);
         _slots.WriteItems(items, weights, _resources);
         // GPU-culled sets: their object entries, the records to upload this frame and the argument numbering.
         _gpu.Prepare(_scene, _slots, camera.Position, full, _scene.Source.Weather.Wind.Speed);
+        _clock.Mark(FrameStage.Objects);
 
         // Opaque: cull, then batch equal draws into instanced draws. Blended: one draw per item, farthest first.
         _batcher.AddOpaqueBatches(items, cameraFrustum, camera.Position, instances, draws);
         _gpu.AddMainDraws(draws);
         var opaqueDraws = draws.Count / DrawWords;
         var transmissive = _batcher.AddBlended(items, cameraFrustum, instances, draws);
+        _clock.Mark(FrameStage.Culling);
         // Shadow passes: one per cascade, one per spot light, then six per point light (with their tint layers).
         var shadows = _shadowPasses;
         shadows.CascadeInterval = _cascades.UpdateInterval;
@@ -220,7 +230,9 @@ internal sealed partial class FrameBuilder
             _scene.Source.GroundCoverCenter ?? camera.Position);
         shadows.Cache.GpuCasters(_gpu.CastersChanged);
         shadows.Build(items, lighting, budget, shadow, spotShadows, pointShadows, instances);
+        _clock.Mark(FrameStage.Shadows);
         var local = _lights.Prepare(view, projection, camera, pointShadows, spotShadows, full, LightsPerPixel(lighting, Quality));
+        _clock.Mark(FrameStage.Lights);
         var water = _water.Collect(cameraFrustum);
         var reflection = _water.PrepareReflection(water, view, projection, camera.Position, items, instances);
         // The culling pass's regions follow the instance list built in C#, now complete.
@@ -337,6 +349,8 @@ internal sealed partial class FrameBuilder
         offset = tint.Write(words, offset);
         offset = _graph.Write(words, offset);
         _gpu.Write(words, offset);
+        _clock.Mark(FrameStage.Packet);
+        _clock.Finish();
         return new ArraySegment<byte>(_packet, 0, words.Length * sizeof(float));
     }
 }
