@@ -39,8 +39,9 @@ internal sealed partial class RenderScale
     {
         // Missed refreshes are the slowest frames, which the trimmed mean drops: count them, each up to twice the usual time.
         _paced = _window.Capped(UpSettle, 2 * Math.Max(target, _average));
-        // Whole refresh intervals make a short window noisy: only frames far over the target decide before it is full.
-        if (_frames < Warmup + UpSettle && !(_before <= 0 && _average > target * Down)) return false;
+        // Whole refresh intervals make a short window noisy: only frames far over the target decide before it is full,
+        // and only when the GPU may be the cause: a busy processor right after a change must not lower the scale again.
+        if (_frames < Warmup + UpSettle && (_before > 0 || _average <= target * Down || GpuHasRoom(target))) return false;
         if (_frames >= Warmup + UpSettle && GpuHasRoom(target)) _paced = Math.Min(_paced, target);
         if (_probing)
         {

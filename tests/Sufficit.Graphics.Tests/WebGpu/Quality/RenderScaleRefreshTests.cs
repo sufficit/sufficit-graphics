@@ -84,6 +84,19 @@ public class RenderScaleRefreshTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ABusyProcessorRightAfterAChangeKeepsTheScale(int seed)
+    {
+        // The first burst starts with the measurements empty, as after every change of the scale.
+        var (scale, model) = Device(.5, 5, 4, seed);
+        (model.BurstFrames, model.GpuReading) = (45, 1);
+        model.Frames(18000);
+        Assert.Equal((1f, 0), (scale.Scale, model.Changes));
+    }
+
+    [Theory]
     [InlineData(1, 1)]
     [InlineData(.6, 1)]
     [InlineData(1, 2)]

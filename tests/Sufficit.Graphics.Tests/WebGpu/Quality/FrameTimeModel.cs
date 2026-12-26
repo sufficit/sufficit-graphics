@@ -32,6 +32,8 @@ internal sealed class FrameTimeModel(RenderScale scale, double fixedMs, double s
     /// <summary>The chance that a frame waits <see cref="HitchMs"/> for the processor, whatever the GPU costs.</summary>
     internal double HitchChance { get; set; }
     internal double HitchMs { get; set; } = 30;
+    /// <summary>How many frames in a row wait <see cref="HitchMs"/> for the processor, every 600 frames (0: none).</summary>
+    internal int BurstFrames { get; set; }
     /// <summary>The share of the real GPU cost its timestamps show, three frames late (0: no GPU timing).</summary>
     internal double GpuReading { get; set; }
     internal int Missed { get; private set; }
@@ -60,6 +62,7 @@ internal sealed class FrameTimeModel(RenderScale scale, double fixedMs, double s
                 _readings[Frame % 3] = ms * GpuReading;
             }
             if (HitchChance > 0 && _random.NextDouble() < HitchChance) ms = Math.Max(ms, HitchMs);
+            if (Frame % 600 < BurstFrames) ms = Math.Max(ms, HitchMs);
             if (VsyncMs > 0)
             {
                 var whole = Math.Floor(ms / VsyncMs);
