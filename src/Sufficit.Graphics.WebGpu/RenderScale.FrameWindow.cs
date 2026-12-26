@@ -15,6 +15,8 @@ internal sealed partial class RenderScale
         private readonly double[] _ring = new double[size], _sorted = new double[size];
         private int _count, _next;
 
+        internal int Count => _count;
+
         internal void Clear() => (_count, _next) = (0, 0);
 
         /// <summary>Adds a frame time.</summary>

@@ -55,6 +55,47 @@ public class RenderScaleRefreshTests
         Assert.Equal((1f, 0), (scale.Scale, model.Changes));
     }
 
+    // The mean scale and the missed refreshes of five minutes, after the scale settled.
+    private static (double Scale, int Missed) Run(double sceneMs, double outputMs, double hitches, double reading, int seed)
+    {
+        var (scale, model) = Device(.5, sceneMs, outputMs, seed);
+        (model.HitchChance, model.GpuReading) = (hitches, reading);
+        model.Frames(1200);
+        var (sum, missed) = (0.0, model.Missed);
+        for (var i = 0; i < 18000; i++)
+        {
+            model.Frames(1);
+            sum += scale.Scale;
+        }
+        return (sum / 18000, model.Missed - missed);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void ProcessorHitchesKeepTheScaleWhenTheGpuHasRoom(int seed)
+    {
+        // 9.5 ms of GPU time at the full canvas; one frame in seventeen waits for the processor.
+        var pace = Run(5, 4, .06, 0, seed);
+        var gated = Run(5, 4, .06, 1, seed);
+        Assert.True(pace.Scale < .8, $"without GPU timing {pace.Scale}");
+        Assert.True(gated.Scale > .97, $"with GPU timing {gated.Scale}");
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(.6, 1)]
+    [InlineData(1, 2)]
+    [InlineData(.6, 2)]
+    public void ABusyGpuStillStepsDown(double reading, int seed)
+    {
+        // Timestamps that show only part of the cost must not hide a GPU at its limit.
+        var pace = Run(7.3, 14.8, 0, 0, seed);
+        var gated = Run(7.3, 14.8, 0, reading, seed);
+        Assert.True(gated.Missed <= pace.Missed + 90, $"missed {gated.Missed} against {pace.Missed}");
+    }
+
     [Fact]
     public void AllocatesNothing()
     {
@@ -62,6 +103,7 @@ public class RenderScaleRefreshTests
         for (var run = 0; run < 3; run++)
         {
             var (_, model) = Device(.5, 7.3, 14.8, 1);
+            model.GpuReading = 1;
             model.Frames(300);
             var before = GC.GetAllocatedBytesForCurrentThread();
             model.Frames(4000);

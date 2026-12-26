@@ -29,6 +29,13 @@ internal sealed class FrameTimeModel(RenderScale scale, double fixedMs, double s
     /// intervals whose mean is the cost, as a GPU-bound browser presents (a 25 ms frame alternates 16.7 and 33.3 ms).
     /// </summary>
     internal double VsyncMs { get; set; }
+    /// <summary>The chance that a frame waits <see cref="HitchMs"/> for the processor, whatever the GPU costs.</summary>
+    internal double HitchChance { get; set; }
+    internal double HitchMs { get; set; } = 30;
+    /// <summary>The share of the real GPU cost its timestamps show, three frames late (0: no GPU timing).</summary>
+    internal double GpuReading { get; set; }
+    internal int Missed { get; private set; }
+    private readonly double[] _readings = new double[3];
     internal double SceneMs { get => sceneMs; set => sceneMs = value; }
     internal double FixedMs { get => fixedMs; set => fixedMs = value; }
     internal float Applied { get; private set; } = 1;
@@ -47,11 +54,18 @@ internal sealed class FrameTimeModel(RenderScale scale, double fixedMs, double s
             var s = scale.Scale;
             var ms = Cost(s, Applied) * (1 + Noise * (2 * _random.NextDouble() - 1)) + ExtraMs;
             if (++_sinceResize == StallFrame) ms += StallMs;
+            if (GpuReading > 0)
+            {
+                scale.MeasureGpu(_readings[Frame % 3]);
+                _readings[Frame % 3] = ms * GpuReading;
+            }
+            if (HitchChance > 0 && _random.NextDouble() < HitchChance) ms = Math.Max(ms, HitchMs);
             if (VsyncMs > 0)
             {
                 var whole = Math.Floor(ms / VsyncMs);
                 ms = (whole + (_random.NextDouble() < ms / VsyncMs - whole ? 1 : 0)) * VsyncMs;
             }
+            if (VsyncMs > 0 && ms > VsyncMs * 1.5) Missed++;
             var size = scale.Next(ms / 1000, (int)MathF.Round(800 * Applied), (int)MathF.Round(1200 * Applied), Applied);
             Frame++;
             if (size != _size || s != scale.Scale)

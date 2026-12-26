@@ -18,6 +18,8 @@ public sealed class DynamicResolution
     /// false). Frames then never arrive faster than the target, so the time between them shows no headroom: a step down
     /// happens when the mean is 6% over the target, and a larger scale is tried when refreshes are held, and kept only if
     /// they still are. Failed tries come back after a growing wait, from 8 seconds up to 2 minutes.
+    /// With <see cref="WebGpuViewOptions.GpuTiming"/> in a WebAssembly host, refreshes missed while the GPU has room to
+    /// spare (a busy processor, a garbage collection) do not lower the scale.
     /// </summary>
     public bool HoldRefresh { get; set; }
     /// <summary>

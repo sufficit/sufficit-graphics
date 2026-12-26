@@ -190,6 +190,7 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     {
         (_level, _frames, _average, _held) = (level, 0, -1, 0);
         _window.Clear();
+        _gpu.Clear();
     }
 
     // A new canvas size: measure again, and judge no pending step down by frames of another size.
@@ -197,5 +198,6 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
     {
         (_frames, _average, _before) = (0, -1, -1);
         _window.Clear();
+        _gpu.Clear();
     }
 }

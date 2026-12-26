@@ -234,6 +234,8 @@ class Executor {
       }
       timing.buffer.unmap();
       this.lastTiming = raw;
+      // Handed to C# once, with the next frame (dynamic resolution).
+      this.freshGpuMs = raw.reduce((sum, value, i) => i % 2 ? sum + value : sum, 0) / 1e6;
     }).catch(() => {}).finally(() => { timing.busy = false; });
   }
 
@@ -376,7 +378,9 @@ class Executor {
         };
         // On WebAssembly a frame is two direct calls and the packet is read in place, without a copy. C# answers -1 when
         // it has to await something first (an asynchronous frame callback, an upload): that frame takes the slow path.
-        const size = this.frames ? this.frames.Frame(this.options.renderer, dt, this.canvas.width, this.canvas.height, full, this.canvasScale ?? 1) : -1;
+        const gpuMs = this.freshGpuMs ?? 0;
+        this.freshGpuMs = 0;
+        const size = this.frames ? this.frames.Frame(this.options.renderer, dt, this.canvas.width, this.canvas.height, full, this.canvasScale ?? 1, gpuMs) : -1;
         let received;
         if (size >= 0) {
           received = performance.now();

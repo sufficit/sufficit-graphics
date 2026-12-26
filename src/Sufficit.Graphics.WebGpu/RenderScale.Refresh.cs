@@ -10,6 +10,29 @@ internal sealed partial class RenderScale
     internal const double ProbeAgainMs = 2000, ProbeMs = 8000, MaxProbeMs = 120000, ProvenMs = 60000;
     private double _paced, _probeWait, _probeBack = ProbeMs, _sinceProbe = ProvenMs;
     private bool _probing;
+    // The share of the target the measured GPU time may take, at the scale judged, for a missed refresh to be blamed on
+    // something else. Low enough to stay safe on a GPU whose timestamps show only 60% of its real cost.
+    private const double GpuRoom = .7;
+    private const int GpuSettle = 20, GpuLeast = 10;
+    private readonly FrameWindow _gpu = new(GpuSettle);
+
+    /// <summary>
+    /// Feeds the GPU time of an earlier frame in milliseconds (0: none arrived). Results come a few frames late, so those
+    /// that may belong to the size before the last change are dropped.
+    /// </summary>
+    internal void MeasureGpu(double ms)
+    {
+        if (settings is { HoldRefresh: true } && ms > 0 && _frames >= Warmup + GpuTimings.Ring) _gpu.Add(ms);
+    }
+
+    // Whether the GPU has room to spare, so slow frames come from the processor or the browser and a smaller scale would
+    // not help. Between changes the next larger scale must fit too. Without measurements: false, the pace alone decides.
+    private bool GpuHasRoom(double target)
+    {
+        if (_gpu.Count < GpuLeast) return false;
+        var ratio = _level > 0 && _before <= 0 && !_probing ? ScaleOf(_level - 1) / ScaleOf(_level) : 1;
+        return _gpu.Mean(GpuSettle) * ratio * ratio < target * GpuRoom;
+    }
 
     // Reads the pace of the last frames and handles tries of a larger scale. Returns whether the common rules may decide.
     private bool Refresh(double target)
@@ -18,6 +41,7 @@ internal sealed partial class RenderScale
         _paced = _window.Capped(UpSettle, 2 * Math.Max(target, _average));
         // Whole refresh intervals make a short window noisy: only frames far over the target decide before it is full.
         if (_frames < Warmup + UpSettle && !(_before <= 0 && _average > target * Down)) return false;
+        if (_frames >= Warmup + UpSettle && GpuHasRoom(target)) _paced = Math.Min(_paced, target);
         if (_probing)
         {
             _probing = false;

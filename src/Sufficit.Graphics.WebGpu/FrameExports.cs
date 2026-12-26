@@ -13,11 +13,12 @@ internal static partial class FrameExports
 {
     /// <summary>
     /// Advances the application and builds the frame. Returns the packet size in bytes, or -1 to take the asynchronous path.
-    /// <paramref name="canvasScale"/> is the scale of the canvas backing store against its full pixel ratio (header word 45).
+    /// <paramref name="canvasScale"/> is the scale of the canvas backing store against its full pixel ratio (header word 45);
+    /// <paramref name="gpuMs"/> is the GPU time of an earlier frame not reported before (0: none).
     /// </summary>
     [JSExport]
-    internal static int Frame(int renderer, double seconds, int width, int height, bool full, double canvasScale) =>
-        WebGpuRenderer.Find(renderer)?.TryFrame(seconds, width, height, full, canvasScale) ?? 0;
+    internal static int Frame(int renderer, double seconds, int width, int height, bool full, double canvasScale, double gpuMs) =>
+        WebGpuRenderer.Find(renderer)?.TryFrame(seconds, width, height, full, canvasScale, gpuMs) ?? 0;
 
     /// <summary>The packet built by the last <see cref="Frame"/>, pinned until the executor disposes the view.</summary>
     [JSExport]
