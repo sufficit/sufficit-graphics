@@ -1,0 +1,41 @@
+name: Packet goldens
+
+# Temporary: regenerates the packet goldens on the CI machine. Never merged into main.
+on:
+  push:
+    branches: [ ci/packet-golden-order ]
+
+permissions:
+  contents: read
+
+jobs:
+  regenerate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOLDEN: tests/Sufficit.Graphics.Tests/fixtures/packet-golden.txt
+      BUILDER: src/Sufficit.Graphics.WebGpu/DrawBatcher.cs
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: In the former draw order every frame matches the recorded goldens
+        run: |
+          sed -i 's/start, count) in _order)/start, count) in _order.OrderBy(o => o.Start))/' $BUILDER
+          ! git diff --quiet -- $BUILDER
+          dotnet test tests/Sufficit.Graphics.Tests -c Release --filter "FullyQualifiedName~PacketGoldenTests" --logger "console;verbosity=detailed" | tee /tmp/proof.txt
+          grep -q "69 frames in .* scenarios match" /tmp/proof.txt
+          git checkout -- $BUILDER
+      - name: Regenerate with the draws ordered by distance
+        run: |
+          SUFFICIT_GRAPHICS_UPDATE_PACKET_GOLDEN=1 dotnet test tests/Sufficit.Graphics.Tests -c Release --filter "FullyQualifiedName~PacketGoldenTests"
+          test "$(git show HEAD:$GOLDEN | grep '^# maths')" = "$(grep '^# maths' $GOLDEN)"
+          git diff --stat
+      - name: The regenerated goldens pass
+        run: dotnet test tests/Sufficit.Graphics.Tests -c Release --no-build --filter "FullyQualifiedName~PacketGoldenTests"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packet-golden
+          path: ${{ env.GOLDEN }}
+          retention-days: 3
