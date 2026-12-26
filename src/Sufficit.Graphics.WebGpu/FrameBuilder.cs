@@ -299,7 +299,7 @@ internal sealed partial class FrameBuilder
         LastDraws = draws.Count / DrawWords + shadowDraws.Count / ShadowDrawWords + reflection.Draws.Count / DrawWords + water.Count + tint.Draws;
         var shadowsDrawn = shadows.CascadesDrawn;
         _globals.Write(words.Slice(HeaderWords, GlobalWords), viewProj, camera.Position, lighting, shadow, shadowsDrawn, pointShadows, spotShadows, occlusion, budget, FogScale,
-            lighting.FocusDistance > 0 ? lighting.FocusDistance : camera.Radius);
+            lighting.DepthOfField <= 0 ? 0 : lighting.FocusDistance > 0 ? lighting.FocusDistance : camera.Radius);
         var offset = HeaderWords + GlobalWords;
         if (reflection.Enabled)
         {

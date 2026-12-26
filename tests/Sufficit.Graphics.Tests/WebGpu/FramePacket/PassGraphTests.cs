@@ -102,7 +102,7 @@ public class PassGraphTests
     }
 
     [Theory]
-    [InlineData(0f, 0f, false, 0f, 9f)]
+    [InlineData(0f, 0f, false, 0f, 0f)]
     [InlineData(.5f, 0f, true, .5f, 9f)]
     [InlineData(3f, 4f, true, 1f, 4f)]
     public void DepthOfFieldIsAPartOfTheOutputPassOnlyWhenAsked(float strength, float focus, bool added, float written, float distance)

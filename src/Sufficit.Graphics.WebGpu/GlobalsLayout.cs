@@ -31,7 +31,7 @@ internal static class GlobalsLayout
         ("windParams", "vec4f", Vec4, "x gustiness, y gust frequency (Hz)"),
         ("weather", "vec4f", Vec4, "x rain 0..1, y wetness 0..1"),
         ("fog", "vec4f", Vec4, "rgb fog colour, w density at y = 0"),
-        ("fogParams", "vec4f", Vec4, "x anisotropy, y height falloff (m), z resolution divisor of the fog pass (0: the output pass integrates the fog), w view depth in focus (m)"),
+        ("fogParams", "vec4f", Vec4, "x anisotropy, y height falloff (m), z resolution divisor of the fog pass (0: the output pass integrates the fog), w view depth in focus (m; 0 without depth of field)"),
         ("clipPlane", "vec4f", Vec4, "reflection pass: keep dot(n, p) + d >= 0 (zero vector disables)"),
         ("cascades", $"array<mat4x4f, {FrameBuilder.MaxCascades}>", Mat4 * FrameBuilder.MaxCascades, "light projection per shadow cascade"),
         ("cascadeInfo", $"array<vec4f, {FrameBuilder.MaxCascades}>", Vec4 * FrameBuilder.MaxCascades,
