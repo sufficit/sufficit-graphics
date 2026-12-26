@@ -23,6 +23,9 @@
   </ItemGroup>
   <Target Name="FetchBasisTranscoder" BeforeTargets="CollectPackageReferences;Restore" Inputs="$(MSBuildProjectFile)" Outputs="@(BasisFile->'$(BasisDirectory)%(Identity)')">
     <DownloadFile SourceUrl="https://raw.githubusercontent.com/BinomialLLC/basis_universal/$(BasisCommit)/webgl/transcoder/build/%(BasisFile.Identity)"
+                  DestinationFolder="$(BasisDirectory)" Retries="3" ContinueOnError="true" />
+    <!-- The mirror serves the same pinned commit when the first host refuses; the hash below decides for both. -->
+    <DownloadFile Condition="!Exists('$(BasisDirectory)%(BasisFile.Identity)')" SourceUrl="https://cdn.jsdelivr.net/gh/BinomialLLC/basis_universal@$(BasisCommit)/webgl/transcoder/build/%(BasisFile.Identity)"
                   DestinationFolder="$(BasisDirectory)" Retries="3" />
     <VerifyFileHash File="$(BasisDirectory)%(BasisFile.Identity)" Hash="%(BasisFile.Sha256)" Algorithm="SHA256" />
   </Target>

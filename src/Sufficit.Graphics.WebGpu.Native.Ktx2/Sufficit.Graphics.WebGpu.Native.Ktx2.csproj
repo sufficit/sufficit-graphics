@@ -19,6 +19,9 @@
   </PropertyGroup>
   <Target Name="FetchBasisTranscoder" BeforeTargets="CollectPackageReferences;Restore;PrepareForBuild" Inputs="$(MSBuildProjectFile)" Outputs="$(BasisWasm)">
     <DownloadFile SourceUrl="https://raw.githubusercontent.com/BinomialLLC/basis_universal/$(BasisCommit)/python/basisu_py/wasm/basisu_transcoder_module_st.wasm"
+                  DestinationFolder="$(MSBuildProjectDirectory)/basis/" Retries="3" ContinueOnError="true" />
+    <!-- The mirror serves the same pinned commit when the first host refuses; the hash below decides for both. -->
+    <DownloadFile Condition="!Exists('$(BasisWasm)')" SourceUrl="https://cdn.jsdelivr.net/gh/BinomialLLC/basis_universal@$(BasisCommit)/python/basisu_py/wasm/basisu_transcoder_module_st.wasm"
                   DestinationFolder="$(MSBuildProjectDirectory)/basis/" Retries="3" />
     <VerifyFileHash File="$(BasisWasm)" Hash="$(BasisSha256)" Algorithm="SHA256" />
   </Target>
