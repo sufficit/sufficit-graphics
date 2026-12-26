@@ -205,7 +205,7 @@ internal sealed partial class FrameBuilder
         _gpu.Prepare(_scene, _slots, camera.Position, full, _scene.Source.Weather.Wind.Speed);
 
         // Opaque: cull, then batch equal draws into instanced draws. Blended: one draw per item, farthest first.
-        _batcher.AddOpaqueBatches(items, cameraFrustum, instances, draws);
+        _batcher.AddOpaqueBatches(items, cameraFrustum, camera.Position, instances, draws);
         _gpu.AddMainDraws(draws);
         var opaqueDraws = draws.Count / DrawWords;
         var transmissive = _batcher.AddBlended(items, cameraFrustum, instances, draws);

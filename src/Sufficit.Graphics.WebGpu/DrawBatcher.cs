@@ -1,4 +1,5 @@
 using System.Numerics;
+using Sufficit.Graphics.Geometry;
 using static Sufficit.Graphics.WebGpu.PacketWords;
 
 namespace Sufficit.Graphics.WebGpu;
@@ -6,13 +7,14 @@ namespace Sufficit.Graphics.WebGpu;
 /// <summary>
 /// Culling and batching: filters posed items by a frustum and turns runs of equal draws into instanced draws (opaque by
 /// pipeline, material and mesh; shadow casters by masked material and mesh), and sorts blended items back to front. The
-/// item lists arrive in batch order (<see cref="PartTable"/>), so filtering keeps the runs together and nothing is sorted
-/// per frame except the blended items.
+/// item lists arrive in batch order (<see cref="PartTable"/>), so filtering keeps the runs together and no item is
+/// sorted per frame except the blended ones; opaque draws are ordered as whole runs.
 /// </summary>
 internal sealed class DrawBatcher(PartTable table)
 {
     private readonly List<DrawItem> _sorted = [];
     private readonly List<(int Start, int Count)> _runs = [];
+    private readonly List<(float Group, int Pipeline, float Reach, int Start, int Count)> _order = [];
 
     /// <summary>
     /// Instances drawn by the opaque and blended draws of the frame, counted from the draw list (indirect draws of GPU-culled
@@ -28,19 +30,45 @@ internal sealed class DrawBatcher(PartTable table)
 
     /// <summary>
     /// Emits one instanced draw per run of equal (pipeline, material, mesh) among the opaque items inside the frustum.
+    /// Pipelines stay grouped; the groups, and the draws of each group, go from the nearest to the farthest, so the depth
+    /// test rejects hidden pixels before they are shaded.
     /// </summary>
-    internal void AddOpaqueBatches(List<DrawItem> items, Frustum frustum, List<uint> instances, List<uint> draws)
+    internal void AddOpaqueBatches(List<DrawItem> items, Frustum frustum, Vector3 eye, List<uint> instances, List<uint> draws)
     {
         var opaque = _sorted;
         opaque.Clear();
+        _order.Clear();
         foreach (var item in items) if (!item.Blend && frustum.Intersects(item.Bounds)) opaque.Add(item);
         foreach (var (start, count) in Runs(opaque, static (a, b) => a.Pipeline == b.Pipeline && a.Material == b.Material && a.Mesh == b.Mesh))
+        {
+            var reach = float.PositiveInfinity;
+            for (var i = start; i < start + count; i++) reach = Math.Min(reach, Reach(opaque[i].Bounds, eye));
+            _order.Add((reach, opaque[start].Pipeline, reach, start, count));
+        }
+        // The runs of one pipeline are consecutive: each takes the reach of the nearest one as its group.
+        for (var i = 0; i < _order.Count;)
+        {
+            var (end, nearest) = (i, float.PositiveInfinity);
+            for (; end < _order.Count && _order[end].Pipeline == _order[i].Pipeline; end++) nearest = Math.Min(nearest, _order[end].Reach);
+            for (; i < end; i++) _order[i] = _order[i] with { Group = nearest };
+        }
+        // Start breaks the ties, so the packet stays deterministic.
+        _order.Sort(static (a, b) => a.Group != b.Group ? a.Group.CompareTo(b.Group)
+            : a.Pipeline != b.Pipeline ? a.Pipeline - b.Pipeline
+            : a.Reach != b.Reach ? a.Reach.CompareTo(b.Reach) : a.Start - b.Start);
+        foreach (var (_, _, _, start, count) in _order)
         {
             var key = opaque[start];
             var first = AddInstances(opaque, start, count, instances);
             AddDraw(draws, (uint)key.Pipeline, (uint)key.Mesh, (uint)key.Material, first, (uint)count);
         }
     }
+
+    /// <summary>
+    /// Distance from the eye to the far side of the bounding sphere: a sky dome or a ground around the eye covers little of
+    /// what stands inside it, so it comes after.
+    /// </summary>
+    private static float Reach(BoundingBox bounds, Vector3 eye) => Vector3.Distance(bounds.Center, eye) + bounds.Size.Length() * .5f;
 
     /// <summary>
     /// Emits one draw per blended item inside the frustum, farthest first (view space looks down -Z); equal depths keep

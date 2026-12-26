@@ -57,7 +57,7 @@ internal sealed class WaterPasses(Scene source, GpuResources resources, ObjectSl
         above.Clear();
         foreach (var item in items)
             if (item.Bounds.Max.Y > level - .05f) above.Add(item);
-        batcher.AddOpaqueBatches(above, Frustum.FromMatrix(viewProj), instances, draws);
+        batcher.AddOpaqueBatches(above, Frustum.FromMatrix(viewProj), Vector3.Transform(eye, reflect), instances, draws);
         return new MirrorPass(true, viewProj, Vector3.Transform(eye, reflect), level, draws);
     }
 }
