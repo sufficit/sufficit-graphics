@@ -20,6 +20,8 @@ internal sealed class FrameScene
     // Inverse world per node, recomputed only when the world matrix changed since the last frame.
     private Matrix4x4[] _inverseArray = [];
     private Matrix4x4[] _inverseOf = [];
+    // The transform each world matrix was composed from: a node that kept it, under a parent that did not move, keeps its matrix.
+    private (Vector3 Translation, Quaternion Rotation, Vector3 Scale)[] _composedFrom = [];
 
     /// <param name="scene">Scene as drawn (may add helper nodes such as the ground).</param>
     /// <param name="source">Scene that owns weather and water.</param>
@@ -97,15 +99,25 @@ internal sealed class FrameScene
     internal void UpdateWorld()
     {
         var (order, parents, worlds, moved, visible) = (Order, Parent, WorldArray, MovedArray, VisibleArray);
+        var composed = _composedFrom;
         for (var i = 0; i < order.Length; i++)
         {
-            var local = Compose(order[i]);
+            var node = order[i];
             var parent = parents[i];
+            // Hidden nodes hide their descendants: parents come first in the flattened order.
+            visible[i] = node.Visible && (parent < 0 || visible[parent]);
+            ref var from = ref composed[i];
+            var (translation, rotation, scale) = (node.Translation, node.Rotation, node.Scale);
+            if ((parent < 0 || !moved[parent]) && from.Translation == translation && from.Rotation == rotation && from.Scale == scale)
+            {
+                moved[i] = false;
+                continue;
+            }
+            from = (translation, rotation, scale);
+            var local = Compose(node);
             var world = parent < 0 ? local : local * worlds[parent];
             moved[i] = !world.Equals(worlds[i]);
             worlds[i] = world;
-            // Hidden nodes hide their descendants: parents come first in the flattened order.
-            visible[i] = order[i].Visible && (parent < 0 || visible[parent]);
         }
     }
 
@@ -154,6 +166,9 @@ internal sealed class FrameScene
         MovedArray = new bool[Order.Length];
         _inverseArray = new Matrix4x4[Order.Length];
         _inverseOf = new Matrix4x4[Order.Length];
+        _composedFrom = new (Vector3, Quaternion, Vector3)[Order.Length];
+        // NaN never equals anything, so every node composes its matrix on the first frame.
+        Array.Fill(_composedFrom, (new Vector3(float.NaN), default, default));
         // NaN never equals anything, so every node computes its inverse on the first frame.
         Array.Fill(_inverseOf, new Matrix4x4(float.NaN, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
     }

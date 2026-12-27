@@ -90,7 +90,18 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
                     continue;
                 }
             }
-            else part.Moved = moved;
+            else
+            {
+                part.Moved = moved;
+                // A still node without a skin keeps its matrices and bounds: only the depth follows the camera.
+                if (!moved && part.Posed && node.Skin is null)
+                {
+                    if (part.Casts) casterBounds = casterBounds.Include(part.Bounds);
+                    (part.Depth, part.Wind) = (Vector3.Transform(part.Model.Translation, view).Z, default);
+                    items.Add(part);
+                    continue;
+                }
+            }
             var model = worldArray[nodeIndex];
             var inverse = scene.InverseAt(nodeIndex);
             var nodeInverse = inverse;
@@ -99,8 +110,8 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
                 model = part.InstanceMatrix * model;
                 if (part.Fade < 1) model = Shrink(model, part.Fade);
                 inverse = inverse * part.InstanceInverse;
-                part.Posed = true;
             }
+            part.Posed = true;
             var skinned = node.Skin is { Joints.Count: > 0 };
             var jointOffset = 0u;
             var bounds = default(BoundingBox);

@@ -66,6 +66,35 @@ public class WebGpuPartTableTests
     }
 
     [Fact]
+    public void KeptPosesMatchAFrameBuiltFromScratch()
+    {
+        var (scene, parent, child, _) = Plant();
+        var tip = child.AddChild(new Node("tip") { Translation = new(0, 1, 0), Mesh = MeshBuilder.ToMesh("tip", MeshBuilder.Box(new(.1f, .5f, .1f))) });
+        var builder = new FrameBuilder(scene, new GpuResources(scene));
+        Frame(builder);
+        Frame(builder);                                        // every pose is now a kept one
+        Action[] edits =
+        [
+            () => { },
+            () => parent.Translation += Vector3.UnitX,         // carries two levels of children
+            () => child.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, .5f),
+            () => tip.Scale = new(2, 1, 1),
+            () => child.Visible = false,
+            () => parent.Translation += Vector3.UnitZ,         // moves while the children are hidden
+            () => child.Visible = true,
+        ];
+        for (var step = 0; step < edits.Length; step++)
+        {
+            edits[step]();
+            var kept = new PacketReader(builder.Build(Camera, 1, new SceneLighting(), full: true));
+            var fresh = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(Camera, 1, new SceneLighting(), full: true));
+            Assert.Equal(fresh.Updated.Keys.Order(), kept.Updated.Keys.Order());
+            foreach (var slot in fresh.Updated.Keys)
+                Assert.True(fresh.Entry(slot).SequenceEqual(kept.Entry(slot)), $"step {step}, slot {slot}");
+        }
+    }
+
+    [Fact]
     public void BatchesNeedNoSortingAndStayDeterministic()
     {
         var scene = TestScenes.Forest(50);
