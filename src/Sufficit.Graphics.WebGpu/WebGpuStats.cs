@@ -37,8 +37,14 @@ namespace Sufficit.Graphics.WebGpu;
 /// <paramref name="Instances"/>, which counts what C# culled.
 /// </param>
 /// <param name="Build">C# time of the packet build by stage (part of <paramref name="CSharpMs"/>).</param>
+/// <param name="FrameMs">
+/// C# time of a synchronous frame measured inside .NET (application callback, sky, sync and packet build), smoothed. What
+/// <paramref name="CSharpMs"/> has beyond it is the call from JavaScript and the frames that took the asynchronous path.
+/// </param>
+/// <param name="AsyncFrames">Frames since the renderer was created that had to wait for something (an upload, an asynchronous callback).</param>
 public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
     int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null, double? GpuMs = null, IReadOnlyList<PassTiming>? Passes = null,
     RenderQuality? Quality = null, float RenderScale = 1, double PixelRatio = 0, float CanvasScale = 1,
     ShadowPassCounts ShadowPasses = default, int SkyEnvironments = 0, double SkyGenerationMs = 0,
-    long GpuCulledInstances = 0, double SkyFrameMs = 0, FrameBuildTimings Build = default);
+    long GpuCulledInstances = 0, double SkyFrameMs = 0, FrameBuildTimings Build = default,
+    double FrameMs = 0, long AsyncFrames = 0);

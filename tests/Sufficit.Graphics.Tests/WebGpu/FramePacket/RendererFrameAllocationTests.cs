@@ -42,6 +42,23 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public async Task StatsTellTheSynchronousFrameTimeAndTheFramesThatWaited()
+    {
+        var wait = false;
+        var renderer = WebGpuRenderer.Create(new FakeExecutorChannel(), onFrame: async _ => { if (wait) await Task.Yield(); });
+        await BytesPerFrame(renderer, GlassDemo.Create());
+        var steady = await renderer.StatsAsync();
+        Assert.True(steady.FrameMs > 0);
+        wait = true;
+        Assert.Equal(-1, renderer.TryFrame(1 / 60.0, 640, 440, false));
+        await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
+        var waited = await renderer.StatsAsync();
+        Assert.Equal(steady.AsyncFrames + 1, waited.AsyncFrames);
+        // A frame that waits is counted, not timed.
+        Assert.Equal(steady.FrameMs, waited.FrameMs);
+    }
+
+    [Fact]
     public async Task TheViewerSessionFrameAllocatesNothingWhileTheStatusLineHolds()
     {
         // The viewer's frame callback on either path (Index.razor and ViewerWorker): demos advance, the status line waits.

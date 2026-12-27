@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Sufficit.Graphics.WebGpu;
 
 public sealed partial class WebGpuRenderer
@@ -7,6 +9,9 @@ public sealed partial class WebGpuRenderer
     private readonly int _id;
     // A frame callback that did not finish synchronously; the asynchronous path awaits it instead of calling it again.
     private Task? _pendingCallback;
+    // WebGpuStats.FrameMs and AsyncFrames.
+    private double _frameMs;
+    private long _asyncFrames;
 
     /// <summary>Packet of the last synchronous frame; valid until the next one is built.</summary>
     internal ArraySegment<byte> LastPacket { get; private set; }
@@ -20,6 +25,15 @@ public sealed partial class WebGpuRenderer
     /// (the frame callback, an environment or new scene resources): the executor then calls the asynchronous path.
     /// </summary>
     internal int TryFrame(double seconds, int width, int height, bool full, double canvasScale = 1, double gpuMs = 0)
+    {
+        var started = Stopwatch.GetTimestamp();
+        var size = BuildSynchronously(seconds, width, height, full, canvasScale, gpuMs);
+        if (size < 0) _asyncFrames++;
+        else if (size > 0) _frameMs = _frameMs * .9 + Stopwatch.GetElapsedTime(started).TotalMilliseconds * .1;
+        return size;
+    }
+
+    private int BuildSynchronously(double seconds, int width, int height, bool full, double canvasScale, double gpuMs)
     {
         Scene?.Weather.Advance(seconds);
         Lighting.AdvanceSky(seconds, exact: false, Quality.SkyQuality);
