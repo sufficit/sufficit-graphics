@@ -83,6 +83,11 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         Assert.True(added.RebuildMs > steady.RebuildMs);
         Assert.Equal(steady.AsyncFrames + 1, added.AsyncFrames);
         Assert.True(added.AsyncWaitMs > steady.AsyncWaitMs);
+        // The stages explain the whole wait, and the new mesh is one of them.
+        var wait = added.Wait;
+        Assert.True(wait.Meshes > steady.Wait.Meshes);
+        Assert.Equal(added.AsyncWaitMs, wait.Start + wait.Callback + wait.Environment + wait.Reload + wait.Textures + wait.Materials
+            + wait.Meshes + wait.Pipelines + wait.Other, 3);
     }
 
     [Theory]

@@ -34,7 +34,7 @@ public sealed partial class WebGpuRenderer
         if (size < 0)
         {
             _asyncFrames++;
-            _asyncStarted = Stopwatch.GetTimestamp();
+            _asyncStarted = _waitMark = Stopwatch.GetTimestamp();
             // This frame already advanced: the asynchronous path must not run the application's callback again.
             _pendingCallback ??= Task.CompletedTask;
         }
@@ -46,7 +46,8 @@ public sealed partial class WebGpuRenderer
     private void EndAsyncWait()
     {
         if (_asyncStarted == 0) return;
-        _asyncWaitMs += Stopwatch.GetElapsedTime(_asyncStarted).TotalMilliseconds;
+        MarkWait(WaitStage.Other);
+        _asyncWaitMs += Stopwatch.GetElapsedTime(_asyncStarted, _waitMark).TotalMilliseconds;
         _asyncStarted = 0;
     }
 

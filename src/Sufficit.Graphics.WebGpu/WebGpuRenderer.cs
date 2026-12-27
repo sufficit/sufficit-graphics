@@ -177,7 +177,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             ShadowPasses = _frame?.ShadowPasses ?? default, SkyEnvironments = Lighting.SkyEnvironments, SkyGenerationMs = Lighting.SkyGenerationMs,
             GpuCulledInstances = _frame?.CulledSets.Instances ?? 0, SkyFrameMs = Lighting.SkyFrameMs,
             Build = _frame?.BuildTimings ?? default, FrameMs = _frameMs, AsyncFrames = _asyncFrames,
-            AsyncWaitMs = _asyncWaitMs, Rebuilds = _frame?.Rebuilds ?? 0, RebuildMs = _frame?.RebuildMs ?? 0 };
+            AsyncWaitMs = _asyncWaitMs, Rebuilds = _frame?.Rebuilds ?? 0, RebuildMs = _frame?.RebuildMs ?? 0,
+            Wait = WaitTimings };
         CheckBudget();
         if (!_options.GpuTiming) return stats;
         // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.

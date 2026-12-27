@@ -48,9 +48,11 @@ namespace Sufficit.Graphics.WebGpu;
 /// </param>
 /// <param name="Rebuilds">Times the draw lists were rebuilt because nodes, meshes or materials changed.</param>
 /// <param name="RebuildMs">Total C# time of those rebuilds, in milliseconds. A frame that waits only for uploads rebuilds before its wait starts.</param>
+/// <param name="Wait">What <paramref name="AsyncWaitMs"/> was spent on, by stage.</param>
 public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
     int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null, double? GpuMs = null, IReadOnlyList<PassTiming>? Passes = null,
     RenderQuality? Quality = null, float RenderScale = 1, double PixelRatio = 0, float CanvasScale = 1,
     ShadowPassCounts ShadowPasses = default, int SkyEnvironments = 0, double SkyGenerationMs = 0,
     long GpuCulledInstances = 0, double SkyFrameMs = 0, FrameBuildTimings Build = default,
-    double FrameMs = 0, long AsyncFrames = 0, double AsyncWaitMs = 0, long Rebuilds = 0, double RebuildMs = 0);
+    double FrameMs = 0, long AsyncFrames = 0, double AsyncWaitMs = 0, long Rebuilds = 0, double RebuildMs = 0,
+    FrameWaitTimings Wait = default);

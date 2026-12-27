@@ -125,6 +125,7 @@ public sealed partial class WebGpuRenderer
         var epoch = _deviceEpoch;
         using var activity = WebGpuTelemetry.Source.StartActivity("graphics.upload");
         long bytes = 0;
+        MarkWait(WaitStage.Other);
         // Textures decode in parallel (image decoders, KTX2 workers); materials need all of them, so wait for the batch.
         var textures = new List<Task>();
         for (var i = _uploaded.Textures; i < resources.Textures.Count; i++)
@@ -154,6 +155,7 @@ public sealed partial class WebGpuRenderer
             if (epoch != _deviceEpoch) return;
         }
         resources.PendingTextureUpdates.Clear();
+        MarkWait(WaitStage.Textures);
         // Edited materials are created again under the same id; new ones follow.
         foreach (var id in resources.ChangedMaterials)
             if (id < _uploaded.Materials)
@@ -171,6 +173,7 @@ public sealed partial class WebGpuRenderer
                 await _executor.CreateMaterialAsync(i, resources.Materials[i].Uniform, resources.Materials[i].Textures, Label(GpuLabels.Material, i, resources));
                 if (epoch != _deviceEpoch) return;
             }
+        MarkWait(WaitStage.Materials);
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
             if (resources.IsMeshReleased(i)) continue;
@@ -188,6 +191,7 @@ public sealed partial class WebGpuRenderer
             await _executor.CreateMorphAsync(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(resources.MorphDeltas)).ToArray());
             if (epoch != _deviceEpoch) return;
         }
+        MarkWait(WaitStage.Meshes);
         for (var i = _uploaded.Pipelines; i < resources.Pipelines.Count; i++)
         {
             var key = resources.Pipelines[i];
@@ -196,6 +200,7 @@ public sealed partial class WebGpuRenderer
                 resources.Geometry == DebugGeometry.Overdraw, (uint)key.Features);
             if (epoch != _deviceEpoch) return;
         }
+        MarkWait(WaitStage.Pipelines);
         // Releases last: materials created above no longer point at the textures being destroyed.
         if (resources.PendingMeshReleases.Count + resources.PendingMaterialReleases.Count + resources.PendingTextureReleases.Count > 0)
         {
