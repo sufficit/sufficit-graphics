@@ -72,7 +72,8 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         var renderer = WebGpuRenderer.Create(executor, onFrame: _ =>
         {
             advanced++;
-            if (edited is not null) edited.RoughnessFactor = .2f + advanced % 2 * .5f;
+            // Neither value is the floor's own .7: the first edit has to change something too.
+            if (edited is not null) edited.RoughnessFactor = .3f + advanced % 2 * .5f;
             return ValueTask.CompletedTask;
         });
         var scene = GlassDemo.Create();
