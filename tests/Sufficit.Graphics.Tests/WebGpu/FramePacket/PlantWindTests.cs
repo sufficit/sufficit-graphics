@@ -58,9 +58,10 @@ public class PlantWindTests
     {
         var scene = new Scene();
         var leaves = new Material { Name = "leaves", WindResponse = .5f };
+        // The rock comes first: the branch added later is then last in scene order, so both builders give it the same slot.
+        var rock = scene.Add(new Node("rock") { Translation = new(4, 0, 0), Mesh = MeshBuilder.ToMesh("rock", MeshBuilder.Box(Vector3.One)) });
         var plant = scene.Add(new Node("plant") { Mesh = MeshBuilder.ToMesh("stem", MeshBuilder.Box(new(.2f, 2, .2f))) });
         var crown = plant.AddChild(new Node("crown") { Translation = new(0, 2, 0), Mesh = MeshBuilder.ToMesh("crown", MeshBuilder.Sphere(1, 12, 6, leaves)) });
-        var rock = scene.Add(new Node("rock") { Translation = new(4, 0, 0), Mesh = MeshBuilder.ToMesh("rock", MeshBuilder.Box(Vector3.One)) });
         var builder = new FrameBuilder(scene, new GpuResources(scene));
         Action[] edits =
         [
