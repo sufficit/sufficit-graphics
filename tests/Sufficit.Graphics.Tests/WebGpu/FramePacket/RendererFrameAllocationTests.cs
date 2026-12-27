@@ -45,12 +45,15 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
     public async Task StatsTellTheSynchronousFrameTimeAndTheFramesThatWaited()
     {
         var wait = false;
-        var renderer = WebGpuRenderer.Create(new FakeExecutorChannel(), onFrame: async _ => { if (wait) await Task.Yield(); });
+        // Held until the test releases it: a yield may finish before the renderer looks at the task.
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var renderer = WebGpuRenderer.Create(new FakeExecutorChannel(), onFrame: async _ => { if (wait) await release.Task; });
         await BytesPerFrame(renderer, GlassDemo.Create());
         var steady = await renderer.StatsAsync();
         Assert.True(steady.FrameMs > 0);
         wait = true;
         Assert.Equal(-1, renderer.TryFrame(1 / 60.0, 640, 440, false));
+        release.SetResult();
         await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
         var waited = await renderer.StatsAsync();
         Assert.Equal(steady.AsyncFrames + 1, waited.AsyncFrames);
