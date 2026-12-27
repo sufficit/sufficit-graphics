@@ -190,7 +190,7 @@ internal sealed partial class FrameBuilder
         _synced = false;
         _clock.Start();
         _scene.UpdateWorld();
-        _clock.Mark(FrameStage.Scene);
+        _clock.Mark(FrameStage.World);
         var view = camera.View;
         var projection = camera.ReversedProjection(aspect);
         var viewProj = view * projection;

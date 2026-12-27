@@ -8,12 +8,13 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed class FrameBuildClock
 {
-    private readonly long[] _ticks = new long[(int)FrameStage.Packet + 1];
-    private readonly double[] _smoothed = new double[(int)FrameStage.Packet + 1];
+    private readonly long[] _ticks = new long[(int)FrameStage.World + 1];
+    private readonly double[] _smoothed = new double[(int)FrameStage.World + 1];
     private long _last;
 
     /// <summary>The smoothed time of each stage.</summary>
-    internal FrameBuildTimings Timings => new(_smoothed[0], _smoothed[1], _smoothed[2], _smoothed[3], _smoothed[4], _smoothed[5], _smoothed[6]);
+    internal FrameBuildTimings Timings => new(_smoothed[0], _smoothed[1], _smoothed[2], _smoothed[3], _smoothed[4], _smoothed[5], _smoothed[6],
+        _smoothed[7]);
 
     /// <summary>Starts measuring; time before it belongs to no stage.</summary>
     internal void Start() => Start(Stopwatch.GetTimestamp());

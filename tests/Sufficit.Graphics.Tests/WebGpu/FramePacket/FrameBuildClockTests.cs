@@ -25,6 +25,19 @@ public class FrameBuildClockTests
     }
 
     [Fact]
+    public void UpdatingTheWorldIsApartFromLookingForSceneChanges()
+    {
+        var clock = new FrameBuildClock();
+        clock.Start(Ms(100));
+        clock.Mark(FrameStage.Scene, Ms(102));
+        clock.Mark(FrameStage.World, Ms(105));
+        clock.Finish();
+        Assert.Equal(.2, clock.Timings.Scene, 2);
+        Assert.Equal(.3, clock.Timings.World, 2);
+        Assert.Equal(.5, clock.Timings.Total, 2);
+    }
+
+    [Fact]
     public void TimeBetweenFramesBelongsToNoStage()
     {
         var clock = new FrameBuildClock();
@@ -46,6 +59,6 @@ public class FrameBuildClockTests
         builder.BuildPacket(new OrbitCamera { Target = new(0, 1, 0), Radius = 25, Beta = 1.2f, Far = 500 }, 1.5f, new SceneLighting { Environment = null });
         var build = builder.BuildTimings;
         Assert.True(build.Total > 0);
-        Assert.All(new[] { build.Scene, build.Collect, build.Objects, build.Culling, build.Shadows, build.Lights, build.Packet }, ms => Assert.True(ms >= 0));
+        Assert.All(new[] { build.Scene, build.Collect, build.Objects, build.Culling, build.Shadows, build.Lights, build.Packet, build.World }, ms => Assert.True(ms >= 0));
     }
 }
