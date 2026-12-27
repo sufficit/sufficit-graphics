@@ -29,6 +29,7 @@ internal static class ExecutorOptionsJson
             json.WriteNumber("minPixelRatio", options.DynamicResolution?.MinPixelRatio ?? 0);
             json.WriteBoolean("gpuTiming", options.GpuTiming);
             json.WriteBoolean("labels", options.Labels);
+            json.WriteBoolean("progressiveTextures", options.ProgressiveTextures);
             // Optional device features C# decided to use (RenderQualityDecision); the executor asks for those the adapter has.
             json.WriteStartArray("features");
             foreach (var feature in RenderQualityDecision.Features(options)) json.WriteStringValue(feature);

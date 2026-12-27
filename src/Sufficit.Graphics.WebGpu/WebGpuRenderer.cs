@@ -77,6 +77,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             // Timestamp queries per pass (requested only when the adapter has them) and the pass table C# owns.
             options.GpuTiming,
             options.Labels,
+            options.ProgressiveTextures,
             // Optional device features C# decided to use (half precision); the executor asks for those the adapter has.
             Features = RenderQualityDecision.Features(options),
             PassKinds = GpuTimings.PassKinds,

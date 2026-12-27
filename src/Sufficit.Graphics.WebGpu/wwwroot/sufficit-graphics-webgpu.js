@@ -128,6 +128,11 @@ class Executor {
       device.queue.writeTexture({ texture: t }, new Uint8Array(rgba), { bytesPerRow: 4 }, [1, 1]); return t.createView(); };
     this.white = solid([255, 255, 255, 255]);
     this.flatNormal = solid([128, 128, 255, 255]);
+    // Bound while an encoded texture decodes (progressiveTextures), by material slot. Base colour has no alpha, so masked
+    // and blended surfaces wait unseen; emissive is black, so nothing glows.
+    const grey = solid([128, 128, 128, 0]);
+    this.standIns = [grey, this.white, this.flatNormal, this.white, solid([0, 0, 0, 255])];
+    this.standInOther = grey;
     this.defaultSampler = device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" });
     this.objectBuffer = null; this.jointBuffer = null; this.weightBuffer = null; this.bindGroup0 = null;
     this.initCulling();
@@ -368,6 +373,8 @@ class Executor {
         // A packet built before clear() refers to resources that no longer exist: drop it.
         const generation = this.generation;
         const started = performance.now();
+        // Cached shadow maps were drawn with the stand-ins: redraw them once the last pending texture is in.
+        if (this.texturesArrived && !this.decoding) { this.texturesArrived = false; this.needFull = true; }
         // Object slots are sent as deltas: after a dropped packet or a new buffer, ask C# for every slot.
         const full = this.needFull === true;
         // Frames per second counts drawn frames, not animation ticks (ticks keep arriving while C# builds a packet).
@@ -443,8 +450,14 @@ class Executor {
   async createTexture(id, data, mime, srgb, wrapS, wrapT, nearest, label, width = 0, height = 0) {
     const sampler = this.device.createSampler({ addressModeU: wrap(wrapS), addressModeV: wrap(wrapT),
       magFilter: nearest ? "nearest" : "linear", minFilter: nearest ? "nearest" : "linear", mipmapFilter: "linear", maxAnisotropy: nearest ? 1 : 8 });
+    const raw = rawTexels(mime);
+    if (!raw && this.options.progressiveTextures) {
+      const entry = this.textures[id] = { view: null, sampler, texture: null, pending: true };
+      this.decoding = (this.decoding ?? 0) + 1;
+      void this.finishTexture(id, entry, data, mime, srgb, label, width, height);
+      return;
+    }
     try {
-      const raw = rawTexels(mime);
       const texture = raw ? this.createRawTexture(data, raw[1], +raw[2], width, height)
         : mime === "image/ktx2" ? await this.createKtx2(data, srgb) : await this.createBitmapTexture(data, mime, srgb, width, height);
       if (label) texture.label = label;
@@ -454,6 +467,28 @@ class Executor {
       console.error(`Sufficit.Graphics: texture ${id} (${mime}) could not be created.`, e);
       this.report("texture", e?.message ?? e, mime, id);
       this.textures[id] = { view: this.white, sampler, texture: null };
+    }
+  }
+
+  // Decodes in the background and rebinds the materials that use the texture. Never rejects. A texture released, or whose
+  // scene or device went away meanwhile, is dropped.
+  async finishTexture(id, entry, data, mime, srgb, label, width, height) {
+    let texture = null;
+    try {
+      texture = mime === "image/ktx2" ? await this.createKtx2(data, srgb) : await this.createBitmapTexture(data, mime, srgb, width, height);
+      if (label) texture.label = label;
+    } catch (e) {
+      if (!this.disposed && this.textures[id] === entry) {
+        console.error(`Sufficit.Graphics: texture ${id} (${mime}) could not be created.`, e);
+        this.report("texture", e?.message ?? e, mime, id);
+      }
+    }
+    this.decoding--;
+    if (this.disposed || this.textures[id] !== entry) texture?.destroy();
+    else {
+      Object.assign(entry, { view: texture ? texture.createView() : this.white, texture, pending: false });
+      this.materialBindings?.forEach((binding, material) => { if (binding?.textureIds.includes(id)) this.bindMaterial(material); });
+      this.texturesArrived = true;
     }
   }
 
@@ -569,13 +604,21 @@ class Executor {
     const buffer = this.device.createBuffer({ size: uniform.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, label: label ?? undefined });
     this.materialBuffers[id] = buffer;
     this.device.queue.writeBuffer(buffer, 0, bytes(uniform));
-    const view = (slot) => (textureIds[slot] >= 0 ? this.textures[textureIds[slot]].view : slot === 2 ? this.flatNormal : this.white);
-    const sampler = textureIds[0] >= 0 ? this.textures[textureIds[0]].sampler : this.defaultSampler;
+    // C# may reuse the array it passed: keep a copy for the textures that arrive later.
+    (this.materialBindings ??= [])[id] = { buffer, textureIds: Array.from(textureIds), label };
+    this.bindMaterial(id);
+  }
+
+  bindMaterial(id) {
+    const { buffer, textureIds, label } = this.materialBindings[id];
+    const bound = (slot) => { const t = this.textures[textureIds[slot]]; return !t || t.pending ? this.standIns[slot] ?? this.standInOther : t.view; };
+    const view = (slot) => (textureIds[slot] >= 0 ? bound(slot) : slot === 2 ? this.flatNormal : this.white);
+    const sampler = this.textures[textureIds[0]]?.sampler ?? this.defaultSampler;
     this.materials[id] = this.device.createBindGroup({ layout: this.layout1, label: label ?? undefined, entries: [
       { binding: 0, resource: { buffer } }, { binding: 1, resource: sampler },
       ...[0, 1, 2, 3, 4].map((slot) => ({ binding: slot + 2, resource: view(slot) })),
       ...[5, 6, 7, 8, 9].map((slot) => ({ binding: slot + 2, resource: view(slot) })),
-      ...[5, 6, 7, 8, 9].map((slot) => ({ binding: slot + 7, resource: textureIds[slot] >= 0 ? this.textures[textureIds[slot]].sampler : this.defaultSampler }))] });
+      ...[5, 6, 7, 8, 9].map((slot) => ({ binding: slot + 7, resource: this.textures[textureIds[slot]]?.sampler ?? this.defaultSampler }))] });
   }
 
   // Same textures, new uniform: the bind group stays.
@@ -1146,7 +1189,7 @@ class Executor {
     for (const m of this.meshes) { m?.vertex.forEach((b) => b.destroy()); m?.index.destroy(); }
     for (const t of this.textures) t?.texture?.destroy();
     for (const b of this.materialBuffers ?? []) b?.destroy();
-    this.textures = []; this.materials = []; this.meshes = []; this.pipelineArgs = []; this.materialBuffers = [];
+    this.textures = []; this.materials = []; this.meshes = []; this.pipelineArgs = []; this.materialBuffers = []; this.materialBindings = [];
     // Every variant goes with the pipelines: the next packet compiles the new scene's pipelines as the first one did.
     this.pipelines = []; this.variants = new Map(); this.sceneFeatures = null; this.activeFeatures = null; this.warmFeatures = null;
   }
@@ -1155,7 +1198,7 @@ class Executor {
   // them alive until it completes.
   release(meshes, materials, textures) {
     for (const id of meshes) { const m = this.meshes[id]; if (!m) continue; m.vertex.forEach((b) => b.destroy()); m.index.destroy(); this.meshes[id] = null; }
-    for (const id of materials) { this.materialBuffers?.[id]?.destroy(); if (this.materialBuffers) this.materialBuffers[id] = null; this.materials[id] = null; }
+    for (const id of materials) { this.materialBuffers?.[id]?.destroy(); if (this.materialBuffers) this.materialBuffers[id] = null; if (this.materialBindings) this.materialBindings[id] = null; this.materials[id] = null; }
     for (const id of textures) { this.textures[id]?.texture?.destroy(); this.textures[id] = null; }
     this.stats.released = (this.stats.released ?? 0) + meshes.length + materials.length + textures.length;
   }

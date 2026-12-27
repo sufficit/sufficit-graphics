@@ -49,6 +49,12 @@ public sealed class WebGpuViewOptions
     /// and most laptops untouched; the browser scales the canvas up to its CSS size.
     /// </summary>
     public float MaxPixelRatio { get; set; } = 2;
+    /// <summary>
+    /// Draw while encoded images (PNG, JPEG, KTX2) are still decoding: a neutral stand-in is bound and each texture takes
+    /// its place when ready. Off by default: the first frame of a scene then waits for all of its textures. Masked and
+    /// blended materials stay invisible until their base colour arrives.
+    /// </summary>
+    public bool ProgressiveTextures { get; set; }
     /// <summary>Let the user orbit and zoom with pointer and wheel.</summary>
     public bool Interactive { get; set; } = true;
     /// <summary>

@@ -107,6 +107,18 @@ public class RenderQualityTests
         Assert.Equal(1.5f, custom.DynamicResolution!.MinPixelRatio);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ProgressiveTexturesReachTheExecutorThroughTheDecision(bool progressive)
+    {
+        var options = new WebGpuViewOptions { ProgressiveTextures = progressive };
+        var applied = RenderQualityDecision.Apply(options, RenderQualityDecision.Decide(options, "amd", null));
+        using var json = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(applied, 1));
+        Assert.Equal(progressive, json.RootElement.GetProperty("progressiveTextures").GetBoolean());
+        Assert.False(new WebGpuViewOptions().ProgressiveTextures);
+    }
+
     [Fact]
     public void TheWorkerHostGetsTheFeaturesAndTheModuleOfTheDecision()
     {
