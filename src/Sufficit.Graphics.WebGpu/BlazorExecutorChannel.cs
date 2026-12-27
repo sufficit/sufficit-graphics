@@ -20,6 +20,13 @@ internal sealed class BlazorExecutorChannel(IJSObjectReference module, IJSObject
         System.Runtime.InteropServices.MemoryMarshal.TryGetArray(data, out var segment) && segment.Offset == 0 && segment.Count == segment.Array!.Length
             ? segment.Array : data.ToArray();
 
+    internal override bool TryUpdateMaterial(int id, byte[] uniform)
+    {
+        if (handle is not IJSInProcessObjectReference direct) return false;
+        direct.InvokeVoid("updateMaterial", id, uniform);
+        return true;
+    }
+
     internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) =>
         handle.InvokeVoidAsync("createMaterial", id, uniform, textures, label);
 

@@ -8,6 +8,9 @@ internal sealed partial class GpuResources
     /// <summary>Ids of materials whose uniform or textures changed since the renderer last took them.</summary>
     internal List<int> ChangedMaterials { get; } = [];
 
+    /// <summary>A material in <see cref="ChangedMaterials"/> binds other textures: its uniform alone is not enough.</summary>
+    internal bool MaterialBindingsChanged { get; set; }
+
     private readonly float[] _refreshBlock = new float[MaterialBlock.Floats];
     private readonly int[] _refreshTextures = new int[TextureBindings];
 
@@ -35,6 +38,7 @@ internal sealed partial class GpuResources
             FillTextureIds(material, textures);
             var sameTextures = textures.SequenceEqual(upload.Textures);
             if (same && sameTextures) continue;
+            MaterialBindingsChanged |= !sameTextures;
             rebuild |= !sameTextures || !OnlyShadingFactors(material, block, MemoryMarshal.Cast<byte, float>(upload.Uniform));
             Materials[id] = new MaterialUpload(MemoryMarshal.AsBytes(block).ToArray(), textures.ToArray());
             if (!ChangedMaterials.Contains(id)) ChangedMaterials.Add(id);

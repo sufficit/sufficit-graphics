@@ -24,6 +24,12 @@ internal abstract class ExecutorChannel : IAsyncDisposable
 
     internal abstract ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label);
 
+    /// <summary>
+    /// Writes the uniform of an existing material whose textures did not change, inside the current call. False when this
+    /// transport cannot call the executor synchronously; the caller then uses <see cref="CreateMaterialAsync"/>.
+    /// </summary>
+    internal virtual bool TryUpdateMaterial(int id, byte[] uniform) => false;
+
     internal abstract ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
         byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label);
 

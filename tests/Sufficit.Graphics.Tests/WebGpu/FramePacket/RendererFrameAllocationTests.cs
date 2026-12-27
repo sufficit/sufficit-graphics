@@ -61,6 +61,32 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         Assert.Equal(steady.FrameMs, waited.FrameMs);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AMaterialEditedEveryFrameAdvancesTheApplicationOncePerFrame(bool synchronous)
+    {
+        var executor = new FakeExecutorChannel { Synchronous = synchronous };
+        Sufficit.Graphics.Assets.Material? edited = null;
+        var advanced = 0;
+        var renderer = WebGpuRenderer.Create(executor, onFrame: _ =>
+        {
+            advanced++;
+            if (edited is not null) edited.RoughnessFactor = .2f + advanced % 2 * .5f;
+            return ValueTask.CompletedTask;
+        });
+        var scene = GlassDemo.Create();
+        await BytesPerFrame(renderer, scene);
+        edited = scene.Nodes.SelectMany(node => node.Mesh?.Primitives ?? []).Select(part => part.Material).First(material => material is not null);
+        var waited = (await renderer.StatsAsync()).AsyncFrames;
+        advanced = 0;
+        for (var i = 0; i < 10; i++)
+            if (renderer.TryFrame(1 / 60.0, 640, 440, false) < 0) await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
+        Assert.Equal(10, advanced);
+        Assert.Equal(synchronous ? 0 : 10, (await renderer.StatsAsync()).AsyncFrames - waited);
+        Assert.Equal(synchronous ? 10 : 0, executor.MaterialUpdates);
+    }
+
     [Fact]
     public async Task TheViewerSessionFrameAllocatesNothingWhileTheStatusLineHolds()
     {

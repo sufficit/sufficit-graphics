@@ -20,9 +20,25 @@ public sealed partial class WebGpuRenderer
         return HasPending(resources) ? UploadPendingAsync(resources) : ValueTask.CompletedTask;
     }
 
-    private bool HasPending(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
+    private bool HasPending(GpuResources r) => r.ChangedMaterials.Count > 0 || HasPendingBesidesMaterialEdits(r);
+
+    private bool HasPendingBesidesMaterialEdits(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
         || r.Meshes.Count != _uploaded.Meshes || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph
-        || r.ChangedMaterials.Count > 0 || r.PendingTextureUpdates.Count > 0 || r.PendingMeshReleases.Count > 0 || r.PendingMaterialReleases.Count > 0 || r.PendingTextureReleases.Count > 0;
+        || r.PendingTextureUpdates.Count > 0 || r.PendingMeshReleases.Count > 0 || r.PendingMaterialReleases.Count > 0 || r.PendingTextureReleases.Count > 0;
+
+    // Edited uniforms (a scrolling texture edits one every frame) are written without leaving the synchronous frame.
+    // False when anything else is pending or the executor cannot be called synchronously: nothing is dropped then.
+    private bool TryUploadMaterialEdits(GpuResources resources)
+    {
+        if (resources.MaterialBindingsChanged || resources.ChangedMaterials.Count == 0 || HasPendingBesidesMaterialEdits(resources)) return false;
+        foreach (var id in resources.ChangedMaterials)
+        {
+            if (!_executor.TryUpdateMaterial(id, resources.Materials[id].Uniform)) return false;
+            _recorder?.Material(id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
+        }
+        resources.ChangedMaterials.Clear();
+        return true;
+    }
 
     // Uploads everything beyond the cursors, in dependency order: textures, materials, meshes, morph deltas, pipelines.
     private async ValueTask UploadPendingAsync(GpuResources resources)
@@ -72,6 +88,7 @@ public sealed partial class WebGpuRenderer
                 if (epoch != _deviceEpoch) return;
             }
         resources.ChangedMaterials.Clear();
+        resources.MaterialBindingsChanged = false;
         for (var i = _uploaded.Materials; i < resources.Materials.Count; i++)
             if (!resources.IsMaterialReleased(i))
             {

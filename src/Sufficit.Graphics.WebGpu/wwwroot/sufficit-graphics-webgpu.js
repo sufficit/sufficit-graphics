@@ -578,6 +578,9 @@ class Executor {
       ...[5, 6, 7, 8, 9].map((slot) => ({ binding: slot + 7, resource: textureIds[slot] >= 0 ? this.textures[textureIds[slot]].sampler : this.defaultSampler }))] });
   }
 
+  // Same textures, new uniform: the bind group stays.
+  updateMaterial(id, uniform) { this.device.queue.writeBuffer(this.materialBuffers[id], 0, bytes(uniform)); }
+
   createMesh(id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label) {
     const buffer = (data, usage) => { const u8 = bytes(data); const b = this.device.createBuffer({ size: Math.max(4, (u8.byteLength + 3) & ~3), usage: usage | GPUBufferUsage.COPY_DST, label: label ?? undefined });
       this.device.queue.writeBuffer(b, 0, u8, 0, u8.byteLength & ~3); return b; };
@@ -1239,6 +1242,7 @@ export async function create(canvas, options, callbacks) {
     updateTexture: (...a) => executor.updateTexture(...a),
     readPixels: (...a) => executor.readPixels(...a),
     createMaterial: (...a) => executor.createMaterial(...a),
+    updateMaterial: (...a) => executor.updateMaterial(...a),
     createMesh: (...a) => executor.createMesh(...a),
     createPipeline: (...a) => executor.createPipeline(...a),
     createMorph: (...a) => executor.createMorph(...a),

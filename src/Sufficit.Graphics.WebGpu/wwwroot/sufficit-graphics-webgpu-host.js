@@ -63,6 +63,8 @@ export function postPixels(target, renderer, tag, width, height, format, data) {
   (target ?? globalThis).postMessage({ sufficitGraphics: "pixels", renderer, tag, width, height, format, data: bytes }, [bytes.buffer]);
 }
 
+export function updateMaterial(api, id, uniform) { api.updateMaterial(id, copy(uniform)); }
+
 export async function createMaterial(api, id, uniform, textures, label) {
   return api.createMaterial(id, copy(uniform), textures, label);
 }

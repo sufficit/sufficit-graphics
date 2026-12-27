@@ -35,6 +35,12 @@ internal sealed class WorkerExecutorChannel(JSObject api) : ExecutorChannel
     private static ArraySegment<byte> Segment(ReadOnlyMemory<byte> data) =>
         System.Runtime.InteropServices.MemoryMarshal.TryGetArray(data, out var segment) ? segment : new ArraySegment<byte>(data.ToArray());
 
+    internal override bool TryUpdateMaterial(int id, byte[] uniform)
+    {
+        WorkerExecutorInterop.UpdateMaterial(api, id, uniform);
+        return true;
+    }
+
     internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) =>
         new(WorkerExecutorInterop.CreateMaterial(api, id, uniform, textures, label));
 

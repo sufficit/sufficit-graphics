@@ -28,7 +28,12 @@ public sealed partial class WebGpuRenderer
     {
         var started = Stopwatch.GetTimestamp();
         var size = BuildSynchronously(seconds, width, height, full, canvasScale, gpuMs);
-        if (size < 0) _asyncFrames++;
+        if (size < 0)
+        {
+            _asyncFrames++;
+            // This frame already advanced: the asynchronous path must not run the application's callback again.
+            _pendingCallback ??= Task.CompletedTask;
+        }
         else if (size > 0) _frameMs = _frameMs * .9 + Stopwatch.GetElapsedTime(started).TotalMilliseconds * .1;
         return size;
     }
@@ -48,7 +53,7 @@ public sealed partial class WebGpuRenderer
         if (_frame is not { } frame || _resources is not { } resources) return 0;
         if (NeedsRebuild) return -1;
         frame.Sync();
-        if (HasPending(resources)) return -1;
+        if (HasPending(resources) && !TryUploadMaterialEdits(resources)) return -1;
         _scale.MeasureGpu(gpuMs);
         (frame.RenderSize, frame.CanvasScale) = (SetSize(seconds, width, height, canvasScale), _scale.CanvasRequest);
         // A capture starts with a packet that carries every object slot.

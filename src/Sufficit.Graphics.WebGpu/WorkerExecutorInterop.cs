@@ -44,6 +44,9 @@ internal static partial class WorkerExecutorInterop
     internal static partial Task CreateMaterial(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uniform,
         [JSMarshalAs<JSType.Array<JSType.Number>>] int[] textures, string? label);
 
+    [JSImport("updateMaterial", Module)]
+    internal static partial void UpdateMaterial(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uniform);
+
     [JSImport("createMesh", Module)]
     internal static partial Task CreateMesh(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> positions,
         [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> normals, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uvs,

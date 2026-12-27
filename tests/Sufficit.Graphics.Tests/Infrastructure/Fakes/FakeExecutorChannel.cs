@@ -13,6 +13,14 @@ internal class FakeExecutorChannel : ExecutorChannel
     internal override ValueTask UpdateTextureAsync(int id, ReadOnlyMemory<byte> data, string mime, int width, int height) => default;
     internal override ValueTask<byte[]> ReadPixelsAsync(int x, int y, int width, int height, bool linear) => ValueTask.FromResult(Array.Empty<byte>());
     internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) => default;
+    /// <summary>Whether uniforms can be written synchronously, and how many were.</summary>
+    internal bool Synchronous { get; init; } = true;
+    internal int MaterialUpdates { get; private set; }
+    internal override bool TryUpdateMaterial(int id, byte[] uniform)
+    {
+        if (Synchronous) MaterialUpdates++;
+        return Synchronous;
+    }
     internal override ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors, byte[] joints, byte[] weights,
         byte[] tangents, byte[] indices, int indexCount, string? label) => default;
     internal override ValueTask CreateMorphAsync(byte[] deltas) => default;
