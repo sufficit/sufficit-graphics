@@ -83,9 +83,9 @@ internal sealed partial class GpuInstanceSets
     /// <summary>
     /// Rebuilds the sets after a structure or material change: one per (GPU node, primitive, chunk of
     /// <see cref="MaxPerSet"/>), with resource ids, an object slot, bounds and wind. A node keeps its records (and what was
-    /// uploaded) when it stays at the same place in the shared buffer.
+    /// uploaded) when it stays at the same place in the shared buffer. The part table keeps the local bounds of every
+    /// primitive between rebuilds.
     /// </summary>
-    /// <param name="parts">Keeps the local bounds of every primitive between rebuilds.</param>
     internal void Rebuild(FrameScene scene, GpuResources resources, ObjectSlots slots, PartTable parts)
     {
         var previous = new Dictionary<Node, CulledRecords>(ReferenceEqualityComparer.Instance);
