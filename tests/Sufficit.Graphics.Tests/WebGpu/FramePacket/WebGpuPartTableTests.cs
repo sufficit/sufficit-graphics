@@ -89,7 +89,11 @@ public class WebGpuPartTableTests
             var kept = new PacketReader(builder.Build(Camera, 1, new SceneLighting(), full: true));
             var fresh = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(Camera, 1, new SceneLighting(), full: true));
             Assert.Equal(fresh.Updated.Keys.Order(), kept.Updated.Keys.Order());
-            foreach (var slot in fresh.Updated.Keys)
+            // Only what is drawn: a hidden part keeps its old entry here, and a fresh builder never writes one.
+            var drawn = fresh.Instances.Select(slot => (int)slot).Distinct().Order().ToArray();
+            Assert.Equal(drawn, kept.Instances.Select(slot => (int)slot).Distinct().Order());
+            Assert.NotEmpty(drawn);
+            foreach (var slot in drawn)
                 Assert.True(fresh.Entry(slot).SequenceEqual(kept.Entry(slot)), $"step {step}, slot {slot}");
         }
     }

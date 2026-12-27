@@ -111,7 +111,8 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
                 if (part.Fade < 1) model = Shrink(model, part.Fade);
                 inverse = inverse * part.InstanceInverse;
             }
-            part.Posed = true;
+            // A skinned node drawn once follows its joints every frame, and must be posed again if it loses its skin.
+            part.Posed = part.Instance >= 0 || node.Skin is null;
             var skinned = node.Skin is { Joints.Count: > 0 };
             var jointOffset = 0u;
             var bounds = default(BoundingBox);

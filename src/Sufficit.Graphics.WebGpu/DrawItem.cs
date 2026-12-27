@@ -89,7 +89,11 @@ internal sealed class DrawItem
         return true;
     }
 
-    internal void Bind(int pipeline, int mesh, int material, bool blend, bool solid, int shadowKey, int morphOffset, BoundingBox localBounds, int shadowMesh) =>
+    internal void Bind(int pipeline, int mesh, int material, bool blend, bool solid, int shadowKey, int morphOffset, BoundingBox localBounds, int shadowMesh)
+    {
+        // Kept world bounds come from the local ones: new local bounds need a new pose.
+        if (localBounds.Min != LocalBounds.Min || localBounds.Max != LocalBounds.Max) Posed = false;
         (Pipeline, Mesh, Material, Blend, Solid, ShadowKey, MorphOffset, LocalBounds, ShadowMesh) =
             (pipeline, mesh, material, blend, solid, shadowKey, morphOffset, localBounds, shadowMesh);
+    }
 }
