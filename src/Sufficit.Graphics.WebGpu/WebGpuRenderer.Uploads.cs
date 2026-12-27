@@ -156,12 +156,15 @@ public sealed partial class WebGpuRenderer
         }
         resources.PendingTextureUpdates.Clear();
         MarkWait(WaitStage.Textures);
-        // Edited materials are created again under the same id; new ones follow.
+        // Edited materials are created again under the same id; new ones follow. Materials and meshes are created at once by
+        // the executor: where it can be called directly, a scene does not pay an interop round trip for each of them.
         foreach (var id in resources.ChangedMaterials)
             if (id < _uploaded.Materials)
             {
                 _recorder?.Material(id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
-                await _executor.CreateMaterialAsync(id, resources.Materials[id].Uniform, resources.Materials[id].Textures, Label(GpuLabels.Material, id, resources));
+                var label = Label(GpuLabels.Material, id, resources);
+                if (!_executor.TryCreateMaterial(id, resources.Materials[id].Uniform, resources.Materials[id].Textures, label))
+                    await _executor.CreateMaterialAsync(id, resources.Materials[id].Uniform, resources.Materials[id].Textures, label);
                 if (epoch != _deviceEpoch) return;
             }
         resources.ChangedMaterials.Clear();
@@ -170,7 +173,9 @@ public sealed partial class WebGpuRenderer
             if (!resources.IsMaterialReleased(i))
             {
                 _recorder?.Material(i, resources.Materials[i].Uniform, resources.Materials[i].Textures);
-                await _executor.CreateMaterialAsync(i, resources.Materials[i].Uniform, resources.Materials[i].Textures, Label(GpuLabels.Material, i, resources));
+                var label = Label(GpuLabels.Material, i, resources);
+                if (!_executor.TryCreateMaterial(i, resources.Materials[i].Uniform, resources.Materials[i].Textures, label))
+                    await _executor.CreateMaterialAsync(i, resources.Materials[i].Uniform, resources.Materials[i].Textures, label);
                 if (epoch != _deviceEpoch) return;
             }
         MarkWait(WaitStage.Materials);
@@ -180,8 +185,9 @@ public sealed partial class WebGpuRenderer
             var s = resources.Streams(i);
             bytes += VertexStreams.Bytes(s);
             _recorder?.Mesh(i, [s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents], s.Indices, s.IndexCount);
-            await _executor.CreateMeshAsync(i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount,
-                Label(GpuLabels.Mesh, i, resources));
+            var label = Label(GpuLabels.Mesh, i, resources);
+            if (!_executor.TryCreateMesh(i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount, label))
+                await _executor.CreateMeshAsync(i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount, label);
             if (epoch != _deviceEpoch) return;
         }
         // Morph deltas live in one buffer: it is sent again whenever it grew (and once after a load, even when empty).

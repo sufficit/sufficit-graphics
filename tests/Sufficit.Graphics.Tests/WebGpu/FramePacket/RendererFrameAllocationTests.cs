@@ -105,6 +105,12 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         await BytesPerFrame(renderer, scene);
         var waited = (await renderer.StatsAsync()).AsyncFrames;
 
+        // The load itself calls the executor directly where it can.
+        Assert.Equal(synchronous, executor.MeshesCreated.Count > 0);
+        Assert.Equal(synchronous, executor.MaterialsCreated.Count > 0);
+        Assert.Equal(executor.MeshesCreated.Distinct(), executor.MeshesCreated);
+        executor.MeshesCreated.Clear();
+
         scene.Add(Crate("second"));
         if (renderer.TryFrame(1 / 60.0, 640, 440, false) < 0) await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
         Assert.True(scene.Nodes.Remove(first));
@@ -143,6 +149,10 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         scene.Add(Block("first", 40));
         await BytesPerFrame(renderer, scene);
         var waited = (await renderer.StatsAsync()).AsyncFrames;
+
+        executor.TexturesCreated.Clear();
+        executor.MaterialsCreated.Clear();
+        executor.MeshesCreated.Clear();
 
         scene.Add(Block("second", 80));
         if (renderer.TryFrame(1 / 60.0, 640, 440, false) < 0) await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);

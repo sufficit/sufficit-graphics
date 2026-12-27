@@ -9,6 +9,9 @@ internal sealed class LosingExecutorChannel : FakeExecutorChannel
     private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool _held;
 
+    // Only awaited calls can be held.
+    internal LosingExecutorChannel() => Synchronous = false;
+
     internal List<(HashSet<int> Materials, HashSet<int> Meshes)> Devices { get; } = [([], [])];
 
     /// <summary>Runs while a new device is being created (after it exists, before C# hears about it).</summary>
