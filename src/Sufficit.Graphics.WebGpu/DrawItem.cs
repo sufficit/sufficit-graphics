@@ -13,7 +13,10 @@ internal sealed class DrawItem
     internal Node Node { get; private set; } = null!;
     internal MeshPrimitive Primitive { get; private set; } = null!;
     /// <summary>Index of <see cref="Node"/> in the flattened node arrays.</summary>
-    internal int NodeIndex { get; private set; }
+    internal int NodeIndex { get; set; }
+    /// <summary>The <see cref="PartTable.Rebuild"/> that last listed the part, and its place in scene order there.</summary>
+    internal int Rebuild { get; set; }
+    internal int Order { get; set; }
     /// <summary>Root of <see cref="Node"/>: parts of one plant bend together in the wind.</summary>
     internal Node Root { get; private set; } = null!;
     internal int Pipeline { get; private set; }

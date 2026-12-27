@@ -10,7 +10,8 @@ namespace Sufficit.Graphics.WebGpu;
 /// </summary>
 internal sealed class PartTable
 {
-    private readonly Dictionary<(Node, MeshPrimitive, int), DrawItem> _partOf = [];
+    private readonly Dictionary<ObjectSlotKey, DrawItem> _partOf = [];
+    private int _rebuild;
     private readonly Dictionary<MeshPrimitive, BoundingBox> _localBounds = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
@@ -30,7 +31,7 @@ internal sealed class PartTable
     internal void Rebuild(FrameScene scene, GpuResources resources, ObjectSlots slots, GpuInstanceSets? gpu = null)
     {
         var parts = new List<DrawItem>();
-        var seen = new HashSet<(Node, MeshPrimitive, int)>();
+        var stamp = ++_rebuild;
         foreach (var node in scene.MeshNodes)
         {
             // Instances culled on the GPU have no draw items (GpuInstanceSets draws them).
@@ -56,21 +57,40 @@ internal sealed class PartTable
                 var (morphOffset, localBounds) = (resources.MorphOffset(primitive), LocalBounds(primitive));
                 for (var instance = first; instance < end; instance++)
                 {
-                    var key = (node, primitive, instance);
-                    if (!seen.Add(key)) continue;
-                    if (!_partOf.TryGetValue(key, out var part) || part.NodeIndex != nodeIndex || !ReferenceEquals(part.Root, root))
-                        _partOf[key] = part = new DrawItem(node, nodeIndex, root, primitive, slots.Slot(node, primitive, instance), instance);
-                    else slots.Slot(node, primitive, instance);
+                    var key = new ObjectSlotKey(node, primitive, instance);
+                    if (_partOf.TryGetValue(key, out var part) && ReferenceEquals(part.Root, root))
+                    {
+                        if (part.Rebuild == stamp) continue;
+                        // Another node came or went before this one: only its place in the flattened order changed.
+                        part.NodeIndex = nodeIndex;
+                        slots.Keep(part.Slot);
+                    }
+                    else _partOf[key] = part = new DrawItem(node, nodeIndex, root, primitive, slots.Slot(node, primitive, instance), instance);
+                    (part.Rebuild, part.Order) = (stamp, parts.Count);
                     part.Bind(pipeline, mesh, materialId, blend, solid, material?.AlphaMode == AlphaMode.Mask ? materialId : -1, morphOffset, localBounds, shadowMesh);
                     parts.Add(part);
                 }
             }
         }
-        foreach (var key in _partOf.Keys.Where(key => !seen.Contains(key)).ToList()) _partOf.Remove(key);
-        // Stable sorts: equal keys keep scene order, so the packet is deterministic.
-        Parts = [.. parts.OrderBy(p => p.Pipeline).ThenBy(p => p.Material).ThenBy(p => p.Mesh)];
-        ShadowOrder = [.. parts.Where(p => p.Casts).OrderBy(p => p.ShadowKey).ThenBy(p => p.ShadowMesh)];
+        // Every listed part is in the dictionary once, so equal counts mean that nothing left the scene.
+        if (_partOf.Count > parts.Count)
+            foreach (var (key, part) in _partOf) if (part.Rebuild != stamp) _partOf.Remove(key);
+        // Equal keys keep scene order (DrawItem.Order breaks the ties), so the packet is deterministic.
+        Parts = [.. parts];
+        Array.Sort(Parts, ByBatch);
+        parts.RemoveAll(static part => !part.Casts);
+        ShadowOrder = [.. parts];
+        Array.Sort(ShadowOrder, ByShadowBatch);
     }
+
+    private static readonly Comparison<DrawItem> ByBatch = static (a, b) =>
+        a.Pipeline != b.Pipeline ? a.Pipeline.CompareTo(b.Pipeline)
+        : a.Material != b.Material ? a.Material.CompareTo(b.Material)
+        : a.Mesh != b.Mesh ? a.Mesh.CompareTo(b.Mesh) : a.Order.CompareTo(b.Order);
+
+    private static readonly Comparison<DrawItem> ByShadowBatch = static (a, b) =>
+        a.ShadowKey != b.ShadowKey ? a.ShadowKey.CompareTo(b.ShadowKey)
+        : a.ShadowMesh != b.ShadowMesh ? a.ShadowMesh.CompareTo(b.ShadowMesh) : a.Order.CompareTo(b.Order);
 
     /// <summary>Local bounds of a primitive, cached; morph targets can move vertices, so the fully weighted deltas are included.</summary>
     internal BoundingBox LocalBounds(MeshPrimitive primitive)

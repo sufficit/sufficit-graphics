@@ -147,7 +147,7 @@ internal sealed partial class FrameBuilder
             // What nothing references any more is released, and its cached bounds with it.
             _resources.Collect(_scene.MeshNodes);
             _parts.Forget(_resources.ReleasedPrimitives);
-            _gpu.Rebuild(_scene, _resources, _slots);
+            _gpu.Rebuild(_scene, _resources, _slots, _parts);
             _parts.Rebuild(_scene, _resources, _slots, _gpu);
             // Meshes, materials or slots may differ under the same ids: no shadow map layer can be trusted.
             _shadowPasses.Cache.Invalidate();

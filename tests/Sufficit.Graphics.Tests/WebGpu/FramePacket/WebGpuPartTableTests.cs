@@ -99,6 +99,41 @@ public class WebGpuPartTableTests
     }
 
     [Fact]
+    public void NodesThatComeAndGoLeaveTheOtherPartsAsAFrameBuiltFromScratch()
+    {
+        var (scene, _, _, leaves) = Plant();
+        Node Tile(string name, float x) => new(name) { Translation = new(x, 0, 0), Mesh = MeshBuilder.ToMesh(name, MeshBuilder.Box(new(1, .2f, 1), leaves)) };
+        var (first, middle) = (Tile("first", -3), Tile("middle", 3));
+        var copies = new Node("copies") { Mesh = MeshBuilder.ToMesh("copies", MeshBuilder.Box(new(.3f, .3f, .3f))), Instances = new NodeInstances(3) };
+        scene.Nodes.Add(middle);
+        scene.Nodes.Add(copies);
+        var builder = new FrameBuilder(scene, new GpuResources(scene));
+        Frame(builder);
+        Action[] edits =
+        [
+            () => scene.Nodes.Insert(0, first),                // every other node changes its place
+            () => scene.Nodes.Remove(middle),
+            () => scene.Nodes.Add(middle),
+            () => { scene.Nodes.Remove(first); scene.Nodes.Insert(1, Tile("other", 5)); },
+            () => copies.Visible = false,
+            () => { scene.Nodes.Insert(0, first); copies.Visible = true; },
+        ];
+        for (var step = 0; step < edits.Length; step++)
+        {
+            edits[step]();
+            var kept = new PacketReader(builder.Build(Camera, 1, new SceneLighting(), full: true));
+            var fresh = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(Camera, 1, new SceneLighting(), full: true));
+            // Slots and resource ids depend on history; what is drawn does not.
+            Assert.Equal(Entries(fresh), Entries(kept));
+            Assert.NotEmpty(Entries(kept));
+            Assert.Equal(0, Frame(builder).Header(2));         // nothing is left to send once the change went out
+        }
+
+        static string[] Entries(PacketReader packet) =>
+            [.. packet.Instances.Distinct().Select(slot => string.Join(' ', packet.Entry((int)slot).ToArray())).Order(StringComparer.Ordinal)];
+    }
+
+    [Fact]
     public void BatchesNeedNoSortingAndStayDeterministic()
     {
         var scene = TestScenes.Forest(50);

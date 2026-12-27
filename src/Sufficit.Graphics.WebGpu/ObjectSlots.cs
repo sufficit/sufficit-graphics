@@ -52,6 +52,9 @@ internal sealed class ObjectSlots
         return slot;
     }
 
+    /// <summary>Marks a slot its owner already holds as asked for in this frame, as <see cref="Slot"/> does without the lookup.</summary>
+    internal void Keep(int slot) => _stamp[slot] = _frame;
+
     /// <summary>Stores an entry, marking the slot dirty only when its content changed.</summary>
     internal void Set(int slot, ReadOnlySpan<float> entry)
     {

@@ -85,7 +85,8 @@ internal sealed partial class GpuInstanceSets
     /// <see cref="MaxPerSet"/>), with resource ids, an object slot, bounds and wind. A node keeps its records (and what was
     /// uploaded) when it stays at the same place in the shared buffer.
     /// </summary>
-    internal void Rebuild(FrameScene scene, GpuResources resources, ObjectSlots slots)
+    /// <param name="parts">Keeps the local bounds of every primitive between rebuilds.</param>
+    internal void Rebuild(FrameScene scene, GpuResources resources, ObjectSlots slots, PartTable parts)
     {
         var previous = new Dictionary<Node, CulledRecords>(ReferenceEqualityComparer.Instance);
         foreach (var records in _records) previous[records.Node] = records;
@@ -108,7 +109,7 @@ internal sealed partial class GpuInstanceSets
             var response = 0f;
             foreach (var primitive in node.Mesh.Primitives)
             {
-                plant = plant.Include(primitive.Bounds);
+                plant = plant.Include(parts.LocalBounds(primitive));
                 response = Math.Max(response, primitive.Material?.WindResponse ?? 0);
             }
             foreach (var primitive in node.Mesh.Primitives)
@@ -121,7 +122,7 @@ internal sealed partial class GpuInstanceSets
                     {
                         Pipeline = resources.PipelineId(node, primitive, material), Mesh = resources.MeshId(primitive), Material = materialId,
                         ShadowKey = material?.AlphaMode == AlphaMode.Mask ? materialId : -1, Casts = true,
-                        IndexCount = (uint)(primitive.Indices?.Length ?? primitive.VertexCount), Local = primitive.Bounds, Plant = plant,
+                        IndexCount = (uint)(primitive.Indices?.Length ?? primitive.VertexCount), Local = parts.LocalBounds(primitive), Plant = plant,
                         Response = response, Flutter = material?.WindResponse ?? 0,
                     });
             }
