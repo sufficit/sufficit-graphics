@@ -1,3 +1,4 @@
+using Sufficit.Graphics.Geometry;
 using Sufficit.Graphics.Viewer;
 using Sufficit.Graphics.WebGpu;
 using Xunit.Abstractions;
@@ -59,6 +60,28 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         Assert.Equal(steady.AsyncFrames + 1, waited.AsyncFrames);
         // A frame that waits is counted, not timed.
         Assert.Equal(steady.FrameMs, waited.FrameMs);
+    }
+
+    [Fact]
+    public async Task StatsTellTheRebuildsAndTheWaitOfANewMesh()
+    {
+        var renderer = WebGpuRenderer.Create(new FakeExecutorChannel(), onFrame: _ => ValueTask.CompletedTask);
+        var scene = GlassDemo.Create();
+        await BytesPerFrame(renderer, scene);
+        var before = await renderer.StatsAsync();
+        Assert.True(renderer.TryFrame(1 / 60.0, 640, 440, false) >= 0);
+        var steady = await renderer.StatsAsync();
+        // A steady frame neither rebuilds nor waits.
+        Assert.Equal((before.Rebuilds, before.RebuildMs, before.AsyncWaitMs), (steady.Rebuilds, steady.RebuildMs, steady.AsyncWaitMs));
+        scene.Add(new Node("crate") { Mesh = MeshBuilder.ToMesh("crate", MeshBuilder.Box(Vector3.One)) });
+        Assert.Equal(-1, renderer.TryFrame(1 / 60.0, 640, 440, false));
+        await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
+        var added = await renderer.StatsAsync();
+        // Rebuilt once, although both paths looked at the scene.
+        Assert.Equal(steady.Rebuilds + 1, added.Rebuilds);
+        Assert.True(added.RebuildMs > steady.RebuildMs);
+        Assert.Equal(steady.AsyncFrames + 1, added.AsyncFrames);
+        Assert.True(added.AsyncWaitMs > steady.AsyncWaitMs);
     }
 
     [Theory]

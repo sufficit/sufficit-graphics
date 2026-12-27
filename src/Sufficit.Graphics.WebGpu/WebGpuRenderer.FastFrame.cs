@@ -12,6 +12,9 @@ public sealed partial class WebGpuRenderer
     // WebGpuStats.FrameMs and AsyncFrames.
     private double _frameMs;
     private long _asyncFrames;
+    // WebGpuStats.AsyncWaitMs, and when the frame being awaited left the synchronous path (0: none).
+    private double _asyncWaitMs;
+    private long _asyncStarted;
 
     /// <summary>Packet of the last synchronous frame; valid until the next one is built.</summary>
     internal ArraySegment<byte> LastPacket { get; private set; }
@@ -31,11 +34,20 @@ public sealed partial class WebGpuRenderer
         if (size < 0)
         {
             _asyncFrames++;
+            _asyncStarted = Stopwatch.GetTimestamp();
             // This frame already advanced: the asynchronous path must not run the application's callback again.
             _pendingCallback ??= Task.CompletedTask;
         }
         else if (size > 0) _frameMs = _frameMs * .9 + Stopwatch.GetElapsedTime(started).TotalMilliseconds * .1;
         return size;
+    }
+
+    // Everything the frame had to wait for is ready.
+    private void EndAsyncWait()
+    {
+        if (_asyncStarted == 0) return;
+        _asyncWaitMs += Stopwatch.GetElapsedTime(_asyncStarted).TotalMilliseconds;
+        _asyncStarted = 0;
     }
 
     private int BuildSynchronously(double seconds, int width, int height, bool full, double canvasScale, double gpuMs)

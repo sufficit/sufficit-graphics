@@ -42,9 +42,15 @@ namespace Sufficit.Graphics.WebGpu;
 /// <paramref name="CSharpMs"/> has beyond it is the call from JavaScript and the frames that took the asynchronous path.
 /// </param>
 /// <param name="AsyncFrames">Frames since the renderer was created that had to wait for something (an upload, an asynchronous callback).</param>
+/// <param name="AsyncWaitMs">
+/// Total time those frames took from giving up the synchronous path until their packet could be built, in milliseconds. Divide
+/// the difference between two readings by that of <paramref name="AsyncFrames"/> for the average wait.
+/// </param>
+/// <param name="Rebuilds">Times the draw lists were rebuilt because nodes, meshes or materials changed.</param>
+/// <param name="RebuildMs">Total C# time of those rebuilds, in milliseconds. A frame that waits only for uploads rebuilds before its wait starts.</param>
 public sealed record WebGpuStats(string Adapter, int Draws, double Fps, int FrameBytes, int Instances = 0, double CSharpMs = 0, double EncodeMs = 0,
     int UpdatedObjects = 0, int Resident = 0, int Released = 0, GpuMemory? Memory = null, double? GpuMs = null, IReadOnlyList<PassTiming>? Passes = null,
     RenderQuality? Quality = null, float RenderScale = 1, double PixelRatio = 0, float CanvasScale = 1,
     ShadowPassCounts ShadowPasses = default, int SkyEnvironments = 0, double SkyGenerationMs = 0,
     long GpuCulledInstances = 0, double SkyFrameMs = 0, FrameBuildTimings Build = default,
-    double FrameMs = 0, long AsyncFrames = 0);
+    double FrameMs = 0, long AsyncFrames = 0, double AsyncWaitMs = 0, long Rebuilds = 0, double RebuildMs = 0);

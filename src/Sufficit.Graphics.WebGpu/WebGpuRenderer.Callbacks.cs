@@ -43,7 +43,11 @@ public sealed partial class WebGpuRenderer
             // The wireframe and overdraw views need their own buffers or pipelines: switching to or from them reloads.
             if (Owner is { NeedsRebuild: true, Scene: { } scene } rebuilt) await rebuilt.LoadResourcesAsync(scene, frameCamera: false);
             // The scene is live: pick up added, removed or edited content and upload what it needs before drawing.
-            if (Owner is { } live) await live.SyncSceneAsync();
+            if (Owner is { } live)
+            {
+                await live.SyncSceneAsync();
+                live.EndAsyncWait();
+            }
             // The device was lost while something above was uploading: this packet would refer to missing resources.
             if (Owner is { _replacingDevice: true }) return [];
             return Owner?.BuildFrame(seconds, width, height, full, canvasScale) ?? [];

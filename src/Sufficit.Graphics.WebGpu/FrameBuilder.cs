@@ -137,6 +137,7 @@ internal sealed partial class FrameBuilder
         // without rebuilding anything.
         if (_resources.RefreshMaterials() || structure || reassigned)
         {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             _resources.FindSwaying(_scene.MeshNodes);
             foreach (var node in _scene.MeshNodes)
             {
@@ -150,6 +151,8 @@ internal sealed partial class FrameBuilder
             _parts.Rebuild(_scene, _resources, _slots, _gpu);
             // Meshes, materials or slots may differ under the same ids: no shadow map layer can be trusted.
             _shadowPasses.Cache.Invalidate();
+            Rebuilds++;
+            RebuildMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         }
         _clock.Mark(FrameStage.Scene);
     }
