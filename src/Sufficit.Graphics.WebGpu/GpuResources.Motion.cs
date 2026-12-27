@@ -10,7 +10,7 @@ internal sealed partial class GpuResources
     private readonly HashSet<Node> _swayingRoots = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>
-    /// Finds the roots with a wind-driven part. A plant bends as one (PartCollector.AssignWind), so every part under such a
+    /// Finds the roots with a wind-driven part. A plant bends as one (PlantWind), so every part under such a
     /// root sways, including those whose own material has no wind response. Call it before the parts are rebuilt.
     /// </summary>
     internal void FindSwaying(IEnumerable<Node> nodes)

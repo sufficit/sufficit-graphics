@@ -15,8 +15,7 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
     private int[] _jointOffsetOf = [];
     // Crowd palette blocks written this frame (NodeInstances.Poses) and their joint offsets.
     private readonly List<(InstancePoses Poses, uint Offset)> _poseBlocks = [];
-    // Plants by root and instance: each instance of an instanced plant bends from its own base.
-    private readonly Dictionary<(Node Root, int Instance), (float Base, float Top, float Response)> _plants = new(PlantKey.Instance);
+    private readonly PlantWind _wind = new();
 
     /// <summary>
     /// The visible parts in the table's order, posed for this frame. Joint matrices of skinned nodes are appended to
@@ -85,7 +84,7 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
                 {
                     if (poses is not null) (part.JointOffset, part.Skinned) = (PoseBlock(poses, joints) + (uint)(part.Instance * poses.JointCount), true);
                     if (part.Casts) casterBounds = casterBounds.Include(part.Bounds);
-                    (part.Depth, part.Wind) = (Vector3.Transform(part.Model.Translation, view).Z, default);
+                    part.Depth = Vector3.Transform(part.Model.Translation, view).Z;
                     items.Add(part);
                     continue;
                 }
@@ -97,7 +96,7 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
                 if (!moved && part.Posed && node.Skin is null)
                 {
                     if (part.Casts) casterBounds = casterBounds.Include(part.Bounds);
-                    (part.Depth, part.Wind) = (Vector3.Transform(part.Model.Translation, view).Z, default);
+                    part.Depth = Vector3.Transform(part.Model.Translation, view).Z;
                     items.Add(part);
                     continue;
                 }
@@ -145,11 +144,11 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
             }
             if (part.Casts) casterBounds = casterBounds.Include(bounds);
             (part.Model, part.Normal, part.JointOffset, part.Skinned) = (model, Matrix4x4.Transpose(inverse), jointOffset, skinned);
-            (part.Bounds, part.Depth, part.Wind) = (bounds, Vector3.Transform(model.Translation, view).Z, default);
+            (part.Bounds, part.Depth) = (bounds, Vector3.Transform(model.Translation, view).Z);
             items.Add(part);
         }
         sceneBounds = casterBounds;
-        AssignWind(items);
+        _wind.Assign(items);
         return items;
     }
 
@@ -170,29 +169,6 @@ internal sealed class PartCollector(FrameScene scene, PartTable table)
         m.M21 * s, m.M22 * s, m.M23 * s, m.M24,
         m.M31 * s, m.M32 * s, m.M33 * s, m.M34,
         m.M41, m.M42, m.M43, m.M44);
-
-    // Plants bend as one: every item of the same root (and instance) shares the root's base height, total height and strongest response.
-    private void AssignWind(List<DrawItem> items)
-    {
-        var plants = _plants;
-        plants.Clear();
-        foreach (var item in items)
-        {
-            var response = item.Primitive.Material?.WindResponse ?? 0;
-            if (response <= 0) continue;
-            var root = (item.Root, item.Instance);
-            var top = item.Bounds.Max.Y;
-            plants[root] = plants.TryGetValue(root, out var p)
-                ? (Math.Min(p.Base, item.Bounds.Min.Y), Math.Max(p.Top, top), Math.Max(p.Response, response))
-                : (item.Bounds.Min.Y, top, response);
-        }
-        if (plants.Count == 0) return;
-        foreach (var item in items)
-        {
-            if (plants.TryGetValue((item.Root, item.Instance), out var plant))
-                item.Wind = new Vector4(plant.Response, plant.Base, Math.Max(.01f, plant.Top - plant.Base), item.Primitive.Material?.WindResponse ?? 0);
-        }
-    }
 
     // Joint positions approximate a skinned mesh's extent; padded by the bind-pose size for the flesh around bones.
     private BoundingBox SkinnedBounds(Node node)

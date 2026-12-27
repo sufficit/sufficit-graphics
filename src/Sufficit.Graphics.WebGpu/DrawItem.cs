@@ -65,6 +65,8 @@ internal sealed class DrawItem
 
     /// <summary>Wind parameters: bend (shared by the whole plant), base height, reference height, own flutter.</summary>
     internal Vector4 Wind { get; set; }
+    /// <summary>The <see cref="PlantWind.Version"/> the wind was read from; 0 before the first frame.</summary>
+    internal int WindVersion { get; set; }
 
     /// <summary>The object entry was written at least once, with <see cref="WrittenWind"/> as its wind.</summary>
     internal bool Written { get; set; }
