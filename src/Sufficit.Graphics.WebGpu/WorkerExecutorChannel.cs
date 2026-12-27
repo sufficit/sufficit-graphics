@@ -44,6 +44,19 @@ internal sealed class WorkerExecutorChannel(JSObject api) : ExecutorChannel
     internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) =>
         new(WorkerExecutorInterop.CreateMaterial(api, id, uniform, textures, label));
 
+    internal override bool TryCreateRawTexture(int id, ReadOnlyMemory<byte> data, string mime, bool srgb, int wrapS, int wrapT,
+        bool nearest, string? label, int width, int height)
+    {
+        WorkerExecutorInterop.CreateRawTextureNow(api, id, Segment(data), mime, srgb, wrapS, wrapT, nearest, label, width, height);
+        return true;
+    }
+
+    internal override bool TryCreateMaterial(int id, byte[] uniform, int[] textures, string? label)
+    {
+        WorkerExecutorInterop.CreateMaterialNow(api, id, uniform, textures, label);
+        return true;
+    }
+
     internal override ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
         byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label) =>
         new(WorkerExecutorInterop.CreateMesh(api, id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label));

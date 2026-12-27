@@ -30,6 +30,16 @@ internal abstract class ExecutorChannel : IAsyncDisposable
     /// </summary>
     internal virtual bool TryUpdateMaterial(int id, byte[] uniform) => false;
 
+    /// <summary>
+    /// Creates a texture of raw texels (<see cref="RawTexels"/>, nothing to decode) inside the current call. False, with
+    /// nothing sent, when this transport cannot call the executor synchronously; the caller then uses <see cref="CreateTextureAsync"/>.
+    /// </summary>
+    internal virtual bool TryCreateRawTexture(int id, ReadOnlyMemory<byte> data, string mime, bool srgb, int wrapS, int wrapT,
+        bool nearest, string? label, int width, int height) => false;
+
+    /// <summary>Creates a material inside the current call. False, with nothing sent, when only <see cref="CreateMaterialAsync"/> can.</summary>
+    internal virtual bool TryCreateMaterial(int id, byte[] uniform, int[] textures, string? label) => false;
+
     internal abstract ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
         byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label);
 

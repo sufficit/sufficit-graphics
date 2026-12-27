@@ -114,6 +114,42 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         Assert.Equal(synchronous ? 1 : 0, executor.MeshesReleased.Count);
     }
 
+    // A streamed ground block: a mesh with its own material over a texture painted in C#.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ABlockWithItsOwnRawTextureOnlyLeavesTheSynchronousFrameWhenItMust(bool synchronous)
+    {
+        var executor = new FakeExecutorChannel { Synchronous = synchronous };
+        var renderer = WebGpuRenderer.Create(executor, onFrame: _ => ValueTask.CompletedTask);
+        var scene = GlassDemo.Create();
+        static Node Block(string name, byte shade)
+        {
+            var image = Sufficit.Graphics.Assets.Image.FromPixels(1, 1, new byte[] { shade, shade, shade, 255 }, name: name);
+            var box = MeshBuilder.Box(Vector3.One);
+            box.Material = new Sufficit.Graphics.Assets.Material
+            {
+                Name = name,
+                BaseColorTexture = new Sufficit.Graphics.Assets.TextureReference { Texture = new Sufficit.Graphics.Assets.Texture { Name = name, Image = image } },
+            };
+            return new(name) { Mesh = MeshBuilder.ToMesh(name, box) };
+        }
+        // The first block brings the pipeline of a textured material along.
+        scene.Add(Block("first", 40));
+        await BytesPerFrame(renderer, scene);
+        var waited = (await renderer.StatsAsync()).AsyncFrames;
+
+        scene.Add(Block("second", 80));
+        if (renderer.TryFrame(1 / 60.0, 640, 440, false) < 0) await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
+
+        // Sent once: the next frame has nothing pending.
+        Assert.True(renderer.TryFrame(1 / 60.0, 640, 440, false) >= 0);
+        Assert.Equal(synchronous ? 0 : 1, (await renderer.StatsAsync()).AsyncFrames - waited);
+        Assert.Equal(synchronous ? 1 : 0, executor.TexturesCreated.Count);
+        Assert.Equal(synchronous ? 1 : 0, executor.MaterialsCreated.Count);
+        Assert.Equal(synchronous ? 1 : 0, executor.MeshesCreated.Count);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -80,6 +80,13 @@ export function createMeshNow(api, id, positions, normals, uvs, colors, joints, 
     copy(tangents), copy(indices), indexCount, label);
 }
 
+// Raw texels need no decoder: createTexture finishes them before it returns its promise (and reports its own errors).
+export function createRawTextureNow(api, id, data, mime, srgb, wrapS, wrapT, nearest, label, width, height) {
+  void api.createTexture(id, copy(data), mime, srgb, wrapS, wrapT, nearest, label, width, height);
+}
+
+export function createMaterialNow(api, id, uniform, textures, label) { api.createMaterial(id, copy(uniform), textures, label); }
+
 export function releaseNow(api, meshes, materials, textures) { api.release(meshes, materials, textures); }
 
 export async function createMorph(api, deltas) { return api.createMorph(copy(deltas)); }

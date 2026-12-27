@@ -20,30 +20,45 @@ public sealed partial class WebGpuRenderer
         return HasPending(resources) ? UploadPendingAsync(resources) : ValueTask.CompletedTask;
     }
 
-    private bool HasPending(GpuResources r) => r.ChangedMaterials.Count > 0 || r.Meshes.Count != _uploaded.Meshes || HasPendingReleases(r) || NeedsAsyncUpload(r);
+    private bool HasPending(GpuResources r) => r.ChangedMaterials.Count > 0 || r.Meshes.Count != _uploaded.Meshes || HasPendingReleases(r)
+        || HasNewSurfaces(r) || NeedsAsyncUpload(r);
 
     private static bool HasPendingReleases(GpuResources r) =>
         r.PendingMeshReleases.Count > 0 || r.PendingMaterialReleases.Count > 0 || r.PendingTextureReleases.Count > 0;
 
-    // Textures decode asynchronously; new materials, morph deltas and pipelines are rare enough to go with them.
-    private bool NeedsAsyncUpload(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
+    private bool HasNewSurfaces(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials;
+
+    // Encoded images decode asynchronously; raw texels do not.
+    private bool HasNewEncodedTextures(GpuResources r)
+    {
+        for (var i = _uploaded.Textures; i < r.Textures.Count; i++)
+            if (!r.IsTextureReleased(i) && !r.Textures[i].Texture.Image.IsRaw) return true;
+        return false;
+    }
+
+    // Morph deltas, pipelines and texels edited in place are rare enough to go with the encoded images.
+    private bool NeedsAsyncUpload(GpuResources r) => HasNewEncodedTextures(r)
         || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph || r.PendingTextureUpdates.Count > 0;
 
-    // Edited uniforms (a scrolling texture edits one every frame), new meshes and releases (a streamed world adds and
-    // drops blocks while the player walks) are sent without leaving the synchronous frame. False when anything else is
-    // pending or the executor cannot be called synchronously: what was not sent stays pending for the asynchronous path.
+    // Edited uniforms (a scrolling texture edits one every frame), new meshes, raw textures and materials, and releases (a
+    // streamed world adds and drops blocks while the player walks) are sent without leaving the synchronous frame.
+    // False when anything else is pending or the executor cannot be called synchronously: what was not sent stays pending
+    // for the asynchronous path.
     private bool TryUploadSynchronously(GpuResources resources)
     {
         // The first upload of a device also creates the morph buffer: it belongs to the asynchronous path.
         if (resources.MaterialBindingsChanged || _uploaded.Meshes == 0 || NeedsAsyncUpload(resources)) return false;
         foreach (var id in resources.ChangedMaterials)
         {
+            // Not created yet: it is sent whole below.
+            if (id >= _uploaded.Materials) continue;
             if (!_executor.TryUpdateMaterial(id, resources.Materials[id].Uniform)) return false;
             _recorder?.Material(id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
         }
         resources.ChangedMaterials.Clear();
-        if (resources.Meshes.Count == _uploaded.Meshes && !HasPendingReleases(resources)) return true;
+        if (resources.Meshes.Count == _uploaded.Meshes && !HasPendingReleases(resources) && !HasNewSurfaces(resources)) return true;
         long bytes = 0;
+        if (!TryCreateSurfaces(resources, ref bytes)) return false;
         for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
         {
             if (!resources.IsMeshReleased(i))
@@ -66,6 +81,37 @@ public sealed partial class WebGpuRenderer
         }
         WebGpuTelemetry.Uploaded(bytes);
         CheckBudget();
+        return true;
+    }
+
+    // New raw textures, then the materials that bind them. The cursors advance with each one sent, so the asynchronous
+    // path goes on from there after a false.
+    private bool TryCreateSurfaces(GpuResources resources, ref long bytes)
+    {
+        for (var i = _uploaded.Textures; i < resources.Textures.Count; i++)
+        {
+            if (!resources.IsTextureReleased(i))
+            {
+                var (texture, srgb) = (resources.Textures[i].Texture, resources.Textures[i].Srgb);
+                var (wrapS, wrapT, nearest) = ((int)texture.Sampler.WrapS, (int)texture.Sampler.WrapT, texture.Sampler.MagFilter == TextureFilter.Nearest);
+                var (data, mime, width, height) = TextureSizeLimit.Plan(i, texture.Image, srgb, _maxTextureDimension, WebGpuDiagnosticSource.Browser, out var tooLarge);
+                if (!_executor.TryCreateRawTexture(i, data, mime, srgb, wrapS, wrapT, nearest, Label(GpuLabels.Texture, i, resources), width, height)) return false;
+                if (tooLarge is not null) Report(tooLarge);
+                _recorder?.Texture(i, data.Span, mime, srgb, wrapS, wrapT, nearest, width, height);
+                bytes += data.Length;
+            }
+            _uploaded.Textures = i + 1;
+        }
+        for (var i = _uploaded.Materials; i < resources.Materials.Count; i++)
+        {
+            if (!resources.IsMaterialReleased(i))
+            {
+                var material = resources.Materials[i];
+                if (!_executor.TryCreateMaterial(i, material.Uniform, material.Textures, Label(GpuLabels.Material, i, resources))) return false;
+                _recorder?.Material(i, material.Uniform, material.Textures);
+            }
+            _uploaded.Materials = i + 1;
+        }
         return true;
     }
 

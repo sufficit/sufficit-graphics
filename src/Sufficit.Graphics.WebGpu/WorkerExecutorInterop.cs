@@ -44,6 +44,16 @@ internal static partial class WorkerExecutorInterop
     internal static partial Task CreateMaterial(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uniform,
         [JSMarshalAs<JSType.Array<JSType.Number>>] int[] textures, string? label);
 
+    /// <summary><see cref="CreateTexture"/> without a promise, for raw texels in the synchronous frame.</summary>
+    [JSImport("createRawTextureNow", Module)]
+    internal static partial void CreateRawTextureNow(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> data,
+        string mime, bool srgb, int wrapS, int wrapT, bool nearest, string? label, int width, int height);
+
+    /// <summary><see cref="CreateMaterial"/> without a promise, for the synchronous frame.</summary>
+    [JSImport("createMaterialNow", Module)]
+    internal static partial void CreateMaterialNow(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uniform,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] int[] textures, string? label);
+
     [JSImport("updateMaterial", Module)]
     internal static partial void UpdateMaterial(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uniform);
 

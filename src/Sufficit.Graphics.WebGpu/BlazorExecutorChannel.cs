@@ -30,6 +30,22 @@ internal sealed class BlazorExecutorChannel(IJSObjectReference module, IJSObject
     internal override ValueTask CreateMaterialAsync(int id, byte[] uniform, int[] textures, string? label) =>
         handle.InvokeVoidAsync("createMaterial", id, uniform, textures, label);
 
+    // Raw texels are created before createTexture returns its promise, which nobody has to await.
+    internal override bool TryCreateRawTexture(int id, ReadOnlyMemory<byte> data, string mime, bool srgb, int wrapS, int wrapT,
+        bool nearest, string? label, int width, int height)
+    {
+        if (handle is not IJSInProcessObjectReference direct) return false;
+        direct.InvokeVoid("createTexture", id, Whole(data), mime, srgb, wrapS, wrapT, nearest, label, width, height);
+        return true;
+    }
+
+    internal override bool TryCreateMaterial(int id, byte[] uniform, int[] textures, string? label)
+    {
+        if (handle is not IJSInProcessObjectReference direct) return false;
+        direct.InvokeVoid("createMaterial", id, uniform, textures, label);
+        return true;
+    }
+
     internal override ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
         byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label) =>
         handle.InvokeVoidAsync("createMesh", id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label);

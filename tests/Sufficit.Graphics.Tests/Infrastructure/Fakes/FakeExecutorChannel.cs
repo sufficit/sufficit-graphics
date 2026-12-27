@@ -21,6 +21,20 @@ internal class FakeExecutorChannel : ExecutorChannel
         if (Synchronous) MaterialUpdates++;
         return Synchronous;
     }
+    /// <summary>Raw textures and materials created inside a synchronous frame.</summary>
+    internal List<int> TexturesCreated { get; } = [];
+    internal List<int> MaterialsCreated { get; } = [];
+    internal override bool TryCreateRawTexture(int id, ReadOnlyMemory<byte> data, string mime, bool srgb, int wrapS, int wrapT, bool nearest,
+        string? label, int width, int height)
+    {
+        if (Synchronous) TexturesCreated.Add(id);
+        return Synchronous;
+    }
+    internal override bool TryCreateMaterial(int id, byte[] uniform, int[] textures, string? label)
+    {
+        if (Synchronous) MaterialsCreated.Add(id);
+        return Synchronous;
+    }
     internal override ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors, byte[] joints, byte[] weights,
         byte[] tangents, byte[] indices, int indexCount, string? label) => default;
     /// <summary>Meshes created and released inside a synchronous frame.</summary>
