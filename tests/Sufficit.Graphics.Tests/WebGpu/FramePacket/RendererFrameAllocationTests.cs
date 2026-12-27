@@ -87,7 +87,7 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         var wait = added.Wait;
         Assert.True(wait.Meshes > steady.Wait.Meshes);
         Assert.Equal(added.AsyncWaitMs, wait.Start + wait.Callback + wait.Environment + wait.Reload + wait.Textures + wait.Materials
-            + wait.Meshes + wait.Pipelines + wait.Other, 3);
+            + wait.Meshes + wait.Pipelines + wait.Other, tolerance: 1e-6);
     }
 
     [Theory]

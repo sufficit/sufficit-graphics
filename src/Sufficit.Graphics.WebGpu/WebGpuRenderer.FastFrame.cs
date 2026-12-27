@@ -47,7 +47,7 @@ public sealed partial class WebGpuRenderer
     {
         if (_asyncStarted == 0) return;
         MarkWait(WaitStage.Other);
-        _asyncWaitMs += Stopwatch.GetElapsedTime(_asyncStarted, _waitMark).TotalMilliseconds;
+        _asyncWaitMs += StopwatchMs(_waitMark - _asyncStarted);
         _asyncStarted = 0;
     }
 
