@@ -65,7 +65,7 @@ public sealed partial class WebGpuRenderer
         if (_frame is not { } frame || _resources is not { } resources) return 0;
         if (NeedsRebuild) return -1;
         frame.Sync();
-        if (HasPending(resources) && !TryUploadMaterialEdits(resources)) return -1;
+        if (HasPending(resources) && !TryUploadSynchronously(resources)) return -1;
         _scale.MeasureGpu(gpuMs);
         (frame.RenderSize, frame.CanvasScale) = (SetSize(seconds, width, height, canvasScale), _scale.CanvasRequest);
         // A capture starts with a packet that carries every object slot.

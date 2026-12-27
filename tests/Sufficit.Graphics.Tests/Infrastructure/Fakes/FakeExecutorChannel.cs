@@ -23,6 +23,21 @@ internal class FakeExecutorChannel : ExecutorChannel
     }
     internal override ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors, byte[] joints, byte[] weights,
         byte[] tangents, byte[] indices, int indexCount, string? label) => default;
+    /// <summary>Meshes created and released inside a synchronous frame.</summary>
+    internal List<int> MeshesCreated { get; } = [];
+    internal List<int> MeshesReleased { get; } = [];
+    internal override bool TryCreateMesh(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors, byte[] joints, byte[] weights,
+        byte[] tangents, byte[] indices, int indexCount, string? label)
+    {
+        if (Synchronous) MeshesCreated.Add(id);
+        return Synchronous;
+    }
+    internal override bool TryRelease(List<int> meshes, List<int> materials, List<int> textures)
+    {
+        // Copied: the renderer clears its lists after the call.
+        if (Synchronous) MeshesReleased.AddRange(meshes);
+        return Synchronous;
+    }
     internal override ValueTask CreateMorphAsync(byte[] deltas) => default;
     internal override ValueTask CreatePipelineAsync(int id, bool blend, bool cull, string topology, bool mask, string? label, bool overdraw, uint features) => default;
     internal override ValueTask ReleaseAsync(List<int> meshes, List<int> materials, List<int> textures) => default;

@@ -20,23 +20,52 @@ public sealed partial class WebGpuRenderer
         return HasPending(resources) ? UploadPendingAsync(resources) : ValueTask.CompletedTask;
     }
 
-    private bool HasPending(GpuResources r) => r.ChangedMaterials.Count > 0 || HasPendingBesidesMaterialEdits(r);
+    private bool HasPending(GpuResources r) => r.ChangedMaterials.Count > 0 || r.Meshes.Count != _uploaded.Meshes || HasPendingReleases(r) || NeedsAsyncUpload(r);
 
-    private bool HasPendingBesidesMaterialEdits(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
-        || r.Meshes.Count != _uploaded.Meshes || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph
-        || r.PendingTextureUpdates.Count > 0 || r.PendingMeshReleases.Count > 0 || r.PendingMaterialReleases.Count > 0 || r.PendingTextureReleases.Count > 0;
+    private static bool HasPendingReleases(GpuResources r) =>
+        r.PendingMeshReleases.Count > 0 || r.PendingMaterialReleases.Count > 0 || r.PendingTextureReleases.Count > 0;
 
-    // Edited uniforms (a scrolling texture edits one every frame) are written without leaving the synchronous frame.
-    // False when anything else is pending or the executor cannot be called synchronously: nothing is dropped then.
-    private bool TryUploadMaterialEdits(GpuResources resources)
+    // Textures decode asynchronously; new materials, morph deltas and pipelines are rare enough to go with them.
+    private bool NeedsAsyncUpload(GpuResources r) => r.Textures.Count != _uploaded.Textures || r.Materials.Count != _uploaded.Materials
+        || r.Pipelines.Count != _uploaded.Pipelines || r.MorphDeltas.Count != _uploaded.Morph || r.PendingTextureUpdates.Count > 0;
+
+    // Edited uniforms (a scrolling texture edits one every frame), new meshes and releases (a streamed world adds and
+    // drops blocks while the player walks) are sent without leaving the synchronous frame. False when anything else is
+    // pending or the executor cannot be called synchronously: what was not sent stays pending for the asynchronous path.
+    private bool TryUploadSynchronously(GpuResources resources)
     {
-        if (resources.MaterialBindingsChanged || resources.ChangedMaterials.Count == 0 || HasPendingBesidesMaterialEdits(resources)) return false;
+        // The first upload of a device also creates the morph buffer: it belongs to the asynchronous path.
+        if (resources.MaterialBindingsChanged || _uploaded.Meshes == 0 || NeedsAsyncUpload(resources)) return false;
         foreach (var id in resources.ChangedMaterials)
         {
             if (!_executor.TryUpdateMaterial(id, resources.Materials[id].Uniform)) return false;
             _recorder?.Material(id, resources.Materials[id].Uniform, resources.Materials[id].Textures);
         }
         resources.ChangedMaterials.Clear();
+        if (resources.Meshes.Count == _uploaded.Meshes && !HasPendingReleases(resources)) return true;
+        long bytes = 0;
+        for (var i = _uploaded.Meshes; i < resources.Meshes.Count; i++)
+        {
+            if (!resources.IsMeshReleased(i))
+            {
+                var s = resources.Streams(i);
+                if (!_executor.TryCreateMesh(i, s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents, s.Indices, s.IndexCount,
+                    Label(GpuLabels.Mesh, i, resources))) return false;
+                _recorder?.Mesh(i, [s.Positions, s.Normals, s.Uvs, s.Colors, s.Joints, s.Weights, s.Tangents], s.Indices, s.IndexCount);
+                bytes += VertexStreams.Bytes(s);
+            }
+            _uploaded.Meshes = i + 1;
+        }
+        if (HasPendingReleases(resources))
+        {
+            if (!_executor.TryRelease(resources.PendingMeshReleases, resources.PendingMaterialReleases, resources.PendingTextureReleases)) return false;
+            _recorder?.Release(resources.PendingMeshReleases, resources.PendingMaterialReleases, resources.PendingTextureReleases);
+            resources.PendingMeshReleases.Clear();
+            resources.PendingMaterialReleases.Clear();
+            resources.PendingTextureReleases.Clear();
+        }
+        WebGpuTelemetry.Uploaded(bytes);
+        CheckBudget();
         return true;
     }
 

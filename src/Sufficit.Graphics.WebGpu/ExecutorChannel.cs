@@ -33,6 +33,16 @@ internal abstract class ExecutorChannel : IAsyncDisposable
     internal abstract ValueTask CreateMeshAsync(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
         byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label);
 
+    /// <summary>
+    /// Creates a mesh inside the current call. False, with nothing sent, when this transport cannot call the executor
+    /// synchronously; the caller then uses <see cref="CreateMeshAsync"/>.
+    /// </summary>
+    internal virtual bool TryCreateMesh(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
+        byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label) => false;
+
+    /// <summary>Releases resources inside the current call. False, with nothing sent, when only <see cref="ReleaseAsync"/> can.</summary>
+    internal virtual bool TryRelease(List<int> meshes, List<int> materials, List<int> textures) => false;
+
     internal abstract ValueTask CreateMorphAsync(byte[] deltas);
 
     internal abstract ValueTask CreatePipelineAsync(int id, bool blend, bool cull, string topology, bool mask,

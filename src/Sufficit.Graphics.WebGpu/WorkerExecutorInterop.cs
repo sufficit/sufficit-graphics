@@ -54,6 +54,14 @@ internal static partial class WorkerExecutorInterop
         [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> weights, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> tangents,
         [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> indices, int indexCount, string? label);
 
+    /// <summary><see cref="CreateMesh"/> without a promise, for the synchronous frame.</summary>
+    [JSImport("createMeshNow", Module)]
+    internal static partial void CreateMeshNow(JSObject api, int id, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> positions,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> normals, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> uvs,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> colors, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> joints,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> weights, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> tangents,
+        [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> indices, int indexCount, string? label);
+
     [JSImport("createMorph", Module)]
     internal static partial Task CreateMorph(JSObject api, [JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> deltas);
 
@@ -63,6 +71,11 @@ internal static partial class WorkerExecutorInterop
 
     [JSImport("release", Module)]
     internal static partial Task Release(JSObject api, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] meshes,
+        [JSMarshalAs<JSType.Array<JSType.Number>>] int[] materials, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] textures);
+
+    /// <summary><see cref="Release"/> without a promise, for the synchronous frame.</summary>
+    [JSImport("releaseNow", Module)]
+    internal static partial void ReleaseNow(JSObject api, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] meshes,
         [JSMarshalAs<JSType.Array<JSType.Number>>] int[] materials, [JSMarshalAs<JSType.Array<JSType.Number>>] int[] textures);
 
     [JSImport("createEnvironment", Module)]

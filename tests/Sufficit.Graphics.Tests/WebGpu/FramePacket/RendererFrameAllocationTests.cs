@@ -65,7 +65,8 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
     [Fact]
     public async Task StatsTellTheRebuildsAndTheWaitOfANewMesh()
     {
-        var renderer = WebGpuRenderer.Create(new FakeExecutorChannel(), onFrame: _ => ValueTask.CompletedTask);
+        // A transport without synchronous calls: the new mesh has to be awaited.
+        var renderer = WebGpuRenderer.Create(new FakeExecutorChannel { Synchronous = false }, onFrame: _ => ValueTask.CompletedTask);
         var scene = GlassDemo.Create();
         await BytesPerFrame(renderer, scene);
         var before = await renderer.StatsAsync();
@@ -82,6 +83,35 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         Assert.True(added.RebuildMs > steady.RebuildMs);
         Assert.Equal(steady.AsyncFrames + 1, added.AsyncFrames);
         Assert.True(added.AsyncWaitMs > steady.AsyncWaitMs);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task MeshesAddedAndRemovedOnlyLeaveTheSynchronousFrameWhenTheyMust(bool synchronous)
+    {
+        var executor = new FakeExecutorChannel { Synchronous = synchronous };
+        var renderer = WebGpuRenderer.Create(executor, onFrame: _ => ValueTask.CompletedTask);
+        var scene = GlassDemo.Create();
+        static Node Crate(string name) => new(name) { Mesh = MeshBuilder.ToMesh(name, MeshBuilder.Box(Vector3.One)) };
+        // The first crate may bring its pipeline along, which is awaited on either transport.
+        var first = Crate("first");
+        scene.Add(first);
+        await BytesPerFrame(renderer, scene);
+        var waited = (await renderer.StatsAsync()).AsyncFrames;
+
+        scene.Add(Crate("second"));
+        if (renderer.TryFrame(1 / 60.0, 640, 440, false) < 0) await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
+        Assert.True(scene.Nodes.Remove(first));
+        if (renderer.TryFrame(1 / 60.0, 640, 440, false) < 0) await renderer.FrameCallbacks.OnFrame(1 / 60.0, 640, 440);
+
+        Assert.Equal(synchronous ? 0 : 2, (await renderer.StatsAsync()).AsyncFrames - waited);
+        Assert.Equal(synchronous ? 1 : 0, executor.MeshesCreated.Count);
+        Assert.Equal(synchronous ? 1 : 0, executor.MeshesReleased.Count);
+        // Sent once: the next frame has nothing pending.
+        Assert.True(renderer.TryFrame(1 / 60.0, 640, 440, false) >= 0);
+        Assert.Equal(synchronous ? 1 : 0, executor.MeshesCreated.Count);
+        Assert.Equal(synchronous ? 1 : 0, executor.MeshesReleased.Count);
     }
 
     [Theory]

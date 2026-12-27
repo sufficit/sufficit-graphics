@@ -48,6 +48,19 @@ internal sealed class WorkerExecutorChannel(JSObject api) : ExecutorChannel
         byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label) =>
         new(WorkerExecutorInterop.CreateMesh(api, id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label));
 
+    internal override bool TryCreateMesh(int id, byte[] positions, byte[] normals, byte[] uvs, byte[] colors,
+        byte[] joints, byte[] weights, byte[] tangents, byte[] indices, int indexCount, string? label)
+    {
+        WorkerExecutorInterop.CreateMeshNow(api, id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label);
+        return true;
+    }
+
+    internal override bool TryRelease(List<int> meshes, List<int> materials, List<int> textures)
+    {
+        WorkerExecutorInterop.ReleaseNow(api, [.. meshes], [.. materials], [.. textures]);
+        return true;
+    }
+
     internal override ValueTask CreateMorphAsync(byte[] deltas) => new(WorkerExecutorInterop.CreateMorph(api, deltas));
 
     internal override ValueTask CreatePipelineAsync(int id, bool blend, bool cull, string topology, bool mask,

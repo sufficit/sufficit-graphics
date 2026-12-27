@@ -74,6 +74,14 @@ export async function createMesh(api, id, positions, normals, uvs, colors, joint
     copy(tangents), copy(indices), indexCount, label);
 }
 
+// The same calls without a promise: a frame that only adds or drops meshes stays synchronous.
+export function createMeshNow(api, id, positions, normals, uvs, colors, joints, weights, tangents, indices, indexCount, label) {
+  api.createMesh(id, copy(positions), copy(normals), copy(uvs), copy(colors), copy(joints), copy(weights),
+    copy(tangents), copy(indices), indexCount, label);
+}
+
+export function releaseNow(api, meshes, materials, textures) { api.release(meshes, materials, textures); }
+
 export async function createMorph(api, deltas) { return api.createMorph(copy(deltas)); }
 
 export async function createPipeline(api, id, blend, cull, topology, mask, label, overdraw, features) {
