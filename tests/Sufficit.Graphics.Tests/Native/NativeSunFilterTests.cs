@@ -43,8 +43,9 @@ public class NativeSunFilterTests(ITestOutputHelper output)
 
         var module = WgslSources.Get("scene", 1);
         var start = module.IndexOf("fn shadowCascade(", StringComparison.Ordinal);
-        var end = module.IndexOf("// Point-light cube shadow", StringComparison.Ordinal);
-        Assert.True(start >= 0 && end > start);
+        Assert.True(start >= 0);
+        var end = module.IndexOf("// Point-light cube shadow", start, StringComparison.Ordinal);
+        Assert.True(end > start);
         renderer.ReloadShaders(new Dictionary<string, string> { ["scene"] = module[..start] + Reference + module[end..] });
         var nine = renderer.Render(192, 128);
         var difference = four.Compare(nine, threshold: 4);
