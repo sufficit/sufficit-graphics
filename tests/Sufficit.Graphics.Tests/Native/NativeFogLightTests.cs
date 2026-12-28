@@ -96,10 +96,12 @@ public class NativeFogLightTests(ITestOutputHelper output)
     }
 
     [SkippableTheory]
-    [InlineData(1000, false)]
-    [InlineData(4, false)]
-    [InlineData(1000, true)]
-    public void ClosedFormFogMatchesTheMarch(float falloff, bool lantern)
+    [InlineData(1000, false, false)]
+    [InlineData(4, false, false)]
+    [InlineData(1000, true, false)]
+    [InlineData(1000, true, true)]
+    [InlineData(4, true, true)]
+    public void ClosedFormFogMatchesTheMarch(float falloff, bool lantern, bool shadows)
     {
         using var renderer = NativeGpu.Create(output, new NativeRendererOptions { SampleCount = 1, ShadowMapSize = 256 });
         var scene = TestScenes.Forest(25);
@@ -110,17 +112,24 @@ public class NativeFogLightTests(ITestOutputHelper output)
                 Translation = new(0, 2, 3),
                 Light = new Light { Kind = LightKind.Point, Intensity = 25, Range = 4, Color = new(.15f, 1, .15f) }
             });
-        renderer.Lighting.Shadows = false;
+        if (shadows)
+            scene.Add(new Node("sun")
+            {
+                Rotation = Quaternion.CreateFromYawPitchRoll(.45f, -.4f, 0),
+                Light = new Light { Kind = LightKind.Directional, Intensity = 4 }
+            });
+        renderer.Lighting.Shadows = shadows;
         renderer.Load(scene);
         (renderer.Camera.Radius, renderer.Camera.Beta) = (14, 1.3f);
         var direct = renderer.Render(192, 128);
 
         var module = WgslSources.Get("output", 1);
-        const string shortcut = "if (!hasShadow && lightsIntegrateAlone(origin, view, total)) {";
+        const string shortcut = "let alone = lightsIntegrateAlone(origin, view, total);";
         Assert.Contains(shortcut, module, StringComparison.Ordinal);
-        renderer.ReloadShaders(new Dictionary<string, string> { ["output"] = module.Replace(shortcut, "if (false) {", StringComparison.Ordinal) });
+        renderer.ReloadShaders(new Dictionary<string, string> { ["output"] = module.Replace(shortcut, "let alone = false;", StringComparison.Ordinal) });
         var marched = renderer.Render(192, 128);
         var difference = direct.Compare(marched, threshold: 3);
+        output.WriteLine(difference.ToString());
         Assert.True(difference.MeanDifference < .5 && difference.OffShare < .01, difference.ToString());
 
         scene.Weather.FogDensity = 0;

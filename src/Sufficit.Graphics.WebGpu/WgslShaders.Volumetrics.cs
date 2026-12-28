@@ -138,20 +138,25 @@ internal static partial class WgslShaders
             if (hasShadow && i32(i) == shadowIndex) { sunRadiance = radiance; } else { constantLight += radiance; }
           }
           // Without shadows along the ray the constant lighting has a closed form and each point light its own integral.
-          if (!hasShadow && lightsIntegrateAlone(origin, view, total)) {
+          let alone = lightsIntegrateAlone(origin, view, total);
+          if (!hasShadow && alone) {
             let clear = exp(-g.fog.w * meanFalloff(origin.y, rayEnd.y) * total);
             return vec4f(constantLight * (1.0 - clear) + pointScattering(origin, view, total), clear);
           }
+          // With a shadowed sun only its visibility needs the march: the point lights keep their own integral.
+          if (alone) { light = pointScattering(origin, view, total); }
           for (var s = 0; s < steps; s++) {
             let p = origin + view * ((f32(s) + jitter) * dl);
             let sigma = fogDensity(p.y);
             if (sigma <= 1e-6) { continue; }
             var scattered = constantLight;
             if (hasShadow) { scattered += sunRadiance * fogShadow(p); }
-            let range = localRange(p);
-            for (var k = 0u; k < range.y; k++) {
-              let light = localLight(range, k);
-              scattered += lightAt(light, localShadow(light, p, vec3f(0.0), false), p, view);
+            if (!alone) {
+              let range = localRange(p);
+              for (var k = 0u; k < range.y; k++) {
+                let light = localLight(range, k);
+                scattered += lightAt(light, localShadow(light, p, vec3f(0.0), false), p, view);
+              }
             }
             let stepTransmittance = exp(-sigma * dl);
             // Energy-conserving integration of in-scattering over the step (Hillaire 2015).
