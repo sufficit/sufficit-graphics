@@ -93,6 +93,27 @@ internal static partial class WgslShaders
           return sum;
         }
 
+        // Cascade visibility of a fog sample: one comparison tap instead of the 3x3 filter surfaces need, since the march
+        // already averages many jittered samples along the ray. Same cascade choice and cross-fade as shadow().
+        fn fogShadow(p: vec3f) -> f32 {
+          let pick = cascadePick(p);
+          if (pick.x < 0.0) { return 1.0; }
+          let c = u32(pick.x);
+          var lit = fogCascade(c, p);
+          if (pick.y > 0.0) {
+            var next = 1.0;
+            if (c + 1u < u32(g.shadowParams.y)) { next = fogCascade(c + 1u, p); }
+            lit = mix(lit, next, pick.y);
+          }
+          return lit;
+        }
+
+        fn fogCascade(c: u32, p: vec3f) -> f32 {
+          let q = cascadeCoord(c, p, vec3f(0.0));
+          if (q.w < 0.5) { return 1.0; }
+          return textureSampleCompareLevel(shadowMap, shadowSampler, q.xy, i32(c), q.z - g.shadowParams.x);
+        }
+
         fn volumetrics(origin: vec3f, rayEnd: vec3f, pixel: vec2f) -> vec4f {
           let steps = $FOG_STEPS$;
           let total = distance(origin, rayEnd);
@@ -126,7 +147,7 @@ internal static partial class WgslShaders
             let sigma = fogDensity(p.y);
             if (sigma <= 1e-6) { continue; }
             var scattered = constantLight;
-            if (hasShadow) { scattered += sunRadiance * shadow(p, vec3f(0.0)); }
+            if (hasShadow) { scattered += sunRadiance * fogShadow(p); }
             let range = localRange(p);
             for (var k = 0u; k < range.y; k++) {
               let light = localLight(range, k);

@@ -41,11 +41,11 @@ public class NativeFogLightTests(ITestOutputHelper output)
         // Both paths use the same fog density, local lights, surface shading and camera.
         var module = WgslSources.Get("output", 1);
         const string constantLight = "var scattered = constantLight;";
-        const string shadow = "if (hasShadow) { scattered += sunRadiance * shadow(p, vec3f(0.0)); }";
+        const string shadow = "if (hasShadow) { scattered += sunRadiance * fogShadow(p); }";
         Assert.Contains(constantLight, module, StringComparison.Ordinal);
         Assert.Contains(shadow, module, StringComparison.Ordinal);
         var reference = module.Replace(constantLight, "var scattered = ambient * 0.25;", StringComparison.Ordinal)
-            .Replace(shadow, "for (var i = 0u; i < count; i++) { scattered += lightAt(g.lights[i], lightShadow(i, p, vec3f(0.0)), p, view); }",
+            .Replace(shadow, "for (var i = 0u; i < count; i++) { scattered += lightAt(g.lights[i], select(1.0, fogShadow(p), hasShadow && i32(i) == shadowIndex), p, view); }",
                 StringComparison.Ordinal);
         renderer.ReloadShaders(new Dictionary<string, string> { ["output"] = reference });
         var perStep = renderer.Render(192, 128);
@@ -55,6 +55,43 @@ public class NativeFogLightTests(ITestOutputHelper output)
         // Confirm the fog contributes visibly in both cases, so an empty fog pass cannot satisfy the comparison.
         scene.Weather.FogDensity = 0;
         Assert.True(perStep.Compare(renderer.Render(192, 128)).MeanDifference > 1);
+        Assert.Empty(NativeGpu.Problems(renderer));
+    }
+
+    // One shadow tap per fog sample against the 3x3 filter, at the most and the fewest steps.
+    [SkippableTheory]
+    [InlineData(32, 1)]
+    [InlineData(8, 2)]
+    public void SingleTapFogShadowMatchesTheFilteredLookup(int steps, int scale)
+    {
+        using var renderer = NativeGpu.Create(output, new NativeRendererOptions
+            { SampleCount = 1, ShadowMapSize = 1024, FogSteps = steps, FogScale = scale });
+        var scene = TestScenes.Forest(25);
+        scene.Weather.FogDensity = .03f;
+        scene.Add(new Node("sun")
+        {
+            Rotation = Quaternion.CreateFromYawPitchRoll(.45f, -.4f, 0),
+            Light = new Light { Kind = LightKind.Directional, Intensity = 4 }
+        });
+        renderer.Lighting.Shadows = true;
+        renderer.Load(scene);
+        (renderer.Camera.Radius, renderer.Camera.Beta) = (14, 1.3f);
+        var single = renderer.Render(192, 128);
+
+        var module = WgslSources.Get("output", 1, false, 16, steps);
+        const string tap = "sunRadiance * fogShadow(p)";
+        Assert.Contains(tap, module, StringComparison.Ordinal);
+        renderer.ReloadShaders(new Dictionary<string, string>
+            { ["output"] = module.Replace(tap, "sunRadiance * shadow(p, vec3f(0.0))", StringComparison.Ordinal) });
+        var filtered = renderer.Render(192, 128);
+        var difference = single.Compare(filtered, threshold: 8);
+        output.WriteLine(difference.ToString());
+        Assert.True(difference.MeanDifference < .5 && difference.OffShare < .01, difference.ToString());
+
+        // The shafts must be visible, or the comparison would prove nothing.
+        renderer.ReloadShaders(new Dictionary<string, string>
+            { ["output"] = module.Replace(tap, "sunRadiance", StringComparison.Ordinal) });
+        Assert.True(filtered.Compare(renderer.Render(192, 128)).MeanDifference > .5);
         Assert.Empty(NativeGpu.Problems(renderer));
     }
 
