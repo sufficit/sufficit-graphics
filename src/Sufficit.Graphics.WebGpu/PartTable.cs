@@ -30,7 +30,8 @@ internal sealed class PartTable
     /// </summary>
     internal void Rebuild(FrameScene scene, GpuResources resources, ObjectSlots slots, GpuInstanceSets? gpu = null)
     {
-        var parts = new List<DrawItem>();
+        var parts = new List<DrawItem>(Parts.Length);
+        var (added, addedCasters) = (new List<DrawItem>(), new List<DrawItem>());
         var stamp = ++_rebuild;
         foreach (var node in scene.MeshNodes)
         {
@@ -58,17 +59,21 @@ internal sealed class PartTable
                 for (var instance = first; instance < end; instance++)
                 {
                     var key = new ObjectSlotKey(node, primitive, instance);
+                    var (kept, cast) = (false, false);
                     if (_partOf.TryGetValue(key, out var part) && ReferenceEquals(part.Root, root))
                     {
                         if (part.Rebuild == stamp) continue;
                         // Another node came or went before this one: only its place in the flattened order changed.
                         part.NodeIndex = nodeIndex;
                         slots.Keep(part.Slot);
+                        (kept, cast) = (true, part.Casts);
                     }
                     else _partOf[key] = part = new DrawItem(node, nodeIndex, root, primitive, slots.Slot(node, primitive, instance), instance);
                     (part.Rebuild, part.Order) = (stamp, parts.Count);
                     part.Bind(pipeline, mesh, materialId, blend, solid, material?.AlphaMode == AlphaMode.Mask ? materialId : -1, morphOffset, localBounds, shadowMesh);
                     parts.Add(part);
+                    if (!kept) added.Add(part);
+                    if (part.Casts && !cast) addedCasters.Add(part);
                 }
             }
         }
@@ -76,11 +81,39 @@ internal sealed class PartTable
         if (_partOf.Count > parts.Count)
             foreach (var (key, part) in _partOf) if (part.Rebuild != stamp) _partOf.Remove(key);
         // Equal keys keep scene order (DrawItem.Order breaks the ties), so the packet is deterministic.
-        Parts = [.. parts];
-        Array.Sort(Parts, ByBatch);
+        Parts = Ordered(Parts, parts, added, stamp, casters: false, ByBatch);
         parts.RemoveAll(static part => !part.Casts);
-        ShadowOrder = [.. parts];
-        Array.Sort(ShadowOrder, ByShadowBatch);
+        ShadowOrder = Ordered(ShadowOrder, parts, addedCasters, stamp, casters: true, ByShadowBatch);
+    }
+
+    /// <summary>
+    /// The <paramref name="listed"/> parts in batch order. One tile that comes or goes leaves the order of all the others
+    /// alone, so only the <paramref name="added"/> parts are sorted and then merged into the previous order. Kept parts can
+    /// still change places (a new material, nodes moved within the scene): the result is checked, and sorted in full then.
+    /// </summary>
+    private static DrawItem[] Ordered(DrawItem[] previous, List<DrawItem> listed, List<DrawItem> added, int stamp, bool casters, Comparison<DrawItem> order)
+    {
+        added.Sort(order);
+        var merged = new DrawItem[listed.Count];
+        var (count, next, sorted) = (0, 0, true);
+        foreach (var part in previous)
+        {
+            if (part.Rebuild != stamp || casters && !part.Casts) continue;
+            while (next < added.Count && order(added[next], part) < 0) Append(added[next++]);
+            Append(part);
+            if (!sorted) break;
+        }
+        while (sorted && next < added.Count) Append(added[next++]);
+        if (sorted && count == merged.Length) return merged;
+        listed.CopyTo(merged);
+        Array.Sort(merged, order);
+        return merged;
+
+        void Append(DrawItem part)
+        {
+            if (count == merged.Length || count > 0 && order(merged[count - 1], part) > 0) sorted = false;
+            else merged[count++] = part;
+        }
     }
 
     private static readonly Comparison<DrawItem> ByBatch = static (a, b) =>

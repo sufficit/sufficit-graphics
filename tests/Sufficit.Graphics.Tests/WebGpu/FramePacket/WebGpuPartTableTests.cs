@@ -134,6 +134,46 @@ public class WebGpuPartTableTests
     }
 
     [Fact]
+    public void KeptOrdersMatchATableSortedFromScratch()
+    {
+        var scene = new Scene();
+        Material[] materials = [new() { Name = "a" }, new() { Name = "b" }, new() { Name = "c", AlphaMode = AlphaMode.Mask }];
+        Node Tile(int i) => new($"tile{i}") { Mesh = MeshBuilder.ToMesh($"tile{i}", MeshBuilder.Box(new(1, 1, 1), materials[i % 3])) };
+        var tiles = Enumerable.Range(0, 12).Select(Tile).ToArray();
+        scene.Nodes.AddRange(tiles);
+        var (resources, slots, table) = (new GpuResources(scene), new ObjectSlots(), new PartTable());
+        var frames = new FrameScene(scene, scene);
+        Action[] edits =
+        [
+            () => { },
+            () => scene.Nodes.Remove(tiles[4]),
+            () => scene.Nodes.Insert(0, Tile(20)),
+            () => { scene.Nodes.RemoveAt(2); scene.Nodes.Add(Tile(21)); scene.Nodes.Add(tiles[4]); },
+            () => scene.Nodes.Reverse(),                       // kept parts change places among themselves
+            () => materials[0].AlphaMode = AlphaMode.Blend,    // casters leave the shadow order
+            () => materials[0].AlphaMode = AlphaMode.Opaque,   // and come back
+            () => scene.Nodes.Clear(),
+            () => scene.Nodes.AddRange(tiles),
+        ];
+        for (var step = 0; step < edits.Length; step++)
+        {
+            edits[step]();
+            frames.Refresh(out _);
+            resources.RefreshMaterials();
+            foreach (var node in frames.MeshNodes)
+                foreach (var primitive in node.Mesh!.Primitives) resources.Include(node, primitive);
+            table.Rebuild(frames, resources, slots);
+            var fresh = new PartTable();
+            fresh.Rebuild(frames, resources, slots);
+            Assert.Equal(scene.Nodes.Count, table.Parts.Length);
+            Assert.True(Names(fresh.Parts).SequenceEqual(Names(table.Parts)), $"step {step}: batches");
+            Assert.True(Names(fresh.ShadowOrder).SequenceEqual(Names(table.ShadowOrder)), $"step {step}: shadows");
+        }
+
+        static IEnumerable<string> Names(DrawItem[] parts) => parts.Select(static part => part.Node.Name);
+    }
+
+    [Fact]
     public void BatchesNeedNoSortingAndStayDeterministic()
     {
         var scene = TestScenes.Forest(50);
