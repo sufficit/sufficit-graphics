@@ -170,7 +170,7 @@ public class WebGpuPartTableTests
             Assert.True(Names(fresh.ShadowOrder).SequenceEqual(Names(table.ShadowOrder)), $"step {step}: shadows");
         }
 
-        static IEnumerable<string> Names(DrawItem[] parts) => parts.Select(static part => part.Node.Name);
+        static IEnumerable<string?> Names(DrawItem[] parts) => parts.Select(static part => part.Node.Name);
     }
 
     [Fact]
