@@ -66,15 +66,26 @@ internal static partial class WgslShaders
           let uvNormal = slotUv(2u, in.uv);
           // Layered terrain repurposes the core map slots (MaterialBlock.TerrainSlot). Legacy capture keys also keep the reads.
           let allCoreMaps = !feature(F_CORE_MAP_SPECIALIZATION) || (feature(F_TERRAIN) && m.terrain[0].x > 0.5);
+          // Terrain without height blending reads its splat first and skips the base colours of layers that weigh nothing here.
+          let sheenColorTexel = extSampleTerrainSplat(12u, in.uv);
+          let sparseLayers = feature(F_TERRAIN) && m.terrain[0].x > 0.5 && (!feature(F_TERRAIN_HEIGHT) || m.terrain[0].y <= 0.0);
+          let coreMaps = allCoreMaps && !sparseLayers;
           var baseSample = vec4f(1.0);
-          if (allCoreMaps || feature(F_BASE_COLOR_MAP)) { baseSample = textureSample(baseTex, samp, slotUv(0u, in.uv)); }
+          if (coreMaps || feature(F_BASE_COLOR_MAP)) { baseSample = textureSample(baseTex, samp, slotUv(0u, in.uv)); }
           var mrSample = vec4f(1.0);
-          if (allCoreMaps || feature(F_METALLIC_ROUGHNESS_MAP)) { mrSample = textureSample(mrTex, samp, slotUv(1u, in.uv)); }
+          if (coreMaps || feature(F_METALLIC_ROUGHNESS_MAP)) { mrSample = textureSample(mrTex, samp, slotUv(1u, in.uv)); }
           var normalTexel = vec4f(0.5, 0.5, 1.0, 1.0);
-          if (allCoreMaps || feature(F_NORMAL_MAP)) { normalTexel = textureSample(normalTex, samp, uvNormal); }
-          let nSample = normalTexel.xyz * 2.0 - 1.0;
+          if (coreMaps || feature(F_NORMAL_MAP)) { normalTexel = textureSample(normalTex, samp, uvNormal); }
           var occTexel = vec4f(1.0);
-          if (allCoreMaps || feature(F_OCCLUSION_MAP)) { occTexel = textureSample(occTex, samp, slotUv(3u, in.uv)); }
+          if (coreMaps || feature(F_OCCLUSION_MAP)) { occTexel = textureSample(occTex, samp, slotUv(3u, in.uv)); }
+          if (sparseLayers) {
+            let weight = select(vec4f(1.0, 0.0, 0.0, 0.0), sheenColorTexel, m.terrain[0].z > 0.5);
+            baseSample = terrainTexel(baseTex, slotUv(0u, in.uv), weight.x);
+            mrSample = terrainTexel(mrTex, slotUv(1u, in.uv), weight.y);
+            normalTexel = terrainTexel(normalTex, uvNormal, weight.z);
+            occTexel = terrainTexel(occTex, slotUv(3u, in.uv), weight.w);
+          }
+          let nSample = normalTexel.xyz * 2.0 - 1.0;
           let occSample = occTexel.r;
           var emTexel = vec4f(1.0);
           if ((!feature(F_TERRAIN) || feature(F_TERRAIN_NORMALS)) && (allCoreMaps || feature(F_EMISSIVE_MAP))) {
@@ -91,7 +102,6 @@ internal static partial class WgslShaders
           let coatSample = coatTexel.r;
           let coatRoughnessSample = extSample(10u, in.uv).g;
           let coatNormalSample = extSample(11u, in.uv).xyz * 2.0 - 1.0;
-          let sheenColorTexel = extSampleTerrainSplat(12u, in.uv);
           let sheenColorSample = sheenColorTexel.rgb;
           let sheenRoughnessSample = extSample(13u, in.uv).a;
           let glossinessSample = extSample(17u, in.uv).a;

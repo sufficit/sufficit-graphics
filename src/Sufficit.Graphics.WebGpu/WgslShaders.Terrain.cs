@@ -4,7 +4,7 @@ internal static partial class WgslShaders
 {
     // Layered terrain (C30, TerrainLayers): blends up to four tiling layers by the splat weights. The texels come from the
     // slots the fragment shader samples anyway (MaterialBlock.TerrainSlot), so the terrain path adds arithmetic, not
-    // samples; behind F_TERRAIN, a pipeline of an ordinary material compiles none of it. TerrainQuality (C31) removes the
+    // samples, and without height blending it skips the layers that weigh nothing at a pixel; behind F_TERRAIN, a pipeline of an ordinary material compiles none of it. TerrainQuality (C31) removes the
     // normal maps (F_TERRAIN_NORMALS) and the height blend (F_TERRAIN_HEIGHT) from the terrain pipelines.
     private const string Terrain = """
         // Terrain words (MaterialBlock.WriteTerrain): [0] count, height-blend depth, splat, mask of layers with a base colour
@@ -13,6 +13,16 @@ internal static partial class WgslShaders
 
         // Written out for the four layers, without a private array or a loop: Mali GPUs size registers for such code badly (C25).
         fn terrainAlbedo(texel: vec4f, bit: u32) -> vec4f { return select(vec4f(1.0), texel, (u32(m.terrain[0].w) & bit) != 0u); }
+
+        // Base colour of a layer, read only where the layer has weight. The branch varies per pixel, so the derivatives that
+        // choose the mip level are taken before it.
+        fn terrainTexel(map: texture_2d<f32>, uv: vec2f, weight: f32) -> vec4f {
+          let dx = dpdx(uv);
+          let dy = dpdy(uv);
+          var texel = vec4f(1.0);
+          if (weight > 0.0) { texel = textureSampleGrad(map, samp, uv, dx, dy); }
+          return texel;
+        }
 
         fn terrainBlend(t0: vec4f, t1: vec4f, t2: vec4f, t3: vec4f, n0: vec4f, n1: vec4f, n2: vec4f, n3: vec4f, splat: vec4f) -> TerrainSurface {
           let count = m.terrain[0].x;
