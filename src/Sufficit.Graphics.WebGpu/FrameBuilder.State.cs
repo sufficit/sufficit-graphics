@@ -19,12 +19,6 @@ internal sealed partial class FrameBuilder
     /// <summary>Smoothed C# time of the packet build, by stage.</summary>
     internal FrameBuildTimings BuildTimings => _clock.Timings;
 
-    /// <summary>Times the part tables were rebuilt because the scene's structure or materials changed.</summary>
-    internal long Rebuilds { get; private set; }
-
-    /// <summary>Total time of those rebuilds, in milliseconds.</summary>
-    internal double RebuildMs { get; private set; }
-
     /// <summary>Instances drawn in the last frame (after culling).</summary>
     internal int LastInstances { get; private set; }
 

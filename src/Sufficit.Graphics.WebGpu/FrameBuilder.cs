@@ -129,7 +129,9 @@ internal sealed partial class FrameBuilder
         _clock.Start();
         // Raw images edited in place (Image.SetPixels) are written into their textures; nothing else changes.
         _resources.RefreshTexels();
+        var scan = System.Diagnostics.Stopwatch.GetTimestamp();
         var structure = _scene.Refresh(out var reassigned);
+        MarkScan(scan, structure);
         if (structure) _sweepSlots = true;
         // A reassigned material (a material variant, for example) keeps the flattened nodes, their slots and their
         // object entries: only the part table is rebuilt with the new material ids. An edited material can need another
@@ -137,22 +139,25 @@ internal sealed partial class FrameBuilder
         // without rebuilding anything.
         if (_resources.RefreshMaterials() || structure || reassigned)
         {
-            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            _rebuildMark = System.Diagnostics.Stopwatch.GetTimestamp();
             _resources.FindSwaying(_scene.MeshNodes);
             foreach (var node in _scene.MeshNodes)
             {
                 foreach (var primitive in node.Mesh!.Primitives) _resources.Include(node, primitive);
                 _resources.IncludeShadowMesh(node);
             }
+            MarkRebuild(RebuildStage.Resources);
             // What nothing references any more is released, and its cached bounds with it.
             _resources.Collect(_scene.MeshNodes);
             _parts.Forget(_resources.ReleasedPrimitives);
+            MarkRebuild(RebuildStage.Release);
             _gpu.Rebuild(_scene, _resources, _slots, _parts);
+            MarkRebuild(RebuildStage.Sets);
             _parts.Rebuild(_scene, _resources, _slots, _gpu);
             // Meshes, materials or slots may differ under the same ids: no shadow map layer can be trusted.
             _shadowPasses.Cache.Invalidate();
             Rebuilds++;
-            RebuildMs += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            MarkRebuild(RebuildStage.Parts);
         }
         _clock.Mark(FrameStage.Scene);
     }

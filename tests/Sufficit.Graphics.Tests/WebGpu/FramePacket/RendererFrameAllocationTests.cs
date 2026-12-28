@@ -81,6 +81,9 @@ public sealed class RendererFrameAllocationTests(ITestOutputHelper output)
         // Rebuilt once, although both paths looked at the scene.
         Assert.Equal(steady.Rebuilds + 1, added.Rebuilds);
         Assert.True(added.RebuildMs > steady.RebuildMs);
+        var rebuild = added.Rebuild;
+        Assert.Equal(added.RebuildMs, rebuild.Resources + rebuild.Release + rebuild.Sets + rebuild.Parts, 6);
+        Assert.True(steady.ScanMs > 0);
         Assert.Equal(steady.AsyncFrames + 1, added.AsyncFrames);
         Assert.True(added.AsyncWaitMs > steady.AsyncWaitMs);
         // The stages explain the whole wait, and the new mesh is one of them.
