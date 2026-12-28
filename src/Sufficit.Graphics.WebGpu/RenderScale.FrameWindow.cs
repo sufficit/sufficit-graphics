@@ -33,6 +33,19 @@ internal sealed partial class RenderScale
         /// </summary>
         internal double Mean(int count)
         {
+            count = Sort(count);
+            var trim = count / 10;
+            var sum = 0.0;
+            for (var i = trim; i < count - trim; i++) sum += _sorted[i];
+            return sum / (count - 2 * trim);
+        }
+
+        /// <summary>The median of the newest <paramref name="count"/> frame times (at most those in the window).</summary>
+        internal double Median(int count) => _sorted[Sort(count) / 2];
+
+        // Sorts the newest frame times into _sorted and returns how many there are.
+        private int Sort(int count)
+        {
             count = Math.Min(count, _count);
             // Insertion sort of at most UpSettle values: cheap, exact and allocation-free.
             for (var i = 0; i < count; i++)
@@ -42,10 +55,7 @@ internal sealed partial class RenderScale
                 for (; j >= 0 && _sorted[j] > value; j--) _sorted[j + 1] = _sorted[j];
                 _sorted[j + 1] = value;
             }
-            var trim = count / 10;
-            var sum = 0.0;
-            for (var i = trim; i < count - trim; i++) sum += _sorted[i];
-            return sum / (count - 2 * trim);
+            return count;
         }
 
         /// <summary>The mean of the newest <paramref name="count"/> frame times, each counted up to <paramref name="cap"/>.</summary>

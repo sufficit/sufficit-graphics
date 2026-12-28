@@ -5,6 +5,8 @@ internal sealed partial class RenderScale
     // Holding the display's refresh (DynamicResolution.HoldRefresh): how far over the target the mean may be before a step
     // down, how close to it counts as held, and the gain that keeps a step down which did not reach the target.
     private const double RefreshDown = 1.06, RefreshHeld = 1.03, RefreshGain = .9;
+    // How much longer than the target the display's own interval may be (see RefreshInterval).
+    private const double RefreshSlack = 1.1;
     // The wait before a larger scale is tried, in milliseconds of frame time: short after a try that held, else doubled.
     // A tried scale that loses the refresh within ProvenMs counts as a failed try: it held by luck, at the limit.
     internal const double ProbeAgainMs = 2000, ProbeMs = 8000, MaxProbeMs = 120000, ProvenMs = 60000;
@@ -32,6 +34,16 @@ internal sealed partial class RenderScale
         if (_gpu.Count < GpuLeast) return false;
         var ratio = _level > 0 && _before <= 0 && !_probing ? ScaleOf(_level - 1) / ScaleOf(_level) : 1;
         return _gpu.Mean(GpuSettle) * ratio * ratio < target * GpuRoom;
+    }
+
+    // The interval the browser really presents at. A tab may run a little slower than the display it was configured for
+    // (17.8 ms against 16.7), whatever is drawn: judged by the nominal interval, every frame would look late and the scale
+    // would fall for nothing. The median is that interval while fewer than half of the refreshes are missed; a median
+    // further from the target is a slow frame, not a slow display, and leaves the target as it is.
+    private double RefreshInterval(double target)
+    {
+        var median = _window.Median(UpSettle);
+        return median > target && median <= target * RefreshSlack ? median : target;
     }
 
     // Reads the pace of the last frames and handles tries of a larger scale. Returns whether the common rules may decide.

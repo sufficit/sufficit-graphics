@@ -124,7 +124,11 @@ internal sealed partial class RenderScale(DynamicResolution? settings)
         _average = _window.Mean(Settle);
         if (_frames < Warmup + Settle) return;
         var target = settings!.TargetFrameTime;
-        if (settings.HoldRefresh && !Refresh(target)) return;
+        if (settings.HoldRefresh)
+        {
+            target = RefreshInterval(target);
+            if (!Refresh(target)) return;
+        }
         if (_before > 0)
         {
             // The first decision after a step down: undo it when it bought too little, and hold the scale above it for a

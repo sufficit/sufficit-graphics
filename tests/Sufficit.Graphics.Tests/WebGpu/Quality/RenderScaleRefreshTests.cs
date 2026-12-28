@@ -55,6 +55,33 @@ public class RenderScaleRefreshTests
         Assert.Equal((1f, 0), (scale.Scale, model.Changes));
     }
 
+    // A browser tab that presents every 17.8 ms, whatever is drawn, on a display configured as 60 Hz.
+    private const double SlowTab = 17.8;
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ATabSlowerThanTheTargetKeepsTheFullCanvas(double reading)
+    {
+        // 15 ms of GPU time fits the interval, but is over the share that counts as room to spare.
+        var (scale, model) = Device(1, 6, 8, 1);
+        (model.VsyncMs, model.GpuReading) = (SlowTab, reading);
+        model.Frames(6000);
+        Assert.Equal((1f, 0), (scale.Scale, model.Changes));
+    }
+
+    [Fact]
+    public void ATabSlowerThanTheTargetRaisesTheScaleAgain()
+    {
+        var (scale, model) = Device(1, 40, 10, 1);
+        model.VsyncMs = SlowTab;
+        model.Frames(1200);
+        Assert.True(scale.Scale < .75f, $"scale {scale.Scale}");
+        model.SceneMs = 2;
+        model.Frames(12000);
+        Assert.Equal(1f, scale.Scale);
+    }
+
     // The mean scale and the missed refreshes of five minutes, after the scale settled.
     private static (double Scale, int Missed) Run(double sceneMs, double outputMs, double hitches, double reading, int seed)
     {
