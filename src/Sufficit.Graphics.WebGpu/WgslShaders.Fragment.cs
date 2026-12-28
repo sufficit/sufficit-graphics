@@ -55,6 +55,12 @@ internal static partial class WgslShaders
           return layered * light[1] * visibility;
         }
 
+        // Whether light from direction l can add anything to the surface: every reflected lobe carries dot(n, l), the clear
+        // coat its own normal's, and a translucent surface also takes light from behind. Elsewhere the shadow lookup is skipped.
+        fn reaches(s: Surface, l: vec3f, translucent: bool) -> bool {
+          return translucent || dot(s.n, l) > 0.0 || (feature(F_CLEARCOAT) && s.coat > 0.0 && dot(s.coatN, l) > 0.0);
+        }
+
         @fragment fn fs(in: VOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
           // Keep UV derivatives before the discard paths. The core map guards use pipeline constants and a material uniform.
           let uvNormal = slotUv(2u, in.uv);
@@ -217,6 +223,7 @@ internal static partial class WgslShaders
             let count = u32(g.params.z);
             for (var i = 0u; i < count; i++) {
               let light = incident(g.lights[i], in.world, 1e-4);
+              if (!reaches(surface, light[0], translucent)) { continue; }
               let side = select(geometric, -geometric, translucent && dot(geometric, light[0]) < 0.0);
               direct += shade(surface, light, lightVisibility(i, in.world, side, tinted));
             }
@@ -225,6 +232,7 @@ internal static partial class WgslShaders
             for (var k = 0u; feature(F_LOCAL_LIGHTS) && k < range.y; k++) {
               let light = localLight(range, k);
               let arriving = incident(light, in.world, 1e-4);
+              if (!reaches(surface, arriving[0], translucent)) { continue; }
               let side = select(geometric, -geometric, translucent && dot(geometric, arriving[0]) < 0.0);
               direct += shade(surface, arriving, localVisibility(light, in.world, side, tinted));
             }
