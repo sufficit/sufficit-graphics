@@ -75,8 +75,9 @@ public class RenderScaleRefreshTests
     {
         var (scale, model) = Device(1, 40, 10, 1);
         model.VsyncMs = SlowTab;
-        model.Frames(1200);
-        Assert.True(scale.Scale < .75f, $"scale {scale.Scale}");
+        // Whole intervals of 17.8 ms hide some useful steps, so the descent takes longer than at 60 Hz.
+        model.Frames(3000);
+        Assert.True(scale.Scale < .7f, $"scale {scale.Scale}");
         model.SceneMs = 2;
         model.Frames(12000);
         Assert.Equal(1f, scale.Scale);
