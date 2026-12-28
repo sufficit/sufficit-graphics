@@ -214,16 +214,23 @@ internal static partial class WgslShaders
           return vec4f(uv, ndc.z, select(1.0, 0.0, outside));
         }
 
-        // 3x3 PCF in one layer of the cascade array; outside the cascade's square the point is lit.
+        // 3x3 PCF in one layer of the cascade array; outside the cascade's square the point is lit. The nine bilinear
+        // comparisons weigh a 4x4 texel block by (1-f, 1, 1, f) per axis, so four taps placed between texel pairs give the same sum.
         fn shadowCascade(c: u32, world: vec3f, n: vec3f) -> f32 {
           let q = cascadeCoord(c, world, n);
           if (q.w < 0.5) { return 1.0; }
-          var sum = 0.0;
-          for (var y = -1; y <= 1; y++) {
-            for (var x = -1; x <= 1; x++) {
-              sum += textureSampleCompareLevel(shadowMap, shadowSampler, q.xy + vec2f(f32(x), f32(y)) * g.shadowParams.z, i32(c), q.z - g.shadowParams.x);
-            }
-          }
+          let texel = g.shadowParams.z;
+          let at = q.xy / texel - 0.5;
+          let f = fract(at);
+          let near = 2.0 - f;
+          let far = 1.0 + f;
+          let a = (floor(at) - 0.5 + 1.0 / near) * texel;
+          let b = (floor(at) + 1.5 + f / far) * texel;
+          let depth = q.z - g.shadowParams.x;
+          let sum = near.x * near.y * textureSampleCompareLevel(shadowMap, shadowSampler, a, i32(c), depth)
+            + far.x * near.y * textureSampleCompareLevel(shadowMap, shadowSampler, vec2f(b.x, a.y), i32(c), depth)
+            + near.x * far.y * textureSampleCompareLevel(shadowMap, shadowSampler, vec2f(a.x, b.y), i32(c), depth)
+            + far.x * far.y * textureSampleCompareLevel(shadowMap, shadowSampler, b, i32(c), depth);
           return sum / 9.0;
         }
 
