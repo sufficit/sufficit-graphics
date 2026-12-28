@@ -1,11 +1,12 @@
 #!/bin/bash
 # Purpose: download the Khronos sample models used by the visual scenarios into the published viewer (not committed).
 # Usage: tests/visual/fetch-models.sh <publish/wwwroot>
-# Last modified: 2026-12-27
+# Last modified: 2026-12-28
 set -euo pipefail
 target="$1/models"
 commit=6927e3f720516e33929f0361d564a2c075f4b3d2
 # The mirror serves the same pinned commit when the first host refuses; the hash decides for both.
+# The hashes are compared here because the macOS sha256sum has no --status option.
 origin="${SUFFICIT_MODELS_ORIGIN:-https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/$commit}"
 mirror="https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Assets@$commit"
 mkdir -p "$target"
@@ -14,7 +15,7 @@ while read -r model hash; do
   [ -f "$file" ] && continue
   for host in "$origin" "$mirror"; do
     if curl -sSfL --retry 3 --connect-timeout 20 -o "$file.part" "$host/Models/$model/glTF-Binary/$model.glb" \
-      && echo "$hash  $file.part" | sha256sum -c --status; then
+      && [ "$(sha256sum < "$file.part" | cut -d ' ' -f 1)" = "$hash" ]; then
       mv "$file.part" "$file"
       break
     fi
