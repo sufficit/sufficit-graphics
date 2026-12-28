@@ -238,7 +238,9 @@ class Executor {
         raw[i * 2 + 1] = ticks[i * 2 + 1] > ticks[i * 2] ? Number(ticks[i * 2 + 1] - ticks[i * 2]) : 0;
       }
       timing.buffer.unmap();
-      this.lastTiming = raw;
+      // The last frames, each behind a marker pair: passes that skip frames (far cascades) only show in a mean.
+      (this.timingFrames ??= []).push([this.options.timingFrameMark, 0, ...raw]);
+      if (this.timingFrames.length > this.options.timingFrames) this.timingFrames.shift();
       // Handed to C# once, with the next frame (dynamic resolution).
       this.freshGpuMs = raw.reduce((sum, value, i) => i % 2 ? sum + value : sum, 0) / 1e6;
     }).catch(() => {}).finally(() => { timing.busy = false; });
@@ -1203,8 +1205,8 @@ class Executor {
     this.stats.released = (this.stats.released ?? 0) + meshes.length + materials.length + textures.length;
   }
 
-  // The last frame read back as (kind, nanoseconds) pairs; null when the device has no timestamp queries.
-  getTimings() { return this.querySet ? (this.lastTiming ?? []) : null; }
+  // The last frames read back as (kind, nanoseconds) pairs, for C# to average; null when the device has no timestamp queries.
+  getTimings() { return this.querySet ? (this.timingFrames ?? []).flat() : null; }
 
   getStats() { return { adapter: this.adapter, draws: this.stats.draws, fps: this.stats.fps, frameBytes: this.stats.frameBytes, instances: this.stats.instances ?? 0,
     csharpMs: this.stats.csharpMs ?? 0, encodeMs: this.stats.encodeMs ?? 0, updatedObjects: this.stats.updated ?? 0,

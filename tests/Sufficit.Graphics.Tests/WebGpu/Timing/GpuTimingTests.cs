@@ -43,6 +43,21 @@ public class GpuTimingTests
     }
 
     [Fact]
+    public void MarkedFramesAreAveragedSoAPassThatSkipsFramesCountsItsShare()
+    {
+        // The far cascade (1.5 ms) runs every other frame; one frame alone would read 1.0 or 2.5 ms.
+        double[] raw = [GpuTimings.FrameMark, 0, (int)RenderPassKind.CascadeShadow, 1e6, (int)RenderPassKind.CascadeShadow, 1.5e6, (int)RenderPassKind.Opaque, 4e6,
+            GpuTimings.FrameMark, 0, (int)RenderPassKind.CascadeShadow, 1e6, (int)RenderPassKind.Opaque, 6e6];
+        var (total, passes) = GpuTimings.Aggregate(raw);
+        Assert.Equal(6.75, total!.Value, 6);
+        Assert.Equal([RenderPassKind.CascadeShadow, RenderPassKind.Opaque], passes.Select(p => p.Kind));
+        Assert.Equal((2, 1), (passes[0].Count, passes[1].Count));
+        Assert.Equal(1.75, passes[0].Ms, 6);
+        Assert.Equal(5, passes[1].Ms, 6);
+        Assert.Equal(0, GpuTimings.MeanFrames % CascadeShadows.MaxInterval);
+    }
+
+    [Fact]
     public void NoDataMeansNullNotZero()
     {
         Assert.Null(GpuTimings.Aggregate(null).Total);

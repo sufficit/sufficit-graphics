@@ -84,6 +84,8 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             PassLabels = GpuTimings.PassLabels,
             TimingQueries = GpuTimings.QueryCapacity,
             TimingRing = GpuTimings.Ring,
+            TimingFrames = GpuTimings.MeanFrames,
+            TimingFrameMark = GpuTimings.FrameMark,
             // KTX2 textures: GPU formats to transcode to, in order of preference (the executor checks device features).
             CompressedTextures = CompressedTextureFormat.Preferred,
             // C# decides the scene depth convention: reverse-Z in a float buffer.
@@ -182,7 +184,7 @@ public sealed partial class WebGpuRenderer : IAsyncDisposable, IRendererGauges
             Wait = WaitTimings, Rebuild = _frame?.RebuildTimings ?? default, ScanMs = _frame?.ScanMs ?? 0 };
         CheckBudget();
         if (!_options.GpuTiming) return stats;
-        // Raw (kind, nanoseconds) pairs of the last frame the executor read back, or null without timestamp queries.
+        // Raw (kind, nanoseconds) pairs of the last frames the executor read back, or null without timestamp queries.
         var raw = await _executor.TimingsAsync();
         var (total, passes) = GpuTimings.Aggregate(raw);
         if (total is { } gpu) WebGpuTelemetry.FrameGpu.Record(gpu);

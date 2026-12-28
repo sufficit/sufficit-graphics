@@ -13,10 +13,10 @@ namespace Sufficit.Graphics.WebGpu;
 /// <param name="Released">Meshes, materials and textures released since the scene was loaded, because nothing referenced them.</param>
 /// <param name="Memory">Estimated GPU memory per category, computed in C# (<see cref="WebGpuRenderer.Memory"/>).</param>
 /// <param name="GpuMs">
-/// GPU time of the last measured frame (the sum of its timed passes) in milliseconds, or null when
+/// Mean GPU time per frame over the last measured frames (at most 32; the sum of their timed passes) in milliseconds, or null when
 /// <see cref="WebGpuViewOptions.GpuTiming"/> is off, the device has no <c>timestamp-query</c> or nothing was measured yet.
 /// </param>
-/// <param name="Passes">That frame's GPU time per pass kind, in kind order (empty when <paramref name="GpuMs"/> is null).</param>
+/// <param name="Passes">Those frames' mean GPU time per pass kind, in kind order (empty when <paramref name="GpuMs"/> is null).</param>
 /// <param name="Quality">The renderer's quality choices (<see cref="WebGpuRenderer.Quality"/>).</param>
 /// <param name="RenderScale">The render targets' scale per axis against the canvas as it is (below 1 while dynamic resolution draws below the canvas resolution).</param>
 /// <param name="PixelRatio">The canvas backing store's device pixels per CSS pixel, as the executor sized it (0: not reported).</param>
