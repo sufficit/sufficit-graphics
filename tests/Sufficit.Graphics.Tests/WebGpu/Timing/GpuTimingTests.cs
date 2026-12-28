@@ -66,7 +66,7 @@ public class GpuTimingTests
         var read = System.Text.RegularExpressions.Regex.Matches(script, @"\boptions\??\.([a-zA-Z]+)").Select(m => m.Groups[1].Value).Distinct().ToArray();
         Assert.Contains("timingFrameMark", read);
         using var json = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(new WebGpuViewOptions { GpuTiming = true }, 1));
-        Assert.Empty(read.Where(name => !json.RootElement.TryGetProperty(name, out _)));
+        Assert.All(read, name => Assert.True(json.RootElement.TryGetProperty(name, out _), name));
         Assert.Equal(GpuTimings.MeanFrames, json.RootElement.GetProperty("timingFrames").GetInt32());
         Assert.Equal(GpuTimings.FrameMark, json.RootElement.GetProperty("timingFrameMark").GetInt32());
     }
