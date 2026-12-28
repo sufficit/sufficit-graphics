@@ -61,6 +61,19 @@ internal sealed partial class GpuResources
     }
 
     /// <summary>
+    /// <see cref="Include"/> for a rebuild: a primitive whose mesh and material are known needs nothing here, because the
+    /// part tables rebuilt next look its pipeline up when an input changed. Material variants are always checked, so
+    /// that their pipelines exist before one is selected.
+    /// </summary>
+    internal void IncludeNew(Node node)
+    {
+        foreach (var primitive in node.Mesh!.Primitives)
+            if (primitive.VariantMappings.Count > 0 || !_meshIds.ContainsKey(primitive)
+                || primitive.Material is { } material && !_materialIds.ContainsKey(material)) Include(node, primitive);
+        IncludeShadowMesh(node);
+    }
+
+    /// <summary>
     /// Registers the geometry of a node's shadow proxy (<see cref="Node.ShadowMesh"/>): meshes only, since shadow passes
     /// draw with the pipelines and materials of the parts they stand for.
     /// </summary>

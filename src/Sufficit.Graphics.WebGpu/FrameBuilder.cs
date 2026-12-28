@@ -141,11 +141,7 @@ internal sealed partial class FrameBuilder
         {
             _rebuildMark = System.Diagnostics.Stopwatch.GetTimestamp();
             _resources.FindSwaying(_scene.MeshNodes);
-            foreach (var node in _scene.MeshNodes)
-            {
-                foreach (var primitive in node.Mesh!.Primitives) _resources.Include(node, primitive);
-                _resources.IncludeShadowMesh(node);
-            }
+            foreach (var node in _scene.MeshNodes) _resources.IncludeNew(node);
             MarkRebuild(RebuildStage.Resources);
             // What nothing references any more is released, and its cached bounds with it.
             _resources.Collect(_scene.MeshNodes);

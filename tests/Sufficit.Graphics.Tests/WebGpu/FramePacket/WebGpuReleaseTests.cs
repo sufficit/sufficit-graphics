@@ -99,4 +99,38 @@ public class WebGpuReleaseTests
         Assert.Contains(resources.MaterialId(material), resources.ChangedMaterials);
         Assert.Empty(resources.PendingMaterialReleases);
     }
+
+    [Fact]
+    public void TilesThatComeAndGoReleaseOnlyTheirOwnResources()
+    {
+        var shared = new Material { Name = "shared", BaseColorTexture = new TextureReference { Texture = Png("shared") } };
+        var scene = new Scene();
+        var kept = scene.Add(TestScenes.Ball("kept", Vector3.Zero, shared));
+        var resources = new GpuResources(scene);
+        var builder = new FrameBuilder(scene, resources);
+        Frame(builder);
+        var (mesh, material) = (resources.MeshId(kept.Mesh!.Primitives[0]), resources.MaterialId(shared));
+        for (var step = 0; step < 40; step++)
+        {
+            var own = new Material { Name = "own", BaseColorTexture = new TextureReference { Texture = Png("own") } };
+            var (first, second) = (scene.Add(TestScenes.Ball("first", new(3, 0, 0), own)), scene.Add(TestScenes.Ball("second", new(-3, 0, 0), shared)));
+            Assert.Equal(3, Frame(builder).Header(1));
+            Assert.Empty(resources.PendingMeshReleases);
+            int[] meshes = [resources.MeshId(first.Mesh!.Primitives[0]), resources.MeshId(second.Mesh!.Primitives[0])];
+            var painted = resources.MaterialId(own);
+
+            scene.Nodes.Remove(first);
+            scene.Nodes.Remove(second);
+            Assert.Equal(1, Frame(builder).Header(1));
+            Assert.Equal(meshes.Order(), resources.PendingMeshReleases.Order());
+            Assert.Equal([painted], resources.PendingMaterialReleases);
+            Assert.Equal([step + 1], resources.PendingTextureReleases);
+            resources.PendingMeshReleases.Clear();
+            resources.PendingMaterialReleases.Clear();
+            resources.PendingTextureReleases.Clear();
+        }
+        Assert.Equal(mesh, resources.MeshId(kept.Mesh.Primitives[0]));
+        Assert.Equal(material, resources.MaterialId(shared));
+        Assert.False(resources.IsMeshReleased(mesh) || resources.IsMaterialReleased(material) || resources.IsTextureReleased(0));
+    }
 }
