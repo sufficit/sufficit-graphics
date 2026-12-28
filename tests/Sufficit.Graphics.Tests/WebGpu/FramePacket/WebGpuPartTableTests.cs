@@ -174,6 +174,61 @@ public class WebGpuPartTableTests
     }
 
     [Fact]
+    public void KeptBindingsMatchATableLookedUpFromScratch()
+    {
+        var (scene, parent, child, leaves) = Plant();
+        var (stem, other) = (parent.Mesh!.Primitives[0], new Material { Name = "other", DoubleSided = true });
+        var copies = scene.Add(new Node("copies") { Mesh = MeshBuilder.ToMesh("copies", MeshBuilder.Box(new(.3f, .3f, .3f), leaves)), Instances = new NodeInstances(3) });
+        var proxy = MeshBuilder.ToMesh("proxy", MeshBuilder.Box(new(1, 1, 1)));
+        var (resources, slots, table) = (new GpuResources(scene), new ObjectSlots(), new PartTable());
+        var frames = new FrameScene(scene, scene);
+        Action[] edits =
+        [
+            () => { },
+            () => scene.Add(new Node("extra") { Mesh = MeshBuilder.ToMesh("extra", MeshBuilder.Box(new(1, 1, 1), other)) }),
+            () => stem.Material = other,
+            () => stem.Material = null,
+            () => leaves.WindResponse = 1,                     // the stem sways with its crown
+            () => leaves.WindResponse = 0,
+            () => leaves.AlphaMode = AlphaMode.Mask,
+            () => leaves.AlphaMode = AlphaMode.Opaque,
+            () => parent.ShadowMesh = proxy,
+            () => proxy.Primitives.Clear(),
+            () => parent.ShadowMesh = null,
+            () => copies.Instances = new NodeInstances(5),
+            () => scene.Nodes.Remove(parent),
+            () => scene.Nodes.Insert(0, parent),               // the same primitives under new mesh ids
+            () => parent.RemoveChild(child),
+        ];
+        for (var step = 0; step < edits.Length; step++)
+        {
+            edits[step]();
+            frames.Refresh(out _);
+            resources.RefreshMaterials();
+            resources.FindSwaying(frames.MeshNodes);
+            foreach (var node in frames.MeshNodes)
+            {
+                foreach (var primitive in node.Mesh!.Primitives) resources.Include(node, primitive);
+                resources.IncludeShadowMesh(node);
+            }
+            resources.Collect(frames.MeshNodes);
+            table.Forget(resources.ReleasedPrimitives);
+            var before = table.Parts.ToDictionary(static part => part, static part => part.Binding);
+            table.Rebuild(frames, resources, slots);
+            var fresh = new PartTable();
+            fresh.Rebuild(frames, resources, slots);
+            Assert.NotEmpty(table.Parts);
+            Assert.True(Bound(fresh.Parts).SequenceEqual(Bound(table.Parts)), $"step {step}: parts");
+            Assert.True(Bound(fresh.ShadowOrder).SequenceEqual(Bound(table.ShadowOrder)), $"step {step}: shadows");
+            // A node that only joins the scene leaves every other binding alone.
+            if (step == 1) Assert.All(before, static kept => Assert.Same(kept.Value, kept.Key.Binding));
+        }
+
+        static IEnumerable<object> Bound(DrawItem[] parts) => parts.Select(static part => (object)(part.Slot, part.NodeIndex, part.Pipeline, part.Mesh,
+            part.Material, (part.Blend, part.Solid, part.Casts), part.ShadowMesh, part.ShadowKey, part.MorphOffset, part.LocalBounds.Min, part.LocalBounds.Max));
+    }
+
+    [Fact]
     public void BatchesNeedNoSortingAndStayDeterministic()
     {
         var scene = TestScenes.Forest(50);

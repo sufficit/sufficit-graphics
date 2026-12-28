@@ -94,11 +94,16 @@ internal sealed class DrawItem
         return true;
     }
 
-    internal void Bind(int pipeline, int mesh, int material, bool blend, bool solid, int shadowKey, int morphOffset, BoundingBox localBounds, int shadowMesh)
+    /// <summary>What the ids, flags and local bounds were copied from; null before the first <see cref="Bind"/>.</summary>
+    internal PartBinding? Binding { get; private set; }
+
+    internal void Bind(PartBinding binding)
     {
+        if (ReferenceEquals(Binding, binding)) return;
         // Kept world bounds come from the local ones: new local bounds need a new pose.
-        if (localBounds.Min != LocalBounds.Min || localBounds.Max != LocalBounds.Max) Posed = false;
-        (Pipeline, Mesh, Material, Blend, Solid, ShadowKey, MorphOffset, LocalBounds, ShadowMesh) =
-            (pipeline, mesh, material, blend, solid, shadowKey, morphOffset, localBounds, shadowMesh);
+        if (binding.LocalBounds.Min != LocalBounds.Min || binding.LocalBounds.Max != LocalBounds.Max) Posed = false;
+        Binding = binding;
+        (Pipeline, Mesh, Material, Blend, Solid) = (binding.Pipeline, binding.Mesh, binding.Material, binding.Blend, binding.Solid);
+        (ShadowKey, MorphOffset, LocalBounds, ShadowMesh) = (binding.ShadowKey, binding.MorphOffset, binding.LocalBounds, binding.ShadowMesh);
     }
 }

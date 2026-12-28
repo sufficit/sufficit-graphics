@@ -33,6 +33,9 @@ internal sealed partial class GpuResources
         primitive.Targets.Count == 0 && MorphOffset(primitive) < 0 && node.Skin is null && node.Instances?.Poses is null
         && !Moves(material) && !_swayingRoots.Contains(Root(node));
 
+    /// <summary>A part under <paramref name="root"/> is driven by the wind (<see cref="FindSwaying"/>).</summary>
+    internal bool Sways(Node root) => _swayingRoots.Contains(root);
+
     // Any non-zero value counts, as in the shader (a negative press response also reaches it).
     private static bool Moves(Material? material) =>
         material is not null && (material.WindResponse != 0 || material.PressResponse != 0 || material.GroundCoverRange != 0);

@@ -40,6 +40,7 @@ internal sealed class PartTable
             var root = node;
             while (root.Parent is not null) root = root.Parent;
             var nodeIndex = scene.IndexOf(node);
+            var sways = resources.Sways(root);
             // A node with instances draws one part per instance and none at the node itself.
             var (first, end) = node.Instances is { } instances ? (0, instances.Count) : (-1, 0);
             var primitives = node.Mesh!.Primitives;
@@ -47,15 +48,7 @@ internal sealed class PartTable
             {
                 var primitive = primitives[index];
                 if (primitive.VertexCount == 0) continue;
-                var material = primitive.Material;
-                var mesh = resources.MeshId(primitive);
-                var shadowMesh = resources.ShadowMeshId(node, primitive, index);
-                var materialId = resources.MaterialId(material);
-                var pipeline = resources.PipelineId(node, primitive, material);
-                var blend = material?.AlphaMode == AlphaMode.Blend || material?.TransmissionFactor > 0;
-                var solid = node.Name != "sg:ground"
-                    && primitive.Topology is PrimitiveTopology.Triangles or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan;
-                var (morphOffset, localBounds) = (resources.MorphOffset(primitive), LocalBounds(primitive));
+                PartBinding? binding = null;
                 for (var instance = first; instance < end; instance++)
                 {
                     var key = new ObjectSlotKey(node, primitive, instance);
@@ -70,7 +63,11 @@ internal sealed class PartTable
                     }
                     else _partOf[key] = part = new DrawItem(node, nodeIndex, root, primitive, slots.Slot(node, primitive, instance), instance);
                     (part.Rebuild, part.Order) = (stamp, parts.Count);
-                    part.Bind(pipeline, mesh, materialId, blend, solid, material?.AlphaMode == AlphaMode.Mask ? materialId : -1, morphOffset, localBounds, shadowMesh);
+                    // The instances of a primitive share one binding, looked up again only when what it came from changed.
+                    if (binding is null)
+                        binding = part.Binding is { } bound && bound.Holds(node, primitive, index, sways, resources) ? bound
+                            : new PartBinding(node, primitive, index, sways, resources, LocalBounds(primitive));
+                    part.Bind(binding);
                     parts.Add(part);
                     if (!kept) added.Add(part);
                     if (part.Casts && !cast) addedCasters.Add(part);

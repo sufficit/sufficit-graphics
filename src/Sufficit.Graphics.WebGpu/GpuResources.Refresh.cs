@@ -14,6 +14,9 @@ internal sealed partial class GpuResources
     private readonly float[] _refreshBlock = new float[MaterialBlock.Floats];
     private readonly int[] _refreshTextures = new int[TextureBindings];
 
+    /// <summary>Times <see cref="RefreshMaterials"/> found an edit that can change the draw items.</summary>
+    internal int MaterialEdits { get; private set; }
+
     /// <summary>
     /// Compares every registered material with what was uploaded and records the ones edited since (colour, factors,
     /// textures, alpha mode). Returns true when an edit can change the draw items or a shadow map; an edit of the shading
@@ -43,6 +46,7 @@ internal sealed partial class GpuResources
             Materials[id] = new MaterialUpload(MemoryMarshal.AsBytes(block).ToArray(), textures.ToArray());
             if (!ChangedMaterials.Contains(id)) ChangedMaterials.Add(id);
         }
+        if (rebuild) MaterialEdits++;
         return rebuild;
     }
 
