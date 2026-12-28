@@ -91,10 +91,11 @@ internal sealed partial class GpuResources
     /// <summary>
     /// The mesh that casts the shadow of primitive <paramref name="index"/> of <paramref name="node"/>'s mesh: its own, the
     /// proxy's primitive of the same index, or -1 when the proxy has none (the primitive then casts nothing). Morphed and
-    /// alpha-masked primitives keep their own geometry.
+    /// alpha-masked primitives keep their own geometry, unless the proxy is empty: then the whole node casts nothing.
     /// </summary>
     internal int ShadowMeshId(Node node, MeshPrimitive primitive, int index)
     {
+        if (node.ShadowMesh is { Primitives.Count: 0 }) return -1;
         if (node.ShadowMesh is not { } proxy || primitive.Targets.Count > 0 || primitive.Material?.AlphaMode == AlphaMode.Mask) return MeshId(primitive);
         return index < proxy.Primitives.Count && _meshIds.TryGetValue(proxy.Primitives[index], out var id) ? id : -1;
     }

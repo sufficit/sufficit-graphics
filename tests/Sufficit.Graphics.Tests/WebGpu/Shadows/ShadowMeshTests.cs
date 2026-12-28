@@ -93,6 +93,27 @@ public class ShadowMeshTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AnEmptyProxyCastsNothingEvenForMaskedAndMorphedPrimitives()
+    {
+        var scene = new Scene();
+        var masked = MeshBuilder.Box(Vector3.One, new Material { AlphaMode = AlphaMode.Mask });
+        var morphed = MeshBuilder.Box(Vector3.One);
+        morphed.Targets.Add(new MorphTarget { Positions = new Vector3[morphed.VertexCount] });
+        var mesh = new Mesh { Name = "two" };
+        mesh.Primitives.Add(masked);
+        mesh.Primitives.Add(morphed);
+        var node = scene.Add(new Node("n") { Translation = new(0, 1, 0), Mesh = mesh });
+        var frame = new FrameBuilder(scene, new GpuResources(scene));
+        var casting = new PacketReader(frame.Build(Camera, 1.5f, Lighting));
+        Assert.NotEmpty(ShadowMeshes(casting));
+        var mainDraws = casting.Header(1);
+        node.ShadowMesh = new Mesh { Name = "none" };
+        var silent = new PacketReader(frame.Build(Camera, 1.5f, Lighting));
+        Assert.Empty(ShadowMeshes(silent));
+        Assert.Equal(mainDraws, silent.Header(1));
+    }
+
+    [Fact]
     public void ACrowdCastsWithItsShadowMeshAtEveryLevel()
     {
         var (_, body, walk, wave) = Mannequin.Create();

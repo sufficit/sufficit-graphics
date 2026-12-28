@@ -29,6 +29,7 @@ public sealed class Node
     /// it replaces primitive k of the mesh in the shadow maps, and primitives it does not have cast nothing, so one merged
     /// primitive is the cheapest. It takes the node's transform, instances and skin (same joint indices), so it must
     /// cover the same shape; primitives with morph targets and alpha-masked ones keep casting with their own geometry.
+    /// A mesh without any primitive turns the node's shadow off, whatever its materials and targets.
     /// Shadow passes cost vertices, not pixels: a crowd or a detailed model casts the same shadow with a fraction of them.
     /// </summary>
     public Mesh? ShadowMesh { get; set; }
