@@ -88,9 +88,9 @@ public class NativeFogLightTests(ITestOutputHelper output)
         output.WriteLine(difference.ToString());
         Assert.True(difference.MeanDifference < .5 && difference.OffShare < .01, difference.ToString());
 
-        // The shafts must be visible, or the comparison would prove nothing.
+        // The shafts must be visible, or the comparison would prove nothing. The tap stays referenced so the shadow bindings keep their layout.
         renderer.ReloadShaders(new Dictionary<string, string>
-            { ["output"] = module.Replace(tap, "sunRadiance", StringComparison.Ordinal) });
+            { ["output"] = module.Replace(tap, "sunRadiance * max(fogShadow(p), 1.0)", StringComparison.Ordinal) });
         Assert.True(filtered.Compare(renderer.Render(192, 128)).MeanDifference > .5);
         Assert.Empty(NativeGpu.Problems(renderer));
     }
