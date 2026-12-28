@@ -58,6 +58,20 @@ public class GpuTimingTests
     }
 
     [Fact]
+    public void TheWorkerHostSendsEveryOptionTheExecutorReads()
+    {
+        // The Blazor host serializes an object and the worker host writes JSON by hand: a field missing there reads as
+        // undefined in the executor (a frame mark of null once broke every statistics call of a worker).
+        var script = File.ReadAllText(Path.Combine(RepositoryPaths.Root, "src", "Sufficit.Graphics.WebGpu", "wwwroot", "sufficit-graphics-webgpu.js"));
+        var read = System.Text.RegularExpressions.Regex.Matches(script, @"\boptions\??\.([a-zA-Z]+)").Select(m => m.Groups[1].Value).Distinct().ToArray();
+        Assert.Contains("timingFrameMark", read);
+        using var json = System.Text.Json.JsonDocument.Parse(ExecutorOptionsJson.Write(new WebGpuViewOptions { GpuTiming = true }, 1));
+        Assert.Empty(read.Where(name => !json.RootElement.TryGetProperty(name, out _)));
+        Assert.Equal(GpuTimings.MeanFrames, json.RootElement.GetProperty("timingFrames").GetInt32());
+        Assert.Equal(GpuTimings.FrameMark, json.RootElement.GetProperty("timingFrameMark").GetInt32());
+    }
+
+    [Fact]
     public void NoDataMeansNullNotZero()
     {
         Assert.Null(GpuTimings.Aggregate(null).Total);

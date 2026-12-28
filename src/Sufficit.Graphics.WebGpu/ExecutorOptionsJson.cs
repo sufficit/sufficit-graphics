@@ -43,6 +43,8 @@ internal static class ExecutorOptionsJson
             json.WriteEndArray();
             json.WriteNumber("timingQueries", GpuTimings.QueryCapacity);
             json.WriteNumber("timingRing", GpuTimings.Ring);
+            json.WriteNumber("timingFrames", GpuTimings.MeanFrames);
+            json.WriteNumber("timingFrameMark", GpuTimings.FrameMark);
             json.WriteStartArray("compressedTextures");
             foreach (var format in CompressedTextureFormat.Preferred)
             {
