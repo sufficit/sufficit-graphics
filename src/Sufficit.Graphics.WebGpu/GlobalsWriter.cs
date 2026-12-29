@@ -16,7 +16,7 @@ internal sealed class GlobalsWriter(FrameScene scene, FrameLights frameLights)
         var lights = frameLights.Directional;
         PacketWords.Write(g.Slice(GlobalsLayout.ViewProj, 16), viewProj);
         Set(g, GlobalsLayout.CameraPos, new Vector4(cameraPosition, 1));
-        var ibl = lighting.EnvironmentSH is not null;
+        var ibl = lighting.EnvironmentSH is not null && lighting.DebugView != DebugView.AmbientUnsampled;
         // Without scene lights: the default sun and the hemisphere (unless image-based lighting replaces it).
         var unlit = lights.Count == 0 && frameLights.Local.Count == 0;
         var hemi = unlit && !ibl ? lighting.HemisphereIntensity : 0;

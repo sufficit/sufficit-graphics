@@ -15,12 +15,28 @@ public class DebugViewTests
     [InlineData(DebugView.Wireframe, 17, 1)]
     [InlineData(DebugView.Overdraw, 18, 2)]
     [InlineData(DebugView.SunUnshadowed, 19, 0)]
+    [InlineData(DebugView.AmbientUnsampled, 20, 0)]
     public void TheViewIsOneGlobalsWordWithItsOutputMode(DebugView view, int value, int raw)
     {
         var scene = TestScenes.Box();
         var packet = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(new OrbitCamera(), 1, new SceneLighting { DebugView = view }));
         var at = FrameBuilder.HeaderWords + GlobalsLayout.Debug;
         Assert.Equal((value, raw), ((int)packet.Words[at], (int)packet.Words[at + 1]));
+    }
+
+    [Fact]
+    public void AmbientUnsampledOnlyClearsTheImageBasedLightingFlag()
+    {
+        Assert.Equal(1f, Flag(DebugView.None));
+        Assert.Equal(0f, Flag(DebugView.AmbientUnsampled));
+
+        static float Flag(DebugView view)
+        {
+            var scene = TestScenes.Box();
+            var lighting = new SceneLighting { DebugView = view, EnvironmentSH = new System.Numerics.Vector3[9] };
+            var packet = new PacketReader(new FrameBuilder(scene, new GpuResources(scene)).Build(new OrbitCamera(), 1, lighting));
+            return packet.Words[FrameBuilder.HeaderWords + GlobalsLayout.Ibl + 2];
+        }
     }
 
     [Fact]
@@ -31,8 +47,8 @@ public class DebugViewTests
         foreach (var view in Enum.GetValues<DebugView>())
         {
             var value = (int)view;
-            // SunUnshadowed removes a scene feature instead (see ShaderFeatureTests).
-            if (view is DebugView.None or DebugView.SunUnshadowed) continue;
+            // SunUnshadowed removes a scene feature and AmbientUnsampled clears the image-based lighting flag instead.
+            if (view is DebugView.None or DebugView.SunUnshadowed or DebugView.AmbientUnsampled) continue;
             Assert.True(view is DebugView.DirectOnly or DebugView.IblOnly or DebugView.Wireframe or DebugView.Overdraw
                 ? scene.Contains($"if (view == {value}u)", StringComparison.Ordinal)
                 : scene.Contains($"case {value}u:", StringComparison.Ordinal), $"{view} ({value}) has no branch");

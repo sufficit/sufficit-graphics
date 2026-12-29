@@ -143,7 +143,7 @@ public sealed class SceneLighting
     /// without tone mapping, fog, ambient occlusion or bloom.
     /// </summary>
     internal static bool IsRawDebugView(DebugView view) => view is not (DebugView.None or DebugView.DirectOnly or DebugView.IblOnly
-        or DebugView.SunUnshadowed);
+        or DebugView.SunUnshadowed or DebugView.AmbientUnsampled);
 
     // The sky's per-frame state; only allocated once a sky is set.
     private SkyState? _sky;

@@ -66,4 +66,10 @@ public enum DebugView
     /// still reads them. The difference in the opaque stage's GPU time against <see cref="None"/> is the cost of the lookup.
     /// </summary>
     SunUnshadowed = 19,
+
+    /// <summary>
+    /// Normal shading without the image-based ambient lookups (hemispheric ambient instead, black when the scene has lights).
+    /// The shader is the same one as <see cref="None"/>, so the difference in the opaque stage's GPU time is their cost.
+    /// </summary>
+    AmbientUnsampled = 20,
 }

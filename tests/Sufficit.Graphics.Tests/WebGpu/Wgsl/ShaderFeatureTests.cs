@@ -111,6 +111,7 @@ public class ShaderFeatureTests
         Assert.Equal(0u, SceneWord(box, new SceneLighting { Shadows = false }));
         Assert.Equal((uint)ShaderFeatures.DebugViews, SceneWord(box, new SceneLighting { Shadows = false, DebugView = DebugView.BaseColor }));
         Assert.Equal(0u, SceneWord(box, new SceneLighting { DebugView = DebugView.SunUnshadowed }));
+        Assert.Equal((uint)ShaderFeatures.SunShadows, SceneWord(box, new SceneLighting { DebugView = DebugView.AmbientUnsampled }));
         var everything = SceneWord(TestScenes.Everything(), new SceneLighting());
         Assert.True((everything & (uint)ShaderFeatures.LocalLights) != 0);
         Assert.True((everything & (uint)ShaderFeatures.LocalShadows) != 0);
