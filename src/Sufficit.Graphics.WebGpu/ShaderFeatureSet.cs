@@ -48,8 +48,9 @@ internal static class ShaderFeatureSet
         if (localLights > 0) features |= ShaderFeatures.LocalLights;
         if (localShadows) features |= ShaderFeatures.LocalShadows;
         if (shadowTint) features |= ShaderFeatures.ShadowTint;
-        if (sunShadows) features |= ShaderFeatures.SunShadows;
-        if (view != DebugView.None) features |= ShaderFeatures.DebugViews;
+        // SunUnshadowed only drops the lookup: with the debug code compiled in, its timing would not compare with None.
+        if (sunShadows && view != DebugView.SunUnshadowed) features |= ShaderFeatures.SunShadows;
+        if (view is not (DebugView.None or DebugView.SunUnshadowed)) features |= ShaderFeatures.DebugViews;
         return features;
     }
 

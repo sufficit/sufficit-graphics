@@ -61,4 +61,9 @@ public enum DebugView
     /// view is on, so hidden surfaces count too.
     /// </summary>
     Overdraw = 18,
+    /// <summary>
+    /// Normal shading without the directional-shadow lookup in the scene shader; the shadow maps are still drawn and the fog
+    /// still reads them. The difference in the opaque stage's GPU time against <see cref="None"/> is the cost of the lookup.
+    /// </summary>
+    SunUnshadowed = 19,
 }

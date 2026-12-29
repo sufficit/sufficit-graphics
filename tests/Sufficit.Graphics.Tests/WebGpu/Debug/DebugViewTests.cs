@@ -14,6 +14,7 @@ public class DebugViewTests
     [InlineData(DebugView.LightClusters, 16, 1)]
     [InlineData(DebugView.Wireframe, 17, 1)]
     [InlineData(DebugView.Overdraw, 18, 2)]
+    [InlineData(DebugView.SunUnshadowed, 19, 0)]
     public void TheViewIsOneGlobalsWordWithItsOutputMode(DebugView view, int value, int raw)
     {
         var scene = TestScenes.Box();
@@ -30,7 +31,8 @@ public class DebugViewTests
         foreach (var view in Enum.GetValues<DebugView>())
         {
             var value = (int)view;
-            if (view is DebugView.None) continue;
+            // SunUnshadowed removes a scene feature instead (see ShaderFeatureTests).
+            if (view is DebugView.None or DebugView.SunUnshadowed) continue;
             Assert.True(view is DebugView.DirectOnly or DebugView.IblOnly or DebugView.Wireframe or DebugView.Overdraw
                 ? scene.Contains($"if (view == {value}u)", StringComparison.Ordinal)
                 : scene.Contains($"case {value}u:", StringComparison.Ordinal), $"{view} ({value}) has no branch");
